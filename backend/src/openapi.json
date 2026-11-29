@@ -572,6 +572,49 @@
         }
       }
     },
+    "/admin/printers/ipp/{id}": {
+      "put": {
+        "summary": "Drucker ändern. Body: name, host, media, scaling, setCapacity, cassetteCapacity",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Drucker entfernen (nicht den aktiven)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/printers/ipp/{id}/activate": {
+      "post": {
+        "summary": "Als Fotobox-Drucker wählen",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/admin/printers/discover": {
       "get": {
         "summary": "Geräte und Treiber suchen",

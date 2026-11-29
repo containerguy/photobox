@@ -34,9 +34,22 @@ Was die Fotobox dabei tut:
 
 - Jedes Foto wird auf 1872 × 1248 Pixel aufbereitet (Postkarte 100 × 148 mm bei 300 dpi), mit Partyname und Datum.
 - Der Zustand des Druckers wird alle 10 Sekunden per IPP abgefragt. Papier leer, Farbband leer, Papierstau und falsches Papier oder Farbband erscheinen in der Verwaltung, an der Box und auf dem Gäste-Handy. Der Auftrag wartet, bis das Problem behoben ist.
-- Der Drucker meldet keinen Füllstand. Deshalb zählt die Fotobox jeden Abzug mit: 108 pro Set, 54 pro Farbkassette (Set RP-108). Ab 10 verbleibenden Abzügen warnt die Verwaltung. Nach dem Wechsel den Zähler unter „Drucker“ zurücksetzen. Die Mengen sind unter „Einstellungen“ änderbar.
+- Der Drucker meldet keinen Füllstand. Deshalb zählt die Fotobox jeden Abzug mit: 108 pro Set, 54 pro Farbkassette (Set RP-108). Ab 10 verbleibenden Abzügen warnt die Verwaltung. Nach dem Wechsel den Zähler unter „Drucker“ zurücksetzen. Die Mengen stehen am jeweiligen Drucker.
 
 Ohne echten Drucker testen: `node backend/src/tools/fake-printer.js 8631` starten und `FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print` setzen.
+
+### Mehrere Drucker
+
+Unter „Drucker“ lassen sich bis zu 8 Drucker anlegen, zum Beispiel zusätzlich ein Tintendrucker wie der Epson ET-2720 zum Testen. Voraussetzung: Der Drucker hängt im WLAN, beherrscht AirPrint oder IPP und nimmt JPEG an. Das prüft die Fotobox beim Anlegen.
+
+- Jeder Drucker hat seine eigene Adresse, sein Papierformat, seine Skalierung und seinen eigenen Zähler.
+- Genau einer ist der Fotobox-Drucker. Umschalten geht mit „Als Fotobox-Drucker wählen“, aber nicht, während gerade gedruckt wird.
+- Papierformat „Automatisch“ nimmt die Postkarte 100 × 148 mm oder 10 × 15 cm, wenn der Drucker sie anbietet, sonst sein Standardformat. Ist der Drucker aktiv, zeigt die Verwaltung alle Formate, die er meldet.
+- Das Foto hat das Seitenverhältnis 3:2. Auf A4 passt es nicht randlos. Mit der Skalierung „Ganzes Foto einpassen“ bleibt ein Rand, mit „Blatt füllen“ wird beschnitten. Nicht jeder Drucker beachtet die Angabe.
+- Bei Tintendruckern die Zähler auf 0 lassen, dann wird nicht gezählt und nicht gewarnt.
+- `FOTOBOX_PRINTER_URI` legt beim Start einen Drucker mit dieser Adresse an. Aktiv wird er nur, solange in der Verwaltung noch kein Drucker gewählt ist.
+
+Einen zweiten Drucker nachstellen: `node backend/src/tools/fake-printer.js 8632 epson`.
 
 ## Betrieb mit Docker oder Podman
 
@@ -66,7 +79,7 @@ Einstellungen über Umgebungsvariablen:
 | `FOTOBOX_TRUST_PROXY` | Welche Proxys die echte Besucher-IP melden dürfen, am besten nur die IP des Nginx Proxy Manager |
 | `FOTOBOX_LAN_NETWORKS` | Netze, die als Heimnetz gelten, mit Komma getrennt. Standard: alle privaten Netze. In einer DMZ einschränken |
 | `FOTOBOX_OIDC_TENANT`, `FOTOBOX_OIDC_CLIENT_ID` | Anmeldung über Entra ID. `FOTOBOX_OIDC_ENABLED=0` schaltet sie ab |
-| `FOTOBOX_PRINTER_URI` | Adresse des Druckers. Ist sie gesetzt, gilt sie nach jedem Start |
+| `FOTOBOX_PRINTER_URI` | Adresse eines Druckers, der beim Start angelegt wird. Aktiv ist er, solange in der Verwaltung kein anderer gewählt wurde |
 | `FOTOBOX_PRINT_MODE` | `ipp` (Standard, direkt an den Drucker) oder `cups` (nur ohne Container, siehe unten) |
 | `FOTOBOX_DATA_DIR` | Datenordner, im Image `/data` |
 | `FOTOBOX_SMTP_PASS` | Geheimnis: SMTP-Passwort |

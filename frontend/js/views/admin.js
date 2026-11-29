@@ -26,10 +26,10 @@ function printerAlerts(st, sup) {
   const out = [];
   const box = (color, bg, title, text) => h('div', { class: 'panel', role: 'alert', style: { borderColor: color, background: bg } }, h('b', null, title), text ? h('span', { class: 'small' }, text) : null);
   if (st && st.configured) for (const p of st.problems) out.push(box('#F1C0C0', '#FEF3F2', 'Der Drucker braucht Hilfe', p.text));
-  if (sup && sup.setLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Das Set ist laut Zähler aufgebraucht', 'Neues Papier und Farbband einlegen, dann unter „Drucker“ den Zähler zurücksetzen.'));
-  else if (sup && sup.cassetteLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Die Farbkassette ist laut Zähler leer', 'Farbkassette wechseln, dann unter „Drucker“ den Zähler zurücksetzen.'));
+  if (sup && sup.set && sup.setLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Das Set ist laut Zähler aufgebraucht', 'Neues Papier und Farbband einlegen, dann unter „Drucker“ den Zähler zurücksetzen.'));
+  else if (sup && sup.cassette && sup.cassetteLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Die Farbkassette ist laut Zähler leer', 'Farbkassette wechseln, dann unter „Drucker“ den Zähler zurücksetzen.'));
   else if (sup && (sup.setWarn || sup.cassetteWarn)) out.push(box('#F5D08A', '#FFFBEB', 'Verbrauchsmaterial geht zur Neige',
-    `Noch etwa ${Math.min(sup.setLeft, sup.cassetteLeft)} Abzüge, bis ${sup.cassetteLeft <= sup.setLeft ? 'die Farbkassette' : 'das Set'} leer ist. Ersatz bereitlegen.`));
+    `Noch etwa ${Math.min(sup.set ? sup.setLeft : Infinity, sup.cassette ? sup.cassetteLeft : Infinity)} Abzüge, bis ${sup.cassette && (!sup.set || sup.cassetteLeft <= sup.setLeft) ? 'die Farbkassette' : 'das Set'} leer ist. Ersatz bereitlegen.`));
   return out;
 }
 
@@ -92,7 +92,7 @@ export default async function admin(root, { match }) {
       h('div', { class: 'cols' },
         panel(null,
           h('div', { class: 'panel-head' }, h('h2', null, 'Drucker'), h('span', { class: 'badge ' + prState[1] }, prState[0])),
-          h('div', { class: 'small muted' }, pr.name ? `Aktiv: ${pr.name} · noch ${s.supplies.cassetteLeft} Abzüge mit dieser Farbkassette, ${s.supplies.setLeft} im Set` : 'Unter „Drucker“ einen Drucker einrichten.'),
+          h('div', { class: 'small muted' }, pr.name ? [`Aktiv: ${pr.name}`, s.supplies.cassette ? `noch ${s.supplies.cassetteLeft} Abzüge mit dieser Farbkassette` : null, s.supplies.set ? `${s.supplies.setLeft} im Set` : null].filter(Boolean).join(' · ') : 'Unter „Drucker“ einen Drucker einrichten.'),
           isAdmin ? h('div', { class: 'row' },
             h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await run(() => post('/admin/printing/pause', { paused: !pr.paused }), pr.paused ? 'Druck läuft wieder.' : 'Druck pausiert.'); refresh(); } }, pr.paused ? 'Druck fortsetzen' : 'Druck pausieren'),
             h('a', { class: 'btn btn-ghost btn-sm', href: '#/admin/drucker' }, 'Drucker verwalten')) : null,
@@ -277,46 +277,89 @@ export default async function admin(root, { match }) {
     }
 
     const st = pr.status;
-    const sup = pr.supplies;
-    const host = h('input', { class: 'input', value: pr.host || '', placeholder: 'z. B. 192.168.1.50', inputmode: 'decimal', autocomplete: 'off', style: { maxWidth: '260px' } });
-    const setupBtn = h('button', { class: 'btn btn-primary', onclick: async () => {
-      setupBtn.disabled = true;
-      const r = await run(() => post('/admin/printers/ipp', { host: host.value.trim() }), 'Drucker eingerichtet.');
-      setupBtn.disabled = false;
-      if (r) refresh();
-    } }, pr.host ? 'Neu einrichten' : 'Einrichten');
-    const stBadge = !st.configured ? ['Nicht eingerichtet', ''] : !st.reachable ? ['Nicht erreichbar', 'danger'] : st.problems.length ? ['Störung', 'danger'] : st.state === 'printing' ? ['Druckt', 'accent'] : ['Bereit', 'ok'];
-    const meter = (label, left, cap, warn, what, btn) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+    const MEDIA = { jpn_hagaki_100x148mm: 'Postkarte 100 × 148 mm', 'na_index-4x6_4x6in': 'Foto 10 × 15 cm', iso_a4_210x297mm: 'A4', iso_a5_148x210mm: 'A5', iso_a6_105x148mm: 'A6', 'na_letter_8.5x11in': 'US Letter', 'na_5x7_5x7in': 'Foto 13 × 18 cm', 'oe_photo-l_3.5x5in': 'Foto 9 × 13 cm' };
+    const mediaLabel = (m) => (MEDIA[m] ? `${MEDIA[m]} (${m})` : m);
+    const meter = (id, label, left, cap, warn, what, btn) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
       h('div', { class: 'panel-head' }, h('b', null, label), h('span', { class: 'badge ' + (left === 0 ? 'danger' : warn ? 'warn' : 'ok') }, `noch ${left} von ${cap}`)),
       h('div', { role: 'img', 'aria-label': `${label}: noch ${left} von ${cap}`, style: { height: '10px', borderRadius: '5px', background: '#EEF2F6', overflow: 'hidden' } },
         h('div', { style: { height: '100%', width: `${cap ? Math.round((left / cap) * 100) : 0}%`, background: left === 0 ? '#B42318' : warn ? '#D97706' : '#15803D' } })),
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
         if (!(await confirmBox(`${btn}? Der Zähler steht danach wieder auf ${cap}.`, 'Zurücksetzen'))) return;
-        await run(() => post('/admin/supplies/reset', { what }), 'Zähler zurückgesetzt.'); refresh();
+        await run(() => post('/admin/supplies/reset', { what, id }), 'Zähler zurückgesetzt.'); refresh();
       } }, btn)));
 
+    // Eine Karte pro Drucker: Adresse, Papierformat und Zähler gehören zum jeweiligen Drucker
+    function printerCard(p) {
+      const isActive = p.id === pr.activePrinterId;
+      const sup = p.supplies;
+      const badge = !isActive ? ['Bereitgehalten', ''] : !st.reachable ? ['Nicht erreichbar', 'danger'] : st.problems.length ? ['Störung', 'danger'] : st.state === 'printing' ? ['Druckt', 'accent'] : ['Bereit', 'ok'];
+      const name = h('input', { class: 'input', value: p.name, maxlength: 40 });
+      const host = h('input', { class: 'input', value: p.uri, autocomplete: 'off', spellcheck: 'false' });
+      const list = isActive ? (st.queue.mediaList || []) : [];
+      const media = list.length
+        ? h('select', { class: 'input' }, h('option', { value: '' }, 'Automatisch (Postkarte, sonst Standard des Druckers)'),
+            [...new Set([p.media, ...list].filter(Boolean))].map((m) => h('option', { value: m, selected: m === p.media }, mediaLabel(m))))
+        : h('input', { class: 'input', value: p.media, placeholder: 'leer = automatisch', autocomplete: 'off', spellcheck: 'false' });
+      const scaling = h('select', { class: 'input' }, [['', 'Automatisch'], ['fit', 'Ganzes Foto einpassen (mit Rand)'], ['fill', 'Blatt füllen (Foto wird beschnitten)']].map(([v, t]) => h('option', { value: v, selected: v === p.scaling }, t)));
+      const setCap = h('input', { class: 'input', type: 'number', min: 0, value: p.setCapacity });
+      const casCap = h('input', { class: 'input', type: 'number', min: 0, value: p.cassetteCapacity });
+      const save = async () => {
+        const body = { name: name.value, media: media.value.trim(), scaling: scaling.value, setCapacity: setCap.value, cassetteCapacity: casCap.value };
+        if (host.value.trim() !== p.uri) body.host = host.value.trim();
+        if (await run(() => put(`/admin/printers/ipp/${p.id}`, body), 'Drucker gespeichert.')) refresh();
+      };
+      return h('section', { class: 'panel printer-card' + (isActive ? ' active' : '') },
+        h('div', { class: 'panel-head' }, h('h2', null, p.name),
+          h('div', { class: 'row' }, isActive ? h('span', { class: 'badge accent' }, 'Fotobox-Drucker') : null, h('span', { class: 'badge ' + badge[1] }, badge[0]))),
+        isActive ? h('dl', { class: 'dl' },
+          h('div', null, h('dt', null, 'Modell'), h('dd', null, st.model || 'unbekannt')),
+          h('div', null, h('dt', null, 'Druckt auf'), h('dd', null, st.queue.pageSize ? mediaLabel(st.queue.pageSize) : 'Standard des Druckers')),
+          h('div', null, h('dt', null, 'Zuletzt geprüft'), h('dd', null, st.checkedAt ? fmtTime(st.checkedAt) : 'noch nicht')),
+          h('div', null, h('dt', null, 'Meldung des Druckers'), h('dd', null, st.problems.length ? st.problems.map((x) => x.text).join(' ') : st.message || 'keine'))) : null,
+        isActive && st.queue.error ? h('div', { class: 'small', style: { color: 'var(--danger)' } }, `Der Drucker ist noch nicht bereit: ${st.queue.error}`) : null,
+        isActive && st.queue.mediaUnknown ? h('div', { class: 'small', style: { color: 'var(--danger)' } }, `Das eingestellte Papierformat „${p.media}“ kennt dieser Drucker nicht. Bitte eines aus der Liste wählen.`) : null,
+        h('div', { class: 'form-grid' }, field('Name', name), field('Adresse', host), field('Papierformat', media), field('Skalierung', scaling),
+          field('Abzüge pro Set (0 = nicht zählen)', setCap), field('Abzüge pro Farbkassette (0 = keine)', casCap)),
+        !isActive && !p.media ? h('p', { class: 'small muted' }, 'Die Liste der Papierformate erscheint, sobald dieser Drucker der Fotobox-Drucker ist.') : null,
+        sup.cassette ? meter(p.id, 'Farbkassette', sup.cassetteLeft, sup.cassetteCapacity, sup.cassetteWarn, 'kassette', 'Farbkassette gewechselt') : null,
+        sup.set ? meter(p.id, 'Set (Papier und Farbe)', sup.setLeft, sup.setCapacity, sup.setWarn, 'set', 'Neues Set angefangen') : null,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn btn-ghost btn-sm', onclick: save }, 'Speichern'),
+          !isActive ? h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { if (await run(() => post(`/admin/printers/ipp/${p.id}/activate`), `${p.name} ist jetzt der Fotobox-Drucker.`)) refresh(); } }, 'Als Fotobox-Drucker wählen') : null,
+          !isActive ? h('button', { class: 'btn btn-danger btn-sm', onclick: async () => {
+            if (!(await confirmBox(`Drucker „${p.name}“ entfernen?`, 'Entfernen', true))) return;
+            if (await run(() => del(`/admin/printers/ipp/${p.id}`), 'Drucker entfernt.')) refresh();
+          } }, 'Entfernen') : null));
+    }
+
+    const newName = h('input', { class: 'input', placeholder: 'z. B. Epson ET-2720', maxlength: 40, id: 'prname' });
+    const newHost = h('input', { class: 'input', placeholder: 'z. B. 192.168.1.50', autocomplete: 'off', id: 'prhost' });
+    const addBtn = h('button', { class: 'btn btn-primary', onclick: async () => {
+      addBtn.disabled = true;
+      const body = { host: newHost.value.trim() };
+      if (newName.value.trim()) body.name = newName.value.trim();
+      const r = await run(() => post('/admin/printers/ipp', body), 'Drucker angelegt.');
+      addBtn.disabled = false;
+      if (r) refresh();
+    } }, 'Drucker hinzufügen');
+    const ipp = pr.ippPrinters || [];
+
     show(
-      head('Drucker', 'Der SELPHY hängt im WLAN. Die Fotobox schickt die Fotos direkt per IPP an den Drucker, ein Treiber ist nicht nötig.',
+      head('Drucker', 'Die Fotobox schickt die Fotos direkt per IPP an den aktiven Drucker im WLAN, ein Treiber ist nicht nötig.',
         h('button', { class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/printing/pause', { paused: !pr.paused }), pr.paused ? 'Druck läuft wieder.' : 'Druck pausiert.'); refresh(); } }, pr.paused ? 'Druck fortsetzen' : 'Druck pausieren'),
         h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => post('/admin/printers/test'), 'Testdruck ist in der Warteschlange.'); refresh(); } }, icon('print', 18, '#fff'), 'Testdruck')),
       pr.paused ? h('div', { class: 'panel', style: { borderColor: '#F5D08A', background: '#FFFBEB' } }, h('b', null, 'Der Druck ist pausiert.'), h('span', { class: 'small muted' }, 'Aufträge werden gesammelt und erst nach „Druck fortsetzen“ gedruckt, zum Beispiel beim Papierwechsel.')) : null,
       printerAlerts(st, null),
       h('div', { class: 'cols' },
-        panel(null,
-          h('div', { class: 'panel-head' }, h('h2', null, 'SELPHY im WLAN'), h('span', { class: 'badge ' + stBadge[1] }, stBadge[0])),
-          h('p', { class: 'small muted' }, 'IP-Adresse des Druckers eintragen. Am besten im Router eine feste Adresse vergeben. Die Fotobox prüft, ob der Drucker antwortet, und druckt auf Postkarte 100 × 148 mm.'),
-          h('div', { class: 'row' }, h('label', { class: 'sr-only', for: 'prhost' }, 'IP-Adresse des Druckers'), Object.assign(host, { id: 'prhost' }), setupBtn),
-          st.configured ? h('dl', { class: 'dl' },
-            h('div', null, h('dt', null, 'Modell'), h('dd', null, st.model || 'unbekannt')),
-            h('div', null, h('dt', null, 'Papiergröße'), h('dd', null, st.queue.pageSize || 'Standard des Druckers')),
-            h('div', null, h('dt', null, 'Zuletzt geprüft'), h('dd', null, st.checkedAt ? fmtTime(st.checkedAt) : 'noch nicht')),
-            h('div', null, h('dt', null, 'Meldung des Druckers'), h('dd', null, st.problems.length ? st.problems.map((x) => x.text).join(' ') : st.message || 'keine'))) : null,
-          st.queue.error ? h('div', { class: 'small', style: { color: 'var(--danger)' } }, `Der Drucker ist noch nicht bereit: ${st.queue.error}`) : null),
-        panel('Papier und Farbband',
-          h('p', { class: 'small muted' }, 'Der Drucker meldet keinen Füllstand. Deshalb zählt die Fotobox jeden Abzug mit. Nach dem Wechsel den passenden Zähler zurücksetzen.'),
-          meter('Farbkassette', sup.cassetteLeft, sup.cassetteCapacity, sup.cassetteWarn, 'kassette', 'Farbkassette gewechselt'),
-          meter('Set (Papier und Farbband)', sup.setLeft, sup.setCapacity, sup.setWarn, 'set', 'Neues Set angefangen'),
-          h('p', { class: 'small muted' }, `Gewarnt wird ab ${sup.warnAt} verbleibenden Abzügen. Die Mengen lassen sich unter „Einstellungen“ ändern. Das Papierfach selbst fasst nur 18 Blatt und muss öfter nachgefüllt werden. Das meldet der Drucker als „Papier leer“.`))),
+        ipp.map(printerCard),
+        ipp.length >= (pr.maxPrinters || 8) ? null : panel(ipp.length ? 'Weiteren Drucker hinzufügen' : 'Drucker hinzufügen',
+          h('p', { class: 'small muted' }, 'Der Drucker muss im WLAN sein und AirPrint oder IPP beherrschen. Am besten im Router eine feste Adresse vergeben. Die Fotobox prüft beim Anlegen, ob der Drucker antwortet und Fotos annimmt.'),
+          h('div', { class: 'form-grid' }, field('Name', newName), field('IP-Adresse', newHost)),
+          h('div', { class: 'row' }, addBtn),
+          h('p', { class: 'small muted' }, 'Der SELPHY meldet keinen Füllstand, deshalb zählt die Fotobox dort jeden Abzug mit (Set RP-108: 108 Abzüge, Farbkassette 54). Bei Tintendruckern den Zähler auf 0 lassen.'))),
+      st.mode === 'cups' && !ipp.length && (pr.supplies.set || pr.supplies.cassette) ? panel('Papier und Farbe',
+        pr.supplies.cassette ? meter('', 'Farbkassette', pr.supplies.cassetteLeft, pr.supplies.cassetteCapacity, pr.supplies.cassetteWarn, 'kassette', 'Farbkassette gewechselt') : null,
+        pr.supplies.set ? meter('', 'Set (Papier und Farbe)', pr.supplies.setLeft, pr.supplies.setCapacity, pr.supplies.setWarn, 'set', 'Neues Set angefangen') : null) : null,
       st.mode !== 'cups' ? null : h('div', { class: 'cols' },
         pr.printers.length ? pr.printers.map((p) => h('section', { class: 'panel printer-card' + (p.name === active ? ' active' : '') },
           h('div', { class: 'panel-head' }, h('h2', null, p.name),
@@ -403,7 +446,7 @@ export default async function admin(root, { match }) {
       maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
       partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
       approve: chk(s.approveExternalPrints), overlay: chk(s.overlay),
-      setCapacity: num(s.setCapacity, 1), cassetteCapacity: num(s.cassetteCapacity, 1), supplyWarnAt: num(s.supplyWarnAt), printOptions: txt((s.printOptions || []).join(' '), { autocomplete: 'off', spellcheck: 'false' }),
+      supplyWarnAt: num(s.supplyWarnAt), printOptions: txt((s.printOptions || []).join(' '), { autocomplete: 'off', spellcheck: 'false' }),
       ssid: txt(s.wifi.ssid), wpass: txt(s.wifi.password, { autocomplete: 'off' }),
       from: txt(s.mail.from, { type: 'email', placeholder: 'foto@example.org' }), subject: txt(s.mail.subject), text: h('textarea', { class: 'input', rows: 5 }, s.mail.text),
       host: txt(s.mail.host, { placeholder: 'smtp.example.org' }), port: num(s.mail.port, 1), secure: chk(s.mail.secure), user: txt(s.mail.user, { autocomplete: 'off' }),
@@ -415,7 +458,7 @@ export default async function admin(root, { match }) {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
         approveExternalPrints: f.approve.checked, overlay: f.overlay.checked,
-        setCapacity: f.setCapacity.value, cassetteCapacity: f.cassetteCapacity.value, supplyWarnAt: f.supplyWarnAt.value, printOptions: f.printOptions.value.trim().split(/\s+/).filter(Boolean),
+        supplyWarnAt: f.supplyWarnAt.value, printOptions: f.printOptions.value.trim().split(/\s+/).filter(Boolean),
         wifi: { ssid: f.ssid.value, password: f.wpass.value, security: 'WPA' },
         mail: { from: f.from.value, subject: f.subject.value, text: f.text.value, host: f.host.value, port: f.port.value, secure: f.secure.checked, user: f.user.value, pass: f.pass.value },
       }), 'Einstellungen gespeichert.');
@@ -432,9 +475,9 @@ export default async function admin(root, { match }) {
           h('label', { class: 'check' }, f.overlay, h('span', null, 'Leiste mit Partyname und Datum auf den Abzug drucken')),
           field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays)),
         panel('Drucker und Verbrauchsmaterial',
-          h('div', { class: 'form-grid' }, field('Abzüge pro Set', f.setCapacity), field('Abzüge pro Farbkassette', f.cassetteCapacity), field('Warnen ab so vielen verbleibenden Abzügen', f.supplyWarnAt)),
+          h('div', { class: 'form-grid' }, field('Warnen ab so vielen verbleibenden Abzügen', f.supplyWarnAt)),
           field('Zusätzliche Druckoptionen für „lp“ (nur ändern, wenn der Ausschnitt nicht passt)', f.printOptions),
-          h('p', { class: 'small muted' }, 'Das Set RP-108 enthält 108 Blatt und zwei Farbkassetten für je 54 Abzüge. Bei KP-108IN sind es drei Kassetten für je 36.')),
+          h('p', { class: 'small muted' }, 'Wie viele Abzüge ein Set oder eine Farbkassette schafft, stellst du unter „Drucker“ für jeden Drucker einzeln ein.')),
         panel('Gäste-WLAN (für den QR-Aushang)',
           h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass)),
           h('p', { class: 'small muted' }, 'Das WLAN-Passwort steht dann im QR-Code auf dem Aushang. Am besten ein Gäste-WLAN verwenden.')),

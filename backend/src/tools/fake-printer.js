@@ -1,5 +1,6 @@
 'use strict';
 // Nachgebauter IPP-Drucker zum Testen ohne echten SELPHY.
+//   node src/tools/fake-printer.js 8632 epson   -> zweiter Drucker als Tintendrucker (A4, 10 x 15)
 //   node src/tools/fake-printer.js 8631      -> Fotobox mit FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print starten
 // Störung simulieren:  curl "http://127.0.0.1:8631/fehler?text=OUT%20OF%20PAPER"   (ohne text = wieder bereit)
 const http = require('http');
@@ -15,7 +16,7 @@ function a(tag, name, value) {
 const many = (tag, name, values) => values.map((v, i) => a(tag, i ? '' : name, v));
 const range = (min, max) => { const b = Buffer.alloc(8); b.writeInt32BE(min, 0); b.writeInt32BE(max, 4); return b; };
 
-function createFakePrinter({ printMs = 800, maxCopies = 99 } = {}) {
+function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], model = 'Canon SELPHY CP1500 (Nachbau)' } = {}) {
   const state = { jobs: new Map(), nextId: 1, errorText: '', reasons: [], received: [] };
   const server = http.createServer((req, res) => {
     if (req.method === 'GET') {
@@ -37,8 +38,8 @@ function createFakePrinter({ printMs = 800, maxCopies = 99 } = {}) {
         const broken = !!(state.errorText || state.reasons.length);
         parts = [head(0), ...base, Buffer.from([0x04]), a(0x23, 'printer-state', broken ? 5 : [...state.jobs.values()].some((j) => j.doneAt > Date.now()) ? 4 : 3),
           ...many(0x44, 'printer-state-reasons', state.reasons.length ? state.reasons : [broken ? 'other-error' : 'none']), a(0x41, 'printer-state-message', state.errorText),
-          a(0x41, 'printer-make-and-model', 'Canon SELPHY CP1500 (Nachbau)'), ...many(0x49, 'document-format-supported', ['image/jpeg', 'image/urf']),
-          ...many(0x44, 'media-supported', ['jpn_hagaki_100x148mm', 'oe_card_54x86mm']), a(0x33, 'copies-supported', range(1, maxCopies))];
+          a(0x41, 'printer-make-and-model', model), ...many(0x49, 'document-format-supported', ['image/jpeg', 'image/urf']),
+          ...many(0x44, 'media-supported', media), ...many(0x44, 'print-scaling-supported', scaling), a(0x33, 'copies-supported', range(1, maxCopies))];
       } else if (op === 0x0002) {
         const jpeg = body.subarray(end);
         if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) parts = [head(0x040a), ...base];
@@ -46,7 +47,8 @@ function createFakePrinter({ printMs = 800, maxCopies = 99 } = {}) {
           const id = state.nextId++;
           const copies = readInt(body.subarray(0, end), 'copies') || 1;
           state.jobs.set(id, { doneAt: Date.now() + printMs * copies });
-          state.received.push({ id, copies, bytes: jpeg.length, media: readStr(body.subarray(0, end), 'media') });
+          const sc = readStr(body.subarray(0, end), 'print-scaling');
+          state.received.push({ id, copies, bytes: jpeg.length, media: readStr(body.subarray(0, end), 'media'), ...(sc ? { scaling: sc } : {}) });
           parts = [head(0), ...base, Buffer.from([0x02]), a(0x21, 'job-id', id), a(0x23, 'job-state', 5)];
         }
       } else if (op === 0x0009) {
@@ -94,5 +96,7 @@ module.exports = { createFakePrinter };
 
 if (require.main === module) {
   const port = parseInt(process.argv[2], 10) || 8631;
-  createFakePrinter({ printMs: 3000 }).server.listen(port, () => console.log(`Nachgebauter Drucker: ipp://127.0.0.1:${port}/ipp/print`));
+  // Zweites Argument "epson": Tintendrucker mit A4 und 10 x 15 statt der SELPHY-Postkarte
+  const epson = process.argv[3] === 'epson' ? { media: ['iso_a4_210x297mm', 'na_index-4x6_4x6in', 'iso_a6_105x148mm'], scaling: ['auto', 'fit', 'fill'], model: 'EPSON ET-2720 Series (Nachbau)' } : {};
+  createFakePrinter({ printMs: 3000, ...epson }).server.listen(port, () => console.log(`Nachgebauter Drucker: ipp://127.0.0.1:${port}/ipp/print`));
 }

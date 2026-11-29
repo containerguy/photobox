@@ -105,7 +105,7 @@ function send(input, body, timeout = 8000) {
 }
 
 const STATUS_ATTRS = ['printer-state', 'printer-state-reasons', 'printer-state-message', 'printer-make-and-model'];
-const CAPABILITY_ATTRS = ['document-format-supported', 'media-supported', 'media-default', 'copies-supported', 'operations-supported'];
+const CAPABILITY_ATTRS = ['document-format-supported', 'media-supported', 'media-default', 'copies-supported', 'operations-supported', 'print-scaling-supported'];
 
 async function getPrinterAttributes(input, timeout = 5000, requested = STATUS_ATTRS) {
   const t = target(input);
@@ -127,6 +127,9 @@ async function getCapabilities(input) {
   return {
     jpeg: formats.includes('image/jpeg'), formats,
     media: pickMedia(a['media-supported']),
+    mediaList: [...new Set((a['media-supported'] || []).map(String))].filter((m) => /^[A-Za-z0-9._-]{1,80}$/.test(m)).slice(0, 120),
+    mediaDefault: String((a['media-default'] || [''])[0] || ''),
+    scaling: (a['print-scaling-supported'] || []).map(String),
     maxCopies: copies && typeof copies === 'object' ? copies.max : 1,
     model: String((a['printer-make-and-model'] || [''])[0] || ''),
   };
@@ -135,12 +138,13 @@ async function getCapabilities(input) {
 const IPP_ERRORS = { 0x0400: 'Anfrage ungültig', 0x0401: 'verboten', 0x0403: 'nicht berechtigt', 0x0406: 'Drucker nicht gefunden', 0x040a: 'Bildformat wird nicht unterstützt', 0x040b: 'Einstellung wird nicht unterstützt', 0x0506: 'Drucker nimmt gerade keine Aufträge an', 0x0507: 'Drucker ist beschäftigt' };
 
 // JPEG direkt an den Drucker schicken. Liefert die Auftragsnummer des Druckers.
-async function printJob(input, jpeg, { copies = 1, media = null, name = 'Fotobox' } = {}) {
+async function printJob(input, jpeg, { copies = 1, media = null, scaling = null, name = 'Fotobox' } = {}) {
   const t = target(input);
   const op = [attr(TAG.name, 'requesting-user-name', 'fotobox'), attr(TAG.name, 'job-name', name), attr(TAG.mime, 'document-format', 'image/jpeg')];
   const job = [];
   if (copies > 1) job.push(attr(TAG.int, 'copies', copies));
   if (media) job.push(attr(TAG.keyword, 'media', media));
+  if (scaling) job.push(attr(TAG.keyword, 'print-scaling', scaling));
   let r;
   try { r = await send(input, buildRequest(OP.printJob, t.uri, op, job, jpeg), 60000); } catch (e) { e.retry = true; throw e; } // Netzproblem: später noch einmal
   if (r.statusCode >= 0x0100) {
@@ -172,7 +176,7 @@ async function cancelJob(input, jobId) {
 // Zustand in Klartext übersetzen. Der SELPHY meldet Fehler teils als Schlüsselwort, teils nur als Text.
 const PROBLEMS = [
   { code: 'papier', text: 'Papier leer. Papier nachlegen.', reason: /^media-(empty|needed)|^input-tray-missing/, message: /out of paper|no paper|paper (is )?empty/i },
-  { code: 'farbband', text: 'Farbband leer. Farbkassette wechseln.', reason: /^marker-supply-empty|^marker-ink-empty|^toner-empty/, message: /ink (is )?(used up|empty)|no ink|out of ink|ink cassette.*(empty|used)/i },
+  { code: 'farbband', text: 'Farbe leer. Farbkassette oder Tinte wechseln.', reason: /^marker-supply-empty|^marker-ink-empty|^toner-empty/, message: /ink (is )?(used up|empty)|no ink|out of ink|ink cassette.*(empty|used)/i },
   { code: 'stau', text: 'Papierstau. Papier vorsichtig entfernen.', reason: /^media-jam/, message: /paper jam|jam/i },
   { code: 'falsch', text: 'Papier und Farbband passen nicht zusammen oder sind falsch eingelegt.', reason: /^media-incompatible|^marker-supply-incompatible|incompatible|mismatch/, message: /wrong|incorrect|mismatch|incompatible|cannot use/i },
   { code: 'klappe', text: 'Eine Klappe ist offen oder die Kassette fehlt.', reason: /^(cover|door|interlock)-open|^marker-supply-missing|^output-tray-missing/, message: /cover.*open|no (ink )?cassette/i },

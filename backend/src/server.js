@@ -80,8 +80,12 @@ app.listen(cfg.port, cfg.host, () => {
   // Eine per Umgebungsvariable gesetzte Adresse hat Vorrang (fester Betrieb im Container)
   const envUri = require('./ipp').normalizeUri(cfg.printerHost);
   if (cfg.printerHost && !envUri) console.error(`  Druckeradresse ungültig: ${cfg.printerHost}`);
-  if (envUri && (process.env.FOTOBOX_PRINTER_URI || process.env.FOTOBOX_PRINTER_HOST || !settings.get('printerHost'))) settings.update({ printerHost: envUri, activePrinter: printing.QUEUE });
-  console.log(`  Drucker: ${settings.get('printerHost') || 'noch nicht eingerichtet'} (Betriebsart ${printing.MODE})`);
+  // Die Adresse aus der Umgebung wird als Drucker angelegt. Aktiv wird sie nur, solange im Admin kein anderer gewählt ist.
+  const printers = require('./printers');
+  try { if (envUri) printers.ensureFromEnv(envUri); } catch (e) { console.error('  Drucker aus der Umgebung:', e.message); }
+  const act = printers.sync();
+  if (act && printing.MODE === 'ipp') settings.update({ activePrinter: printing.QUEUE });
+  console.log(`  Drucker: ${act ? `${act.name} (${act.uri})` : 'noch nicht eingerichtet'}, ${printers.list().length} angelegt (Betriebsart ${printing.MODE})`);
   printing.ensureQueue().then(() => printing.pollPrinter()).catch(() => {});
   printing.tick();
   mailer.tick();
