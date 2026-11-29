@@ -99,3 +99,19 @@ test('Mit Code läuft der Beitritt für Angemeldete wie für alle anderen', asyn
   assert.strictEqual((await call('GET', '/info', { token: j.body.token })).body.device.staff, false);
   s.end();
 });
+
+test('Keine Bremse für Angemeldete beim Fotografieren, Drucken und Verschicken, wohl aber bei Anmeldung und Codes', () => {
+  const { limit } = require('../src/security');
+  const run = (name, user, n) => {
+    let passed = 0;
+    const mw = limit(name, 2, 60_000);
+    for (let i = 0; i < n; i++) mw({ ip: `10.9.9.${name.length}`, user }, { status: () => ({ json: () => {} }) }, () => { passed += 1; });
+    return passed;
+  };
+  const admin = { role: 'admin' };
+  assert.strictEqual(run('upload', admin, 6), 6);
+  assert.strictEqual(run('print', { role: 'helfer' }, 6), 6);
+  assert.strictEqual(run('mail', null, 6), 2, 'Gäste bleiben begrenzt');
+  assert.strictEqual(run('emergency', admin, 6), 2, 'Notfall-Zugang bleibt für alle begrenzt');
+  assert.strictEqual(run('join', admin, 6), 2);
+});

@@ -319,9 +319,9 @@ r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req
   if (d && d.kind === 'gast' && !d.staff_sid && d.mails_used + 1 > s.guestMailLimit) {
     return fail(res, 429, `Pro Handy sind ${s.guestMailLimit} Mails möglich.`, 'limit');
   }
-  if (d && d.kind === 'box' && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');
+  if (d && d.kind === 'box' && !d.staff_sid && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');
   const partyMails = db.prepare('SELECT COUNT(*) AS c FROM mails m JOIN photos ph ON ph.id = m.photo_id WHERE ph.party_id = ?').get(p.party_id).c;
-  if (partyMails + 1 > s.partyMailLimit) return fail(res, 429, 'Das Mail-Kontingent der Party ist aufgebraucht.');
+  if (!isStaff(req) && partyMails + 1 > s.partyMailLimit) return fail(res, 429, 'Das Mail-Kontingent der Party ist aufgebraucht.');
   if (d) db.prepare('UPDATE devices SET mails_used = mails_used + 1 WHERE id = ?').run(d.id);
   const m = mailer.enqueue({ photoId: p.id, deviceId: d && d.id, recipients: list });
   logEvent({ partyId: p.party_id, deviceId: d && d.id, actor: actorOf(req), ip: req.ip, action: 'mail', photoId: p.id, detail: `an ${m.masked}` });
