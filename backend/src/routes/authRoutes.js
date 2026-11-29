@@ -28,7 +28,9 @@ r.get('/callback', limit('login', 20, 10 * 60_000), async (req, res) => {
     back(res, 'admin');
   } catch (e) {
     logEvent({ actor: e.user || 'Unbekannt', ip: req.ip, action: 'abgewiesen', detail: `Anmeldung: ${e.message}`.slice(0, 200) });
-    back(res, 'anmelden', e.message);
+    if (!e.public) console.error('Entra-Anmeldung:', e.message);
+    // Technische Fehlertexte des Anmeldedienstes nicht nach außen geben
+    back(res, 'anmelden', e.public ? e.message : 'Die Anmeldung hat nicht geklappt. Bitte erneut versuchen.');
   }
 });
 

@@ -9,9 +9,12 @@ RUN npm ci --omit=dev
 
 FROM node:22-bookworm-slim
 # Schrift für die Leiste mit Partyname und Datum auf dem Abzug
+# Sicherheitsupdates des Basis-Images einspielen. npm, yarn und corepack braucht die Fotobox im Betrieb nicht.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
  && mkdir -p /data && chown node:node /data
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/backend/node_modules ./backend/node_modules

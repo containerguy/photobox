@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Syntax der Web-UI prüfen
+        run: for f in ../frontend/js/*.js ../frontend/js/views/*.js; do node --input-type=module --check < "$f" || exit 1; done
+      - run: npm test
+
+  container:
+    name: Container bauen und starten
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: docker build -t fotobox:ci .
+      - name: Start wie im Betrieb (ohne root, schreibgeschützt, ohne Sonderrechte)
+        run: |
+          docker run -d --name fotobox --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -e FOTOBOX_DRY_RUN=1 -p 3000:3000 fotobox:ci
+          for i in $(seq 1 30); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' fotobox)
+            [ "$s" = healthy ] && break
+            sleep 2
+          done
+          docker logs fotobox
+          [ "$s" = healthy ]
+          test "$(docker exec fotobox id -u)" != 0
+          curl -fsS http://127.0.0.1:3000/api/v1/health
+          curl -fsS -o /dev/null http://127.0.0.1:3000/

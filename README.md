@@ -149,6 +149,24 @@ Nur wenn der Drucker nicht per WLAN angesprochen werden kann, gibt es den Weg ü
 - Admin-Sitzung als HttpOnly-Cookie, dazu Schutz gegen fremde Seitenaufrufe (CSRF) und eine strikte Content-Security-Policy.
 - `/api/v1/health` verrät nur, ob der Dienst läuft und ob der Drucker bereit ist, keine Adressen.
 
+## Pipeline und Sicherheitsprüfungen
+
+Bei jedem Push auf `main`, in jedem Pull Request und zusätzlich jeden Montag laufen in GitHub Actions:
+
+| Prüfung | Werkzeug | Scheitert bei |
+| --- | --- | --- |
+| Tests, Syntax der Web-UI | `npm test` | fehlgeschlagenem Test |
+| Container bauen und starten | Docker | Image baut nicht, wird nicht `healthy` oder läuft als root |
+| Geheimnisse im Repo, ganze Historie | gitleaks | jedem Fund |
+| Bekannte Lücken in Node-Paketen | `npm audit`, Signaturprüfung | Stufe „high“ oder höher |
+| Code-Analyse | Semgrep | jedem Fund |
+| Dockerfile | hadolint | Warnung oder Fehler |
+| Schwachstellen im fertigen Image | Grype | Stufe „high“ oder höher, wenn es einen Fix gibt |
+
+Die Stückliste (SBOM) wird in jedem Lauf im Format CycloneDX erzeugt, einmal für die Node-Pakete und einmal für das ganze Image. Sie hängt als Artefakt `sbom` am Lauf „Sicherheit“. Dependabot schlägt wöchentlich Updates für Node-Pakete, das Basis-Image und die Actions vor.
+
+Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern direkt an den Betreiber.
+
 ## Noch nicht am echten Gerät geprüft
 
 Der Druck per IPP ist gegen einen nachgebauten Drucker getestet, noch nicht gegen einen echten SELPHY CP1500. Beim ersten Test am Gerät bitte auf zwei Dinge achten: ob der Abzug randlos und vollständig ist, und ob die Fehlermeldungen des Druckers richtig erkannt werden. Unbekannte Meldungen zeigt die Verwaltung im Wortlaut an.

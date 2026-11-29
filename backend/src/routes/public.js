@@ -72,6 +72,8 @@ r.get('/info', (req, res) => {
 r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   let code = String((req.body && req.body.code) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 6) return fail(res, 400, 'Der Party-Code hat 6 Zeichen.');
+  // Obergrenze über alle Adressen hinweg, gegen verteiltes Durchprobieren
+  if (!hit('join-global', 400, 10 * 60_000)) return fail(res, 429, 'Gerade melden sich sehr viele an. Bitte kurz warten.');
   code = code.slice(0, 3) + '-' + code.slice(3);
   const p = db.prepare('SELECT * FROM parties WHERE code = ?').get(code);
   if (!p) {
@@ -90,6 +92,8 @@ r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
 // Box-Tablet mit Kopplungscode aus dem Admin koppeln
 r.post('/devices/pair', limit('pair', 10, 10 * 60_000), (req, res) => {
   const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+  // Der Kopplungscode hat nur 6 Ziffern. Deshalb zusätzlich eine Obergrenze über alle Adressen hinweg.
+  if (!hit('pair-global', 40, 10 * 60_000)) return fail(res, 429, 'Zu viele Kopplungsversuche. Bitte in ein paar Minuten erneut versuchen.');
   const row = db.prepare('SELECT * FROM pairing_codes WHERE code = ? AND used = 0 AND expires_at > ?').get(code, now());
   if (!row) {
     logEvent({ actor: 'Unbekannt', ip: req.ip, action: 'abgewiesen', detail: 'Ungültiger Kopplungscode' });
@@ -223,6 +227,8 @@ r.get('/files/:id/:variant', (req, res) => {
   if (!p || p.deleted) return fail(res, 404, 'Nicht gefunden');
   res.setHeader('Cache-Control', 'private, max-age=600');
   if (req.query.dl) res.attachment(`fotobox-${String(p.no).padStart(4, '0')}.jpg`);
+  // Der Pfad entsteht in images.filePath nur aus einer geprüften 24-stelligen Hex-ID und einer festen Variantenliste.
+  // nosemgrep: javascript.express.security.audit.express-res-sendfile.express-res-sendfile
   res.sendFile(file);
 });
 

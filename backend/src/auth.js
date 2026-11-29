@@ -18,7 +18,7 @@ function parseCookies(req) {
   const out = {};
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) { try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* kaputtes Cookie ignorieren */ } }
   }
   return out;
 }
@@ -62,6 +62,8 @@ function partyOpen(p) {
 
 // Middleware: liest "Authorization: Device <id>.<secret>" und hängt req.device an
 function readDevice(req, res, next) {
+  // Verankert, feste Längen, keine verschachtelten Wiederholungen: läuft in linearer Zeit.
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
   const h = req.get('authorization') || '';
   const m = /^Device ([a-f0-9]{18})\.([A-Za-z0-9_-]{20,64})$/.exec(h);
   if (m) {
@@ -153,6 +155,9 @@ function oidcClient() {
   return clientPromise;
 }
 
+// Fehler, deren Text der Benutzer sehen darf. Alles andere wird nur im Server-Log ausgegeben.
+function publicError(msg) { const e = new Error(msg); e.public = true; return e; }
+
 async function oidcStart(req, res) {
   const { generators } = require('openid-client');
   const client = await oidcClient();
@@ -176,9 +181,9 @@ async function oidcCallback(req, res) {
   const raw = parseCookies(req)[OIDC_COOKIE] || '';
   setCookie(res, req, OIDC_COOKIE, '', 0);
   const [payload, sig] = raw.split('.');
-  if (!payload || !safeEqual(sig || '', sign('oidc|' + payload))) throw new Error('Anmeldung abgelaufen, bitte erneut versuchen');
+  if (!payload || !safeEqual(sig || '', sign('oidc|' + payload))) throw publicError('Anmeldung abgelaufen, bitte erneut versuchen');
   const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
-  if (t.exp < now()) throw new Error('Anmeldung abgelaufen, bitte erneut versuchen');
+  if (t.exp < now()) throw publicError('Anmeldung abgelaufen, bitte erneut versuchen');
 
   const client = await oidcClient();
   const params = client.callbackParams(req);
@@ -188,12 +193,12 @@ async function oidcCallback(req, res) {
     code_verifier: t.verifier,
   });
   const c = tokens.claims();
-  if (c.tid !== cfg.oidc.tenantId) throw new Error('Falscher Mandant');
+  if (c.tid !== cfg.oidc.tenantId) throw publicError('Dieses Konto gehört nicht zum richtigen Mandanten.');
   const roles = Array.isArray(c.roles) ? c.roles : [];
   const role = roles.includes(cfg.oidc.adminRole) ? 'admin' : roles.includes(cfg.oidc.helperRole) ? 'helfer' : null;
   const user = c.preferred_username || c.email || c.oid;
   if (!role) {
-    const err = new Error('Dein Konto hat keine Fotobox-Rolle. Bitte im Entra Admin Center zuweisen.');
+    const err = publicError('Dein Konto hat keine Fotobox-Rolle. Bitte im Entra Admin Center zuweisen.');
     err.user = user;
     throw err;
   }
@@ -210,8 +215,10 @@ function hashPassword(pw) {
 function verifyPassword(pw, stored) {
   const [alg, saltHex, keyHex] = String(stored).split('$');
   if (alg !== 'scrypt' || !saltHex || !keyHex) return false;
+  const want = Buffer.from(keyHex, 'hex');
+  if (want.length !== 32) return false;
   const key = crypto.scryptSync(String(pw), Buffer.from(saltHex, 'hex'), 32);
-  return crypto.timingSafeEqual(key, Buffer.from(keyHex, 'hex'));
+  return crypto.timingSafeEqual(key, want);
 }
 
 module.exports = {
