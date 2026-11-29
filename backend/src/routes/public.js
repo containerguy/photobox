@@ -7,7 +7,7 @@ const QRCode = require('qrcode');
 const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newId, activeParty, logEvent } = require('../db');
-const { requireDevice, createDevice, partyOpen, cleanNick, deviceLabel } = require('../auth');
+const { requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel } = require('../auth');
 const { limit, hit, isLan, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
 const designs = require('../designs');
@@ -94,16 +94,17 @@ r.get('/health', (req, res) => {
 // ---------- Info ----------
 r.get('/info', (req, res) => {
   const s = settings.getAll();
-  const p = req.device && req.device.kind === 'gast' ? db.prepare('SELECT * FROM parties WHERE id = ?').get(req.device.party_id) : activeParty();
+  const staffDev = !!(req.device && req.device.staff_sid);
+  const p = req.device && req.device.kind === 'gast' && !staffDev ? db.prepare('SELECT * FROM parties WHERE id = ?').get(req.device.party_id) : activeParty();
   res.json({
-    party: p ? { name: p.name, dateLabel: partydate.dateLabel(p), open: partyOpen(p) } : null,
+    party: p ? { name: p.name, dateLabel: partydate.dateLabel(p), open: partyOpen(p) || staffDev } : null,
     limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
     mail: mailer.mailReady(),
     box: s.boxEnabled !== false,
     ui: settings.uiView(s),
     layout: layoutInfo(s),
     login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
-    device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
+    device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: staffDev ? 0 : req.device.prints_used, mailsUsed: staffDev ? 0 : req.device.mails_used, blocked: !!req.device.blocked, staff: staffDev } : null,
     user: req.user ? { name: req.user.name, role: req.user.role } : null,
   });
 });
@@ -115,6 +116,14 @@ r.get('/legal', (req, res) => res.json(legal.view()));
 // Gast tritt mit dem Party-Code bei (steckt im QR-Code)
 r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   let code = String((req.body && req.body.code) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // Angemeldete Admins und Helfer brauchen auf diesem Gerät keinen Code, solange die Anmeldung gilt
+  if (!code && isStaff(req)) {
+    const party = activeParty();
+    if (!party) return fail(res, 403, 'Gerade läuft keine Party.', 'party_closed');
+    const sd = staffDevice('gast', req, party.id);
+    if (sd.created) logEvent({ partyId: party.id, deviceId: sd.id, actor: req.user.name, ip: req.ip, action: 'beigetreten', detail: 'ohne Code, über die Anmeldung' });
+    return res.json({ token: sd.token, device: { name: sd.name, nick: sd.nick || '' } });
+  }
   if (code.length !== 6) return fail(res, 400, 'Der Party-Code hat 6 Zeichen.');
   // Obergrenze über alle Adressen hinweg, gegen verteiltes Durchprobieren
   if (!hit('join-global', 400, 10 * 60_000)) return fail(res, 429, 'Gerade melden sich sehr viele an. Bitte kurz warten.');
@@ -151,6 +160,12 @@ r.put('/devices/me/name', limit('nick', 120, 10 * 60_000), requireDevice(['gast'
 r.post('/devices/pair', limit('pair', 10, 10 * 60_000), (req, res) => {
   if (settings.get('boxEnabled') === false) return fail(res, 403, 'Die Box-Ansicht ist gerade ausgeschaltet.', 'box_off');
   const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+  // Angemeldete Admins und Helfer koppeln dieses Gerät ohne Code. Die Kopplung gilt, solange die Anmeldung gilt.
+  if (!code && isStaff(req)) {
+    const sd = staffDevice('box', req, null);
+    if (sd.created) logEvent({ deviceId: sd.id, actor: req.user.name, ip: req.ip, action: 'gekoppelt', detail: 'Box ohne Code, über die Anmeldung' });
+    return res.json({ token: sd.token, device: { name: sd.name } });
+  }
   // Der Kopplungscode hat nur 6 Ziffern. Deshalb zusätzlich eine Obergrenze über alle Adressen hinweg.
   if (!hit('pair-global', 40, 10 * 60_000)) return fail(res, 429, 'Zu viele Kopplungsversuche. Bitte in ein paar Minuten erneut versuchen.');
   const row = db.prepare('SELECT * FROM pairing_codes WHERE code = ? AND used = 0 AND expires_at > ?').get(code, now());
@@ -263,7 +278,8 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
   const copies = Math.max(1, Math.min(s.maxCopies, parseInt(req.body && req.body.copies, 10) || 1));
   const d = req.device;
   let needsApproval = false;
-  if (d && d.kind === 'gast') {
+  // Limits gelten für Gäste, nicht für angemeldete Admins und Helfer
+  if (d && d.kind === 'gast' && !d.staff_sid) {
     if (d.prints_used + copies > s.guestPrintLimit) {
       logEvent({ partyId: p.party_id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'abgewiesen', photoId: p.id, detail: `Drucklimit erreicht (${d.prints_used}/${s.guestPrintLimit})` });
       return fail(res, 429, `Pro Handy sind ${s.guestPrintLimit} Abzüge möglich. Frag den Gastgeber, wenn du mehr willst.`, 'limit');
@@ -300,7 +316,7 @@ r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req
   const bad = list.find((x) => !validEmail(x));
   if (bad) return fail(res, 400, `„${bad}“ sieht nicht wie eine Mailadresse aus.`);
   const d = req.device;
-  if (d && d.kind === 'gast' && d.mails_used + 1 > s.guestMailLimit) {
+  if (d && d.kind === 'gast' && !d.staff_sid && d.mails_used + 1 > s.guestMailLimit) {
     return fail(res, 429, `Pro Handy sind ${s.guestMailLimit} Mails möglich.`, 'limit');
   }
   if (d && d.kind === 'box' && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');

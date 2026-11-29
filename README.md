@@ -161,6 +161,10 @@ Der Party-Code steht in der Adresse hinter dem `#` (`/#/p/CODE`). Diesen Teil sc
 
 Jeder Abzug eines Druckauftrags steht einzeln in der Datenbank (Tabelle `print_copies`). Startet der Container mitten im Druck neu, macht die Fotobox dort weiter, wo sie war: Fertige Abzüge werden nicht wiederholt, fehlende werden nachgedruckt. Jede Sendung an den Drucker trägt einen eigenen Namen. War beim Absturz unklar, ob der Drucker eine Sendung noch bekommen hat, fragt die Fotobox ihn per IPP nach diesem Namen und druckt nur dann neu, wenn er sie nicht kennt. Ist der Drucker in dem Moment nicht erreichbar, wartet der Auftrag. Drucker, die keine Auftragsliste führen, bekommen eine unklare Sendung noch einmal. Dabei kann im ungünstigsten Fall ein Abzug doppelt herauskommen, es fehlt aber keiner.
 
+## Angemeldet ohne Code
+
+Wer als Admin oder Helfer angemeldet ist, braucht auf diesem Gerät keinen Party-Code und keinen Kopplungscode: Gästeseite und Box-Ansicht öffnen sich direkt. Das gilt genau so lange wie die Anmeldung (12 Stunden oder bis zum Abmelden) und nur in diesem Browser. Danach fragt das Gerät wieder nach dem Code. Für diese Geräte gelten keine Druck- und Mail-Limits, und sie kommen auch bei gesperrtem Gäste-Zugang hinein. Ein Tablet, das dauerhaft als Fotobox laufen soll, wird weiter mit dem Kopplungscode gekoppelt.
+
 ## Impressum und Datenschutz
 
 Im Fuß der Startseite, der Gästeseite, der Anmeldung und der Verwaltung stehen Links zu `/#/impressum` und `/#/datenschutz`. Die Texte pflegst du unter „Einstellungen“ im Bereich „Rechtliches“ als einfachen Text: Zeilen mit `# ` am Anfang werden Überschriften, eine Leerzeile trennt Absätze. Für das Impressum gibt es eine Vorlage mit Platzhaltern in eckigen Klammern. Bleibt die Datenschutzerklärung leer, zeigt die Fotobox eine Vorlage, die zu den aktuellen Einstellungen passt (Löschfristen, Nextcloud-Sicherung). Im Repo stehen keine persönlichen Angaben. Die Vorlagen sind eine Starthilfe und keine Rechtsberatung.
