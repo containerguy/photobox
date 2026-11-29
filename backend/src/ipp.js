@@ -40,7 +40,6 @@ const setPinLookup = (fn) => { pinLookup = fn; };
 function tlsConnect(t, timeout) {
   return new Promise((resolve, reject) => {
     // Die Kette lässt sich bei einem selbst ausgestellten Zertifikat nicht prüfen. Geprüft wird der gemerkte Fingerabdruck.
-    // nosemgrep
     const sock = tls.connect({ host: t.hostname, port: t.port, servername: net.isIP(t.hostname) ? undefined : t.hostname, rejectUnauthorized: false });
     const timer = setTimeout(() => sock.destroy(new Error('Drucker antwortet nicht')), timeout);
     sock.once('error', (e) => { clearTimeout(timer); reject(e); });
