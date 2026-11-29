@@ -170,9 +170,9 @@
         }
       }
     },
-    "/designs/{id}/overlay.svg": {
+    "/designs/{id}/overlay.png": {
       "get": {
-        "summary": "Banner oder Rahmen eines Designs als SVG (durchsichtig, wo das Foto liegt)",
+        "summary": "Banner oder Rahmen eines Designs als PNG (durchsichtig, wo das Foto liegt). t = party (Name + Datum) oder datum",
         "parameters": [
           {
             "name": "o",
@@ -188,7 +188,7 @@
         ],
         "responses": {
           "200": {
-            "description": "SVG"
+            "description": "PNG"
           }
         }
       }

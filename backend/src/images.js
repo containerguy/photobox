@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+require('./fonts'); // muss vor sharp stehen
 const sharp = require('sharp');
 const cfg = require('./config');
 const designs = require('./designs');
@@ -36,6 +37,7 @@ function normLayout(l = {}) {
     cx: clamp(num(l.cx, 0.5), 0, 1),
     cy: clamp(num(l.cy, 0.5), 0, 1),
     zoom: clamp(num(l.zoom, 1), 1, MAX_ZOOM),
+    text: designs.TEXT_MODES.includes(l.text) ? l.text : 'party',
   };
 }
 
@@ -124,4 +126,15 @@ function removeFiles(id) {
   }
 }
 
-module.exports = { processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM };
+// Ebene eines Designs als PNG, mit denselben Schriften wie der Abzug gerendert (für die Vorschau in der Web-UI)
+const overlayCache = new Map();
+async function overlayPng(design, orientation, text) {
+  const key = `${design}|${orientation}|${text}`;
+  if (overlayCache.has(key)) return overlayCache.get(key);
+  const png = await sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer();
+  if (overlayCache.size >= 120) overlayCache.clear();
+  overlayCache.set(key, png);
+  return png;
+}
+
+module.exports = { overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM };

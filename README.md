@@ -137,6 +137,8 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 ## Abzug: Designs, Format und Ausschnitt
 
 - Unter „Einstellungen“ legst du den Text auf dem Banner fest (`{party}` und `{datum}` werden ersetzt), schaltest Designs frei und wählst das voreingestellte Design. Es gibt schlichte und moderne Designs sowie welche für Geburtstag, Hochzeit, Weihnachten, Silvester und Halloween.
+- Jedes Design hat eine eigene, zum Anlass passende Schrift. Die Schriften liegen mit freier Lizenz im Repository (`backend/fonts`), nichts wird aus dem Internet nachgeladen.
+- Auf dem Banner steht wahlweise „Name und Datum“ (die Vorlage) oder nur das Datum. Die Voreinstellung legst du fest, auf Wunsch dürfen Gäste selbst wählen.
 - Gäste wählen an der Box und am Handy Design und Format (quer oder hoch). Das Format lässt sich auch fest vorgeben. Bei Hochformat wird die Datei für den Drucker automatisch gedreht.
 - Die Box zeigt das Kamerabild schon im Format des Abzugs samt Banner. Was im Rahmen zu sehen ist, landet auf dem Papier.
 - Nach der Aufnahme lässt sich das Foto unter „Design und Ausschnitt“ verschieben und zoomen. Das Original bleibt erhalten, der Abzug wird neu erzeugt.

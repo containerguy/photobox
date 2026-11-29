@@ -117,6 +117,7 @@ const MIGRATIONS = {
   crop_cy: 'ALTER TABLE photos ADD COLUMN crop_cy REAL',
   crop_zoom: 'ALTER TABLE photos ADD COLUMN crop_zoom REAL',
   layout_v: 'ALTER TABLE photos ADD COLUMN layout_v INTEGER NOT NULL DEFAULT 0',
+  banner_mode: 'ALTER TABLE photos ADD COLUMN banner_mode TEXT',
 };
 for (const [col, sql] of Object.entries(MIGRATIONS)) if (!photoCols.includes(col)) db.exec(sql);
 

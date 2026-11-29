@@ -15,6 +15,8 @@ const DEFAULTS = {
   designs: [],               // erlaubte Designs für den Abzug (leer = alle), siehe designs.js
   defaultDesign: '',         // voreingestelltes Design (leer = Klassisch)
   bannerText: '{party}  ·  {datum}', // Text auf dem Banner, {party} und {datum} werden ersetzt
+  bannerMode: 'party',       // voreingestellter Text: 'party' = Vorlage oben (Name + Datum), 'datum' = nur das Datum
+  bannerChoice: true,        // Gäste dürfen zwischen beiden Texten wählen
   orientation: 'wahl',       // wahl = Gäste wählen Quer- oder Hochformat, sonst fest 'quer' oder 'hoch'
   defaultOrientation: 'quer',
   ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)

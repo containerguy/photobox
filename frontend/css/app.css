@@ -268,6 +268,9 @@ a.thumb { text-decoration: none; display: block; }
 
 .chooser { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .chooser[hidden] { display: none; }
+.seg-row { display: flex; gap: 16px; }
+.seg-row > .fmt-seg { flex: 1 1 0; min-width: 0; }
+.editor-side .seg-row { flex-direction: column; gap: 10px; }
 .fmt-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .fmt-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; border-radius: 14px; border: 2px solid var(--border); background: transparent; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .fmt-btn[aria-pressed="true"] { border-color: var(--accent); background: #2A1820; }
@@ -289,10 +292,10 @@ a.thumb { text-decoration: none; display: block; }
 .zoom-row { display: flex; align-items: center; gap: 12px; color: var(--muted); }
 .zoom { flex: 1 1 auto; min-width: 0; height: 36px; accent-color: var(--accent); }
 .box-edit { align-items: stretch; }
-.mobile-edit { height: 100vh; height: 100dvh; }
-.mobile-edit .editor { flex-direction: column; gap: 14px; }
+.mobile-edit { min-height: 100vh; min-height: 100dvh; }
+.mobile-edit .editor { flex-direction: column; gap: 14px; height: auto; }
 .mobile-edit .editor-side { flex: 0 0 auto; }
-.mobile-edit .editor-main { min-height: 38vh; }
+.mobile-edit .editor-main { flex: 0 0 auto; height: 40vh; }
 
 @media (orientation: portrait), (max-width: 760px) {
   .box-live { flex-direction: column; }

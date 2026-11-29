@@ -7,9 +7,9 @@ const os = require('os');
 const path = require('path');
 
 process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-designs-'));
-const sharp = require('sharp');
 const designs = require('../src/designs');
-const images = require('../src/images');
+const images = require('../src/images'); // richtet die Schriften ein, deshalb vor sharp
+const sharp = require('sharp');
 const { db, now } = require('../src/db');
 const { shortenIps, shorten } = require('../src/retention');
 
@@ -77,9 +77,11 @@ test('cropRect bleibt im Bild und hält das Seitenverhältnis', () => {
 
 test('normLayout lässt nur erlaubte Werte durch', () => {
   assert.deepStrictEqual(images.normLayout({ design: '../x', orientation: 'schräg', cx: 'a', cy: -3, zoom: 99 }),
-    { design: 'klassisch', orientation: 'quer', cx: 0.5, cy: 0, zoom: images.MAX_ZOOM });
+    { design: 'klassisch', orientation: 'quer', cx: 0.5, cy: 0, zoom: images.MAX_ZOOM, text: 'party' });
   assert.deepStrictEqual(images.normLayout({ design: null, orientation: null, cx: null, cy: null, zoom: null }),
-    { design: 'klassisch', orientation: 'quer', cx: 0.5, cy: 0.5, zoom: 1 });
+    { design: 'klassisch', orientation: 'quer', cx: 0.5, cy: 0.5, zoom: 1, text: 'party' });
+  assert.strictEqual(images.normLayout({ text: 'datum' }).text, 'datum');
+  assert.strictEqual(images.normLayout({ text: '<x>' }).text, 'party');
 });
 
 test('Einstellungen: erlaubte Designs, Voreinstellung, festes Format', () => {
@@ -100,6 +102,36 @@ test('Bannertext aus der Vorlage', () => {
   assert.strictEqual(designs.bannerText('', party), 'Zoës 40.  ·  12.12.2026');
   assert.strictEqual(designs.bannerText('x'.repeat(200), party).length, 80);
   assert.strictEqual(designs.bannerText('{party}', null), '');
+  assert.strictEqual(designs.bannerText('{party}  ·  {datum}', party, 'datum'), '12.12.2026', 'nur Datum');
+});
+
+test('Textwahl: Voreinstellung des Admins, Wunsch der Gäste nur wenn erlaubt', () => {
+  assert.deepStrictEqual(designs.resolveText({}, undefined), { mode: 'party', default: 'party', choice: true });
+  assert.strictEqual(designs.resolveText({ bannerMode: 'datum', bannerChoice: true }, 'party').mode, 'party');
+  assert.strictEqual(designs.resolveText({ bannerMode: 'datum', bannerChoice: false }, 'party').mode, 'datum');
+  assert.strictEqual(designs.resolveText({ bannerMode: 'unsinn', bannerChoice: true }, 'unsinn').mode, 'party');
+});
+
+test('jede Schrift der Designs ist wirklich vorhanden (kein stiller Ersatz)', async () => {
+  const fonts = require('../src/fonts');
+  assert.ok(fonts.configFile && fs.existsSync(fonts.configFile));
+  const render = (family, weight) => sharp(Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="120"><rect width="100%" height="100%" fill="#fff"/><text x="10" y="80" font-family="${family}" font-weight="${weight}" font-size="60">Zoës Größe 29.11.2026</text></svg>`)).raw().toBuffer();
+  for (const [key, f] of Object.entries(designs.FONTS)) {
+    const name = f.family.split(',')[0];
+    assert.ok(fs.readdirSync(fonts.FONT_DIR).some((x) => x.toLowerCase().startsWith(name.replace(/ /g, '').toLowerCase())), `Datei für ${name}`);
+    const [mit, ohne] = await Promise.all([render(f.family, f.weight), render(f.family.split(',').slice(1).join(','), f.weight)]);
+    assert.ok(!mit.equals(ohne), `${key}: ${name} wird nicht gefunden, es erscheint die Ersatzschrift`);
+  }
+});
+
+test('Vorschau-Ebene als PNG, je Textart verschieden', async () => {
+  const a = await images.overlayPng('halloween', 'quer', 'Party  ·  29.11.2026');
+  const b = await images.overlayPng('halloween', 'quer', '29.11.2026');
+  const m = await sharp(a).metadata();
+  assert.deepStrictEqual([m.format, m.width, m.height, m.hasAlpha], ['png', 936, 624, true]);
+  assert.ok(!a.equals(b));
+  assert.strictEqual(await images.overlayPng('halloween', 'quer', '29.11.2026'), b, 'zweiter Abruf kommt aus dem Zwischenspeicher');
 });
 
 test('IP-Adressen werden nach der Frist gekürzt, vorher nicht', () => {

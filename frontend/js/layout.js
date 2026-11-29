@@ -3,7 +3,9 @@
 import { h, icon } from './ui.js';
 import { apiUrl } from './api.js';
 
-export const overlayUrl = (design, o) => apiUrl(`/api/v1/designs/${encodeURIComponent(design)}/overlay.svg?o=${o}`);
+export const overlayUrl = (design, o, text = 'party') => apiUrl(`/api/v1/designs/${encodeURIComponent(design)}/overlay.png?o=${o}&t=${text}`);
+// Text auf dem Banner: der Wunsch gilt nur, wenn der Admin die Wahl erlaubt
+export const textMode = (info, want) => (info.layout.text.choice && ['party', 'datum'].includes(want) ? want : info.layout.text.default);
 export const findDesign = (info, id) => info.layout.designs.find((d) => d.id === id) || info.layout.designs[0];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -20,7 +22,7 @@ export function createStage(info, state) {
     el.dataset.ratio = String(size.w / size.h);
     Object.assign(photo.style, { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` });
     overlay.hidden = d.id === 'ohne';
-    if (d.id !== 'ohne') overlay.src = overlayUrl(d.id, state.orientation);
+    if (d.id !== 'ohne') overlay.src = overlayUrl(d.id, state.orientation, textMode(info, state.text));
   }
   apply();
   return { el, photo, apply, ratio: () => Number(el.dataset.ratio) };
@@ -46,11 +48,18 @@ export function createChooser(info, state, onChange) {
   const el = h('div', { class: 'chooser' });
   function render() {
     const kids = [];
+    const segs = [];
     if (info.layout.orientation === 'wahl') {
-      kids.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': 'Format' }, [['quer', 'Querformat'], ['hoch', 'Hochformat']].map(([o, text]) =>
+      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': 'Format' }, [['quer', 'Querformat'], ['hoch', 'Hochformat']].map(([o, text]) =>
         h('button', { class: 'fmt-btn', 'aria-pressed': String(state.orientation === o), onclick: () => { state.orientation = o; render(); onChange(); } },
           h('span', { class: `fmt fmt-${o}`, 'aria-hidden': 'true' }), text))));
     }
+    if (info.layout.text.choice && state.design !== 'ohne') {
+      const cur = textMode(info, state.text);
+      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': 'Text auf dem Banner' }, [['party', 'Name und Datum'], ['datum', 'Nur Datum']].map(([m, text]) =>
+        h('button', { class: 'fmt-btn', 'aria-pressed': String(cur === m), onclick: () => { state.text = m; render(); onChange(); } }, text))));
+    }
+    if (segs.length) kids.push(h('div', { class: 'seg-row' }, segs));
     if (info.layout.designs.length > 1) {
       kids.push(h('div', { class: 'design-strip', role: 'group', 'aria-label': 'Design' }, info.layout.designs.map((d) => {
         const size = info.layout.sizes[state.orientation];
@@ -58,7 +67,7 @@ export function createChooser(info, state, onChange) {
         return h('button', { class: 'design', 'aria-pressed': String(state.design === d.id), onclick: () => { state.design = d.id; render(); onChange(); } },
           h('span', { class: 'design-thumb', style: { aspectRatio: `${size.w} / ${size.h}` } },
             h('span', { class: 'design-sample', style: { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` } }),
-            d.id === 'ohne' ? null : h('img', { src: overlayUrl(d.id, state.orientation), alt: '', loading: 'lazy' })),
+            d.id === 'ohne' ? null : h('img', { src: overlayUrl(d.id, state.orientation, textMode(info, state.text)), alt: '', loading: 'lazy' })),
           h('span', { class: 'design-name' }, d.name));
       })));
     }
@@ -138,7 +147,7 @@ export function createCropper(stage, { url, width, height, crop, maxZoom, onChan
 // Kompletter Editor: Bühne mit verschiebbarem Foto, Zoom-Regler, Format und Design.
 // onSave bekommt { design, orientation, cx, cy, zoom } und darf ein Promise zurückgeben.
 export function createEditor(info, photo, { onSave, onCancel }) {
-  const state = { design: findDesign(info, photo.layout.design).id, orientation: photo.layout.orientation };
+  const state = { design: findDesign(info, photo.layout.design).id, orientation: photo.layout.orientation, text: textMode(info, photo.layout.text) };
   if (info.layout.orientation !== 'wahl') state.orientation = info.layout.orientation;
   const stage = createStage(info, state);
   const wrap = h('div', { class: 'stage-wrap' }, stage.el);
@@ -152,7 +161,7 @@ export function createEditor(info, photo, { onSave, onCancel }) {
   const chooser = createChooser(info, state, () => { stage.apply(); fitter.fit(); requestAnimationFrame(cropper.layout); });
   const save = h('button', { class: 'btn btn-primary btn-lg', onclick: async () => {
     save.disabled = true;
-    try { await onSave({ ...state, ...cropper.get() }); } finally { save.disabled = false; }
+    try { await onSave({ ...state, text: textMode(info, state.text), ...cropper.get() }); } finally { save.disabled = false; }
   } }, icon('check', 24, '#fff'), 'Übernehmen');
   const el = h('div', { class: 'editor' },
     h('div', { class: 'editor-main' }, wrap,

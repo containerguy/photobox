@@ -7,8 +7,21 @@
 const SIZES = { quer: { w: 1872, h: 1248 }, hoch: { w: 1248, h: 1872 } };
 const ORIENTATIONS = Object.keys(SIZES);
 
-const SANS = 'DejaVu Sans, Arial, Helvetica, sans-serif';
-const SERIF = 'DejaVu Serif, Georgia, Times New Roman, serif';
+// Schriften aus backend/fonts (freie Lizenzen). k = mittlere Zeichenbreite als Anteil der Schriftgröße, großzügig geschätzt.
+const FALLBACK = 'DejaVu Sans, Arial, Helvetica, sans-serif';
+const font = (family, weight, k) => ({ family: `${family}, ${FALLBACK}`, weight, k });
+const FONTS = {
+  poppins: font('Poppins', 600, 0.64),
+  poppinsBold: font('Poppins', 700, 0.66),
+  montserrat: font('Montserrat', 400, 0.70),
+  montserratBold: font('Montserrat', 600, 0.72),
+  caveat: font('Caveat', 700, 0.44),
+  fredoka: font('Fredoka', 600, 0.60),
+  greatVibes: font('Great Vibes', 400, 0.42),
+  christmas: font('Mountains of Christmas', 700, 0.52),
+  limelight: font('Limelight', 400, 0.68),
+  creepster: font('Creepster', 400, 0.50),
+};
 
 function escapeXml(s) {
   return String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
@@ -21,13 +34,15 @@ function rng(seed) {
 }
 
 // Schriftgröße so wählen, dass der Text sicher in die Breite passt
-function fit(text, width, base, factor = 0.62) {
+function fit(text, width, base, f, spacing = 0) {
   const len = Math.max(1, [...String(text)].length);
-  return Math.max(24, Math.min(base, Math.floor(width / (len * factor))));
+  return Math.max(24, Math.min(base, Math.floor((width - len * spacing) / (len * f.k))));
 }
+// Halbe Breite des Textes: so viel Platz halten Verzierungen in der Mitte frei
+const halfWidth = (text, size, f, pad) => ([...String(text)].length * size * f.k) / 2 + pad;
 
-function label(text, { x, y, size, fill, family = SANS, weight = 'bold', style = 'normal', spacing = 0, anchor = 'middle' }) {
-  return `<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central" font-family="${family}" font-size="${size}" font-weight="${weight}" font-style="${style}" letter-spacing="${spacing}" fill="${fill}">${escapeXml(text)}</text>`;
+function label(text, { x, y, size, fill, f, spacing = 0 }) {
+  return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="${f.family}" font-size="${size}" font-weight="${f.weight}" letter-spacing="${spacing}" fill="${fill}">${escapeXml(text)}</text>`;
 }
 
 function star(cx, cy, r, fill, opacity = 1) {
@@ -91,7 +106,7 @@ const H = { quer: 150, hoch: 170 };
 const DESIGNS = [
   {
     id: 'klassisch', name: 'Klassisch', group: 'Schlicht',
-    ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, cy, text }) => label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 66), fill: '#222222' }) }),
+    ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, cy, text }) => label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 66, FONTS.poppins), fill: '#222222', f: FONTS.poppins }) }),
   },
   {
     id: 'ohne', name: 'Ohne Banner', group: 'Schlicht',
@@ -102,7 +117,7 @@ const DESIGNS = [
     id: 'dunkel', name: 'Dunkel', group: 'Modern',
     ...band({ heights: H, bg: '#111111', draw: ({ w, cy, text }) => {
       const t = text.toUpperCase();
-      return label(t, { x: w / 2, y: cy, size: fit(t, w - 200, 50, 0.86), fill: '#FFFFFF', weight: 'normal', spacing: 8 });
+      return label(t, { x: w / 2, y: cy, size: fit(t, w - 200, 48, FONTS.montserrat, 8), fill: '#FFFFFF', f: FONTS.montserrat, spacing: 8 });
     } }),
   },
   {
@@ -110,14 +125,14 @@ const DESIGNS = [
     ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, top, cy, text }) => {
       const t = text.toUpperCase();
       return `<rect x="${w / 2 - 60}" y="${top + 26}" width="120" height="6" rx="3" fill="#E0457B"/>` +
-        label(t, { x: w / 2, y: cy + 16, size: fit(t, w - 200, 44, 0.84), fill: '#1B2230', weight: 'bold', spacing: 6 });
+        label(t, { x: w / 2, y: cy + 16, size: fit(t, w - 200, 44, FONTS.montserratBold, 6), fill: '#1B2230', f: FONTS.montserratBold, spacing: 6 });
     } }),
   },
   {
     id: 'verlauf', name: 'Farbverlauf', group: 'Modern',
     ...band({ heights: H, bg: 'url(#g-verlauf)', draw: ({ w, cy, text }) =>
       '<defs><linearGradient id="g-verlauf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E0457B"/><stop offset="1" stop-color="#FF9F43"/></linearGradient></defs>' +
-      label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 64), fill: '#FFFFFF' }) }),
+      label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 64, FONTS.poppinsBold), fill: '#FFFFFF', f: FONTS.poppinsBold }) }),
   },
   {
     id: 'polaroid', name: 'Sofortbild', group: 'Modern',
@@ -131,7 +146,7 @@ const DESIGNS = [
       const r = this.rect(o);
       const cy = r.y + r.h + (h - r.y - r.h) / 2;
       return `<path fill-rule="evenodd" fill="#FFFFFF" d="M0 0 H${w} V${h} H0 Z M${r.x} ${r.y} V${r.y + r.h} H${r.x + r.w} V${r.y} Z"/>` +
-        label(text, { x: w / 2, y: cy, size: fit(text, w - 240, 70, 0.58), fill: '#2B2B2B', family: SERIF, weight: 'normal', style: 'italic' });
+        label(text, { x: w / 2, y: cy, size: fit(text, w - 240, 96, FONTS.caveat), fill: '#2B2B2B', f: FONTS.caveat });
     },
   },
   {
@@ -139,8 +154,8 @@ const DESIGNS = [
     ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(7);
       const colors = ['#E0457B', '#FFB703', '#3A86FF', '#06D6A0', '#8338EC'];
-      const size = fit(text, w * 0.72, 64);
-      const half = Math.min(w / 2 - 40, ([...text].length * size * 0.62) / 2 + 40);
+      const size = fit(text, w * 0.72, 70, FONTS.fredoka);
+      const half = Math.min(w / 2 - 40, halfWidth(text, size, FONTS.fredoka, 40));
       let s = '';
       for (let i = 0; i < 70; i++) {
         const x = rnd() * w, y = top + 10 + rnd() * (bh - 20), c = colors[Math.floor(rnd() * colors.length)], r = 6 + rnd() * 9, rot = Math.floor(rnd() * 180);
@@ -149,58 +164,58 @@ const DESIGNS = [
         s += round ? `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(0)}" fill="${c}"/>`
           : `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(r * 2.2).toFixed(0)}" height="${(r * 0.9).toFixed(0)}" rx="3" fill="${c}" transform="rotate(${rot} ${x.toFixed(0)} ${y.toFixed(0)})"/>`;
       }
-      return s + label(text, { x: w / 2, y: cy, size, fill: '#C8336A' });
+      return s + label(text, { x: w / 2, y: cy, size, fill: '#C8336A', f: FONTS.fredoka });
     } }),
   },
   {
     id: 'hochzeit', name: 'Hochzeit', group: 'Anlass',
     ...band({ heights: H, bg: '#FBF6EE', draw: ({ w, top, cy, text }) => {
-      const size = fit(text, w * 0.76, 64, 0.58);
-      const half = ([...text].length * size * 0.56) / 2 + 60;
+      const size = fit(text, w * 0.76, 92, FONTS.greatVibes);
+      const half = halfWidth(text, size, FONTS.greatVibes, 70);
       return `<rect x="0" y="${top}" width="${w}" height="5" fill="#B08D57"/>` +
         heart(w / 2 - half, cy, 46, '#B08D57') + heart(w / 2 + half, cy, 46, '#B08D57') +
-        label(text, { x: w / 2, y: cy, size, fill: '#6B5330', family: SERIF, weight: 'normal', style: 'italic' });
+        label(text, { x: w / 2, y: cy + 4, size, fill: '#6B5330', f: FONTS.greatVibes });
     } }),
   },
   {
     id: 'weihnachten', name: 'Weihnachten', group: 'Anlass',
     ...band({ heights: H, bg: '#14452F', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(24);
-      const size = fit(text, w * 0.72, 62);
-      const half = ([...text].length * size * 0.62) / 2 + 40;
+      const size = fit(text, w * 0.72, 80, FONTS.christmas);
+      const half = halfWidth(text, size, FONTS.christmas, 40);
       let s = `<rect x="0" y="${top}" width="${w}" height="10" fill="#C0392B"/>`;
       for (let i = 0; i < 26; i++) {
         const x = rnd() * w, y = top + 30 + rnd() * (bh - 50), r = 12 + rnd() * 16;
         if (Math.abs(x - w / 2) < half) continue;
         s += snowflake(x, y, r, '#FFFFFF', 0.55 + rnd() * 0.4);
       }
-      return s + label(text, { x: w / 2, y: cy + 4, size, fill: '#FFFFFF' });
+      return s + label(text, { x: w / 2, y: cy + 4, size, fill: '#FFFFFF', f: FONTS.christmas });
     } }),
   },
   {
     id: 'silvester', name: 'Silvester', group: 'Anlass',
     ...band({ heights: H, bg: '#0E1530', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(31);
-      const size = fit(text, w * 0.72, 62);
-      const half = ([...text].length * size * 0.62) / 2 + 40;
+      const size = fit(text, w * 0.72, 62, FONTS.limelight);
+      const half = halfWidth(text, size, FONTS.limelight, 40);
       let s = '';
       for (let i = 0; i < 40; i++) {
         const x = rnd() * w, y = top + 16 + rnd() * (bh - 32), r = 8 + rnd() * 18;
         if (Math.abs(x - w / 2) < half) continue;
         s += star(x, y, r, '#E8C766', 0.5 + rnd() * 0.5);
       }
-      return s + label(text, { x: w / 2, y: cy, size, fill: '#F3D98B' });
+      return s + label(text, { x: w / 2, y: cy, size, fill: '#F3D98B', f: FONTS.limelight });
     } }),
   },
   {
     id: 'halloween', name: 'Halloween', group: 'Anlass',
     ...band({ heights: H, bg: '#15101C', draw: ({ w, top, bh, cy, text }) => {
-      const size = fit(text, w * 0.64, 62);
-      const half = ([...text].length * size * 0.62) / 2 + 30;
+      const size = fit(text, w * 0.64, 84, FONTS.creepster);
+      const half = halfWidth(text, size, FONTS.creepster, 30);
       const r = bh * 0.3;
       let s = pumpkin(Math.max(r * 1.4, w / 2 - half - r * 1.6), cy + 4, r) + pumpkin(Math.min(w - r * 1.4, w / 2 + half + r * 1.6), cy + 4, r);
       for (const [fx, fy, fs] of [[0.07, 0.35, 44], [0.16, 0.68, 30], [0.93, 0.35, 44], [0.84, 0.68, 30]]) s += bat(w * fx, top + bh * fy, fs, '#7B4BB7');
-      return s + label(text, { x: w / 2, y: cy, size, fill: '#FF8A1F' });
+      return s + label(text, { x: w / 2, y: cy + 2, size, fill: '#FF8A1F', f: FONTS.creepster });
     } }),
   },
 ];
@@ -242,11 +257,20 @@ function resolve(s) {
   return { enabled, ids, defaultDesign: def, orientation, defaultOrientation };
 }
 
-// Text auf dem Banner aus der Vorlage des Admins
-function bannerText(template, party) {
-  const t = String(template || '').trim() || '{party}  ·  {datum}';
+// Text auf dem Banner: Vorlage des Admins (Name + Datum) oder nur das Datum
+const TEXT_MODES = ['party', 'datum'];
+function bannerText(template, party, mode = 'party') {
   if (!party) return '';
+  if (mode === 'datum') return String(party.date_label).slice(0, 80);
+  const t = String(template || '').trim() || '{party}  ·  {datum}';
   return t.replace(/\{party\}/gi, party.name).replace(/\{datum\}/gi, party.date_label).slice(0, 80);
 }
 
-module.exports = { DESIGNS, SIZES, ORIENTATIONS, get, validOrientation, overlaySvg, describe, resolve, bannerText, escapeXml };
+// Welcher Text gilt: der Wunsch des Gastes nur, wenn der Admin die Wahl erlaubt
+function resolveText(s, want) {
+  const def = TEXT_MODES.includes(s.bannerMode) ? s.bannerMode : 'party';
+  const choice = s.bannerChoice !== false;
+  return { mode: choice && TEXT_MODES.includes(want) ? want : def, default: def, choice };
+}
+
+module.exports = { TEXT_MODES, resolveText, FONTS, DESIGNS, SIZES, ORIENTATIONS, get, validOrientation, overlaySvg, describe, resolve, bannerText, escapeXml };

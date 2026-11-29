@@ -1,7 +1,7 @@
 // Box-Ansicht fürs Tablet: Live-Bild, Countdown, danach Drucken, Mail, QR-Code aufs Handy.
 import { h, mount, icon, toast } from '../ui.js';
 import { get, post, patch, setToken, apiUrl, uploadPhoto } from '../api.js';
-import { createStage, fitStage, createChooser, createEditor, findDesign } from '../layout.js';
+import { createStage, fitStage, createChooser, createEditor, findDesign, textMode } from '../layout.js';
 import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const COUNTDOWN = 3;
@@ -29,7 +29,7 @@ export default async function box(root) {
   mount(root, frame);
 
   // Gewähltes Design und Format. Das Live-Bild zeigt genau den Ausschnitt, der später auf dem Abzug landet.
-  const look = { design: info.layout.defaultDesign, orientation: info.layout.defaultOrientation };
+  const look = { design: info.layout.defaultDesign, orientation: info.layout.defaultOrientation, text: info.layout.text.default };
   const liveStage = createStage(info, look);
   liveStage.photo.appendChild(video);
   const liveWrap = h('div', { class: 'stage-wrap' }, liveStage.el);
@@ -48,7 +48,7 @@ export default async function box(root) {
     fitter.fit();
   }
   let editor = null;
-  const canChoose = () => info.layout.designs.length > 1 || info.layout.orientation === 'wahl';
+  const canChoose = () => info.layout.designs.length > 1 || info.layout.orientation === 'wahl' || info.layout.text.choice;
 
   // Hat der Admin Designs oder Format geändert, übernimmt die Box das beim nächsten Live-Bild
   function refreshLayout() {
@@ -58,6 +58,7 @@ export default async function box(root) {
       info.layout = i.layout;
       look.design = findDesign(info, look.design).id;
       if (info.layout.orientation !== 'wahl') look.orientation = info.layout.orientation;
+      look.text = textMode(info, look.text);
       liveStage.apply(); fitter.fit(); chooser.render();
       if (screen === 'live') renderSide();
     }).catch(() => {});
@@ -248,7 +249,7 @@ export default async function box(root) {
       onSave: async (l) => {
         try {
           const fresh = await patch(`/photos/${photo.id}/layout`, l);
-          look.design = fresh.layout.design; look.orientation = fresh.layout.orientation;
+          look.design = fresh.layout.design; look.orientation = fresh.layout.orientation; look.text = fresh.layout.text;
           liveStage.apply(); chooser.render();
           if (screen === 'edit') result(fresh);
         } catch (e) { toast(e.message, true); }
