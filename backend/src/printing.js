@@ -389,7 +389,7 @@ async function tick() {
     let r;
     try {
       r = await printqueue.step(job, {
-        send: async (copies, name) => sendToPrinter(job.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(job.photo_id), copies, name),
+        print: async (copies, name) => sendToPrinter(job.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(job.photo_id), copies, name),
         find: findSent,
         state: printerJobState,
         atOnce: (n) => (cfg.dryRun || MODE !== 'ipp' || queueInfo.maxCopies >= n ? n : 1),

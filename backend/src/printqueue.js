@@ -27,7 +27,7 @@ function ensureCopies(job) {
 }
 
 // Ein Schritt für einen Auftrag. drv kapselt den Drucker:
-//   send(copies, name) -> { cupsJob, printer }   find(name) -> Auftragsnummer oder null (wirft, wenn der Drucker nicht antwortet)
+//   print(copies, name) -> { cupsJob, printer }   find(name) -> Auftragsnummer oder null (wirft, wenn der Drucker nicht antwortet)
 //   state(cupsJob) -> 'aktiv' | 'fertig' | 'abgebrochen'   atOnce(n) -> so viele Abzüge in einer Sendung   count(n)   note(text)
 // Ergebnis: { state: 'aktiv' | 'fertig' | 'fehler', started?, cupsJob?, printer?, since?, retry?, error? }
 async function step(job, drv) {
@@ -71,7 +71,7 @@ async function step(job, drv) {
   const name = `Fotobox ${job.id}-${batch[0].no}`;
   mark(job.id, batch, "status = 'sendet', send_name = ?, sent_at = ?", name, now());
   try {
-    const r = await drv.send(batch.length, name);
+    const r = await drv.print(batch.length, name);
     mark(job.id, batch, "status = 'gesendet', printer_job = ?", r.cupsJob);
     return { ...out, state: 'aktiv', started: true, cupsJob: r.cupsJob, printer: r.printer, since: now() };
   } catch (e) {

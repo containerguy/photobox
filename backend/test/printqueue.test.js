@@ -30,7 +30,7 @@ function newJob(copies, status = 'wartet') {
 function driver(uri, { atOnce = 1, counted = [], notes = [], failSend = null } = {}) {
   return {
     counted, notes,
-    send: async (copies, name) => {
+    print: async (copies, name) => {
       if (failSend) throw failSend();
       return { cupsJob: `ipp:${await ipp.printJob(uri, await jpeg, { copies, name })}`, printer: 'Test' };
     },
