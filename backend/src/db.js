@@ -143,6 +143,8 @@ for (const [col, sql] of Object.entries(MIGRATIONS)) if (!photoCols.includes(col
 // Name, den ein Gast sich selbst gegeben hat (freiwillig). Der Gerätename bleibt daneben erhalten.
 const deviceCols = db.prepare("SELECT name FROM pragma_table_info('devices')").all().map((c) => c.name);
 if (!deviceCols.includes('nick')) db.exec('ALTER TABLE devices ADD COLUMN nick TEXT');
+// Gerät, das ein angemeldeter Admin oder Helfer ohne Code bekommen hat. Es gilt nur zusammen mit genau dieser Anmeldung.
+if (!deviceCols.includes('staff_sid')) db.exec('ALTER TABLE devices ADD COLUMN staff_sid TEXT');
 
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');

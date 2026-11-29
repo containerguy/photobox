@@ -8,11 +8,23 @@ import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo
 const COUNTDOWN = 3;
 const IDLE_MS = 90_000; // ohne Eingabe zurück zum Live-Bild
 
+let staffTried = false; // höchstens ein Versuch pro Aufruf der Seite
+
 export default async function box(root) {
   let info;
   try { info = await get('/info'); } catch (e) { mount(root, message(e.message)); return; }
   if (info.box === false) { mount(root, message(BOX_OFF)); return; }
+  if ((!info.device || info.device.kind !== 'box') && info.user && !staffTried) {
+    // Angemeldet (Admin oder Helfer): dieses Gerät wird ohne Kopplungscode zur Box, solange die Anmeldung gilt
+    staffTried = true;
+    try {
+      const r = await post('/devices/pair', {}, { noDevice: true });
+      if (r.token) setToken(r.token);
+      return box(root);
+    } catch { /* dann eben mit Code */ }
+  }
   if (!info.device || info.device.kind !== 'box') { pairScreen(root); return; }
+  staffTried = false;
   if (info.device.blocked) { mount(root, message('Dieses Tablet wurde gesperrt.')); return; }
 
   const limits = info.limits;

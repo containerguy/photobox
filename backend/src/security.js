@@ -42,8 +42,12 @@ setInterval(() => {
 }, 600_000).unref();
 
 // Express-Middleware: limit('upload', 10, 5 * 60_000) zählt pro IP
+const STAFF_FREE = new Set(['upload', 'print', 'mail', 'layout', 'design', 'share', 'nick']);
 function limit(name, max, windowMs) {
   return (req, res, next) => {
+    // Angemeldete Admins und Helfer werden beim Fotografieren, Drucken und Verschicken nicht gebremst.
+    // Anmeldung, Notfall-Zugang und Codes bleiben für alle begrenzt.
+    if (STAFF_FREE.has(name) && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) return next();
     if (!hit(`${name}|${req.ip}`, max, windowMs)) {
       return res.status(429).json({ error: 'Zu viele Anfragen. Bitte kurz warten.' });
     }

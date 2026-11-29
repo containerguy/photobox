@@ -35,9 +35,10 @@ export default async function start(root) {
           h('div', { class: 'kicker' }, 'Für Gäste'),
           h('h2', null, 'Mit dem eigenen Handy'),
           h('p', { class: 'muted' }, 'Scanne den QR-Code an der Fotobox. Oder gib hier den Party-Code vom Aushang ein.'),
-          h('form', { onsubmit: join, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
-            h('label', { class: 'field', for: 'code' }, 'Party-Code'), code,
-            h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Los geht’s'), err)),
+          info && info.user ? h('a', { class: 'btn btn-primary btn-block', href: '#/gast' }, 'Gästeseite öffnen')
+            : h('form', { onsubmit: join, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+              h('label', { class: 'field', for: 'code' }, 'Party-Code'), code,
+              h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Los geht’s'), err)),
         info && info.box === false ? null : h('section', { class: 'card' },
           h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Für die Fotobox'),
           h('h2', null, 'Box-Ansicht fürs Tablet'),

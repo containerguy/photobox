@@ -67,6 +67,23 @@ function createDevice(kind, req, partyId, nick = '') {
   return { id, token: `${id}.${secret}`, name, nick: n };
 }
 
+// Gerät für einen angemeldeten Admin oder Helfer, ohne Code. Pro Anmeldung und Art gibt es genau eines:
+// Beim erneuten Öffnen bekommt es nur einen neuen Schlüssel. Ohne die Anmeldung ist es wertlos (siehe readDevice).
+function staffDevice(kind, req, partyId) {
+  const sid = req.user.sidHash;
+  const old = db.prepare('SELECT * FROM devices WHERE staff_sid = ? AND kind = ?').get(sid, kind);
+  if (old) {
+    const secret = crypto.randomBytes(24).toString('base64url');
+    db.prepare('UPDATE devices SET token_hash = ?, party_id = ?, last_seen = ?, last_ip = ? WHERE id = ?').run(sha256(secret), partyId, now(), req.ip, old.id);
+    return { id: old.id, token: `${old.id}.${secret}`, name: old.name, nick: old.nick, created: false };
+  }
+  const d = createDevice(kind, req, partyId);
+  const name = `${d.name} · ${String(req.user.name || req.user.user).slice(0, 40)}`;
+  db.prepare('UPDATE devices SET staff_sid = ?, name = ? WHERE id = ?').run(sid, name, d.id);
+  return { ...d, name, created: true };
+}
+const isStaff = (req) => !!(req.user && (req.user.role === 'admin' || req.user.role === 'helfer'));
+
 // Ist der Gäste-Zugang für diese Party gerade offen?
 function partyOpen(p) {
   if (!p || !p.active || !p.guest_open) return false;
@@ -84,7 +101,9 @@ function readDevice(req, res, next) {
   const m = /^Device ([a-f0-9]{18})\.([A-Za-z0-9_-]{20,64})$/.exec(h);
   if (m) {
     const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(m[1]);
-    if (d && safeEqual(d.token_hash, sha256(m[2]))) {
+    // Ein Gerät aus einer Anmeldung gilt nur, solange genau diese Anmeldung noch besteht
+    const staffOk = d && (!d.staff_sid || (isStaff(req) && req.user.sidHash === d.staff_sid));
+    if (d && staffOk && safeEqual(d.token_hash, sha256(m[2]))) {
       req.device = d;
       if (now() - d.last_seen > 30_000 || d.last_ip !== req.ip) {
         db.prepare('UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?').run(now(), req.ip, d.id);
@@ -109,8 +128,9 @@ function requireDevice(kinds = ['gast', 'box']) {
     // Der Admin kann die Box-Ansicht abschalten. Gekoppelte Tablets bleiben gekoppelt, dürfen aber nichts mehr auslösen.
     if (d.kind === 'box' && settings.get('boxEnabled') === false) return res.status(403).json({ error: BOX_OFF, code: 'box_off' });
     if (d.kind === 'gast') {
-      const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
-      if (!partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
+      // Angemeldete Admins und Helfer folgen der aktiven Party und kommen auch bei gesperrtem Gäste-Zugang hinein
+      const p = d.staff_sid ? activeParty() : db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
+      if (d.staff_sid ? !p : !partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
       req.party = p;
     } else {
       req.party = activeParty();
@@ -250,7 +270,7 @@ function verifyPassword(pw, stored) {
 }
 
 module.exports = {
-  readDevice, requireDevice, createDevice, partyOpen, cleanNick, deviceLabel, NICK_MAX,
+  readDevice, requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel, NICK_MAX,
   readSession, requireRole, createSession, destroySession,
   oidcStart, oidcCallback, hashPassword, verifyPassword,
 };

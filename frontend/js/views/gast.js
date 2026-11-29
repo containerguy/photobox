@@ -8,6 +8,8 @@ import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo
 const MAIL_KEY = 'fotobox-mail';
 const NAME_MAX = 30;
 
+let staffTried = false; // höchstens ein Versuch pro Aufruf der Seite, damit nichts im Kreis läuft
+
 export default async function gast(root, { match, mode }) {
   // Beitritt über den QR-Code: #/p/K7Q4MZ
   if (mode === 'join') {
@@ -26,7 +28,17 @@ export default async function gast(root, { match, mode }) {
 
   let info;
   try { info = await get('/info'); } catch (e) { return mount(root, closed(e.message)); }
+  if ((!info.device || info.device.kind !== 'gast') && info.user && !staffTried) {
+    // Angemeldet (Admin oder Helfer): dieses Gerät braucht keinen Code, solange die Anmeldung gilt
+    staffTried = true;
+    try {
+      const r = await post('/devices/join', {}, { noDevice: true });
+      if (r.token) setToken(r.token);
+      return gast(root, {});
+    } catch (e) { return mount(root, closed(e.message)); }
+  }
   if (!info.device || info.device.kind !== 'gast') return mount(root, closed('Scanne den QR-Code an der Fotobox, um loszulegen.'));
+  staffTried = false;
   if (info.device.blocked) return mount(root, closed('Dieses Handy wurde für die Fotobox gesperrt.'));
   if (!info.party || !info.party.open) return mount(root, closed('Der Gäste-Zugang ist gerade geschlossen.'));
   if (info.ui) applyUi(info.ui);
@@ -36,7 +48,8 @@ export default async function gast(root, { match, mode }) {
   let printsUsed = info.device.printsUsed;
   const limits = info.limits;
   let pollTimer = null;
-  const left = () => Math.max(0, limits.guestPrintLimit - printsUsed);
+  const staff = !!info.device.staff; // angemeldeter Admin oder Helfer: keine Limits
+  const left = () => (staff ? limits.maxCopies : Math.max(0, limits.guestPrintLimit - printsUsed));
 
   // ---------- Startbildschirm ----------
   function startScreen() {
@@ -51,7 +64,7 @@ export default async function gast(root, { match, mode }) {
       h('div', { class: 'grow' }),
       h('label', { class: 'btn btn-primary btn-lg', for: 'cam' }, icon('camera', 28), 'Foto machen'), cam,
       h('label', { class: 'btn btn-ghost btn-lg', for: 'gal', style: { fontSize: '18px', fontWeight: 700 } }, icon('image', 24), 'Aus Galerie wählen'), gal,
-      h('div', { class: 'row', style: { justifyContent: 'center', color: 'var(--muted)', fontSize: '15px' } },
+      staff ? null : h('div', { class: 'row', style: { justifyContent: 'center', color: 'var(--muted)', fontSize: '15px' } },
         h('span', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: limits.guestPrintLimit }, (_, i) => h('span', { class: i < l ? 'on' : '' }))),
         `Noch ${l} von ${limits.guestPrintLimit} Abzügen frei`),
       nameField(),
