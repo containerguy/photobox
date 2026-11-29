@@ -79,7 +79,9 @@ export function createCropper(stage, { url, width, height, crop, maxZoom, onChan
 
   function layout() {
     const bw = box.clientWidth, bh = box.clientHeight;
-    if (!bw || !bh) return;
+    // Sehr alte Fotos kennen ihre Größe nicht: dann gilt die des geladenen Bildes
+    if (!width || !height) { width = img.naturalWidth; height = img.naturalHeight; }
+    if (!bw || !bh || !width || !height) return;
     const scale = Math.max(bw / width, bh / height) * c.zoom;
     const iw = width * scale, ih = height * scale;
     // Mitte so begrenzen, dass nie ein leerer Rand entsteht
