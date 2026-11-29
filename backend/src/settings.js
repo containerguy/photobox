@@ -11,6 +11,8 @@ const DEFAULTS = {
   partyMailLimit: 300,       // Mails pro Party gesamt
   maxRecipients: 3,          // Empfänger pro Mail
   approveExternalPrints: false, // Gäste-Drucke von außerhalb des Heimnetzes erst nach Freigabe
+  fixedCodeEnabled: false,   // Fester Code, der immer zur aktiven Party führt (für einen Aushang, der hängen bleibt)
+  fixedCode: '',             // wird beim Einschalten erzeugt, nur über setInternal änderbar
   boxEnabled: true,          // Box-Ansicht fürs Tablet. Aus = nur noch die Gästeseite auf den Handys
   overlay: true,             // alt: Leiste an/aus. Wirkt nur noch, solange kein Standard-Design gewählt ist
   designs: [],               // erlaubte Designs für den Abzug (leer = alle), siehe designs.js
@@ -88,7 +90,7 @@ function get(key) {
 }
 
 // Schlüssel mit eigener Prüfung (printers.js). Sie lassen sich nicht über update() setzen.
-const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
