@@ -441,3 +441,15 @@ body.ui-terminal {
   .subnav-tabs { display: none; }
   .subnav-select { display: block; width: 100%; }
 }
+
+/* Impressum und Datenschutz */
+.legal-links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 13px; }
+.legal-links a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; }
+.legal-links a:hover { color: var(--text); }
+.side .foot .legal-links { width: 100%; justify-content: flex-start; gap: 12px; }
+.box .legal-links { margin-top: 8px; }
+.page.legal { margin-top: 24px; max-width: 760px; }
+.legal-text { gap: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.legal-text h1 { font-size: 28px; font-weight: 800; }
+.legal-text h2 { font-size: 18px; font-weight: 700; margin-top: 10px; }
+.legal-input { font-family: inherit; line-height: 1.5; min-height: 220px; resize: vertical; }

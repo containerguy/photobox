@@ -36,6 +36,17 @@
         }
       }
     },
+    "/legal": {
+      "get": {
+        "summary": "Impressum und Datenschutzerklärung als Text (Zeilen mit „# “ sind Überschriften)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK: impressum, datenschutz, datenschutzIsTemplate"
+          }
+        }
+      }
+    },
     "/devices/join": {
       "post": {
         "summary": "Gast tritt mit Party-Code bei → Geräte-Token",

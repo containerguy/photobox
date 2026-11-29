@@ -13,6 +13,7 @@ const images = require('../images');
 const designs = require('../designs');
 const partydate = require('../partydate');
 const nextcloud = require('../nextcloud');
+const legal = require('../legal');
 const printing = require('../printing');
 const mailer = require('../mailer');
 
@@ -106,6 +107,9 @@ r.get('/info', (req, res) => {
     user: req.user ? { name: req.user.name, role: req.user.role } : null,
   });
 });
+
+// Impressum und Datenschutzerklärung, für alle lesbar
+r.get('/legal', (req, res) => res.json(legal.view()));
 
 // ---------- Geräte ----------
 // Gast tritt mit dem Party-Code bei (steckt im QR-Code)

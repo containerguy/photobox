@@ -11,6 +11,7 @@ const routes = [
   [/^\/anmelden$/, () => import('./views/anmelden.js')],
   [/^\/foto\/([a-f0-9]{24})$/, () => import('./views/foto.js')],
   [/^\/admin(?:\/([a-z]+))?$/, () => import('./views/admin.js')],
+  [/^\/(impressum|datenschutz)$/, () => import('./views/recht.js')],
 ];
 
 let cleanup = null;

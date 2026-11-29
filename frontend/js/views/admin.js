@@ -1,5 +1,5 @@
 // Admin-Bereich. Rolle "admin" sieht alles, Rolle "helfer" nur Übersicht und Fotos.
-import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago } from '../ui.js';
+import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago, legalLinks } from '../ui.js';
 import { get, post, patch, put, del, apiUrl } from '../api.js';
 import { THEMES, ACCENTS, applyUi } from '../theme.js';
 import { createEditor } from '../layout.js';
@@ -67,7 +67,7 @@ export default async function admin(root, { match }) {
     h('nav', { class: 'side', 'aria-label': 'Admin' },
       h('a', { class: 'brand', href: '#/' }, logo(), h('span', null, 'Fotobox', h('small', null, isAdmin ? 'Verwaltung' : 'Helfer'))),
       pages.map(([id, label]) => h('a', { class: 'nav' + (id === page ? ' active' : ''), href: `#/admin/${id}`, 'aria-current': id === page ? 'page' : null }, label)),
-      h('div', { class: 'foot' }, h('span', null, me.name), h('button', { onclick: logout }, 'Abmelden'))),
+      h('div', { class: 'foot' }, h('span', null, me.name), h('button', { onclick: logout }, 'Abmelden'), legalLinks('no-print'))),
     main));
 
   // Fehler einheitlich melden
@@ -533,6 +533,14 @@ export default async function admin(root, { match }) {
       from: txt(s.mail.from, { type: 'email', placeholder: 'foto@example.org' }), subject: txt(s.mail.subject), text: h('textarea', { class: 'input', rows: 5 }, s.mail.text),
       host: txt(s.mail.host, { placeholder: 'smtp.example.org' }), port: num(s.mail.port, 1), secure: chk(s.mail.secure), user: txt(s.mail.user, { autocomplete: 'off' }),
       pass: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: s.mail.passSet ? 'gespeichert, leer lassen = unverändert' : '' }),
+      impressum: h('textarea', { class: 'input legal-input', rows: 12, maxlength: 12000, spellcheck: 'true' }, (s.legal && s.legal.impressum) || ''),
+      datenschutz: h('textarea', { class: 'input legal-input', rows: 18, maxlength: 12000, spellcheck: 'true', placeholder: 'Leer = die Vorlage der Fotobox wird angezeigt' }, (s.legal && s.legal.datenschutz) || ''),
+    };
+    // Vorlage in ein Textfeld setzen. Vorhandener Text wird erst nach Rückfrage ersetzt.
+    const useTemplate = async (field, text) => {
+      if (field.value.trim() && !(await confirmBox('Den vorhandenen Text durch die Vorlage ersetzen?', 'Ersetzen'))) return;
+      field.value = text;
+      field.focus();
     };
     // Designs: leere Liste in den Einstellungen bedeutet "alle erlaubt"
     const allowed = new Set(s.designs && s.designs.length ? s.designs : s.allDesigns.map((d) => d.id));
@@ -587,6 +595,7 @@ export default async function admin(root, { match }) {
         orientation: f.orientation.value, defaultOrientation: f.defaultOrientation.value,
         supplyWarnAt: f.supplyWarnAt.value, printOptions: f.printOptions.value.trim().split(/\s+/).filter(Boolean),
         wifi: { ssid: f.ssid.value, password: f.wpass.value, security: 'WPA' },
+        legal: { impressum: f.impressum.value, datenschutz: f.datenschutz.value },
         mail: { from: f.from.value, subject: f.subject.value, text: f.text.value, host: f.host.value, port: f.port.value, secure: f.secure.checked, user: f.user.value, pass: f.pass.value },
       }), 'Einstellungen gespeichert.');
     }
@@ -647,6 +656,19 @@ export default async function admin(root, { match }) {
             field('IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)', f.ipRetentionDays)),
           h('p', { class: 'small muted' }, 'Zu jedem Upload steht die IP-Adresse im Protokoll. Sie ist nur hier in der Verwaltung sichtbar, steht nicht im Foto und wird Gästen nie angezeigt. Aufnahmedaten wie Ort und Gerät (EXIF) werden beim Hochladen entfernt.'))]],
       ['nextcloud', 'Nextcloud', [cloudPanel]],
+      ['recht', 'Rechtliches', [
+        panel('Impressum',
+          h('p', { class: 'small muted' }, 'Steht unter „Impressum“ im Fuß jeder Seite. Zeilen, die mit „# “ beginnen, werden Überschriften, eine Leerzeile trennt Absätze. In der Vorlage ersetzt du alles in eckigen Klammern.'),
+          f.impressum,
+          h('div', { class: 'row' },
+            h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => useTemplate(f.impressum, s.legalTemplates.impressum) }, 'Vorlage einsetzen'),
+            h('a', { class: 'btn btn-ghost', href: '#/impressum', target: '_blank', rel: 'noopener' }, 'Seite ansehen'))),
+        panel('Datenschutzerklärung',
+          h('p', { class: 'small muted' }, 'Bleibt das Feld leer, zeigt die Fotobox ihre Vorlage. Sie beschreibt, was die Fotobox mit den aktuellen Einstellungen tut (Löschfristen, Nextcloud). Mit „Vorlage einsetzen“ kannst du sie hier anpassen. Die Vorlagen sind eine Starthilfe und keine Rechtsberatung.'),
+          f.datenschutz,
+          h('div', { class: 'row' },
+            h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => useTemplate(f.datenschutz, s.legalTemplates.datenschutz) }, 'Vorlage einsetzen'),
+            h('a', { class: 'btn btn-ghost', href: '#/datenschutz', target: '_blank', rel: 'noopener' }, 'Seite ansehen')))]],
     ];
     let current = sections[0][0];
     try { const k = sessionStorage.getItem('fotobox-einstellungen'); if (sections.some((x) => x[0] === k)) current = k; } catch { /* dann eben der erste Bereich */ }
