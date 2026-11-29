@@ -156,44 +156,50 @@ function requireRole(...roles) {
 setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now()), 3600_000).unref();
 
 // ---------- Entra ID (OIDC) ----------
-let clientPromise = null;
+// openid-client 6 ist ein ES-Modul und wird deshalb erst bei Bedarf mit import() geladen.
+let oidcPromise = null;
+const REDIRECT = () => `${cfg.publicUrl}/api/v1/auth/callback`;
+// Nur für Tests gibt es einen anderen Aussteller, und ohne TLS nur auf diesem Rechner.
+function issuerUrl() {
+  const u = new URL(process.env.FOTOBOX_OIDC_ISSUER || `https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`);
+  const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('Der Anmeldedienst muss über https erreichbar sein');
+  return u;
+}
 function oidcClient() {
   if (!cfg.oidc.ready) return Promise.reject(new Error('Entra ID ist nicht eingerichtet'));
-  if (!clientPromise) {
-    const { Issuer } = require('openid-client');
-    clientPromise = Issuer.discover(`https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`).then(
-      (issuer) =>
-        new issuer.Client({
-          client_id: cfg.oidc.clientId,
-          token_endpoint_auth_method: 'none', // öffentlicher Client, abgesichert über PKCE
-          redirect_uris: [`${cfg.publicUrl}/api/v1/auth/callback`],
-          response_types: ['code'],
-        })
-    ).catch((e) => { clientPromise = null; throw e; });
+  if (!oidcPromise) {
+    oidcPromise = import('openid-client').then(async (oidc) => {
+      const server = issuerUrl();
+      // Öffentlicher Client ohne Secret, abgesichert über PKCE
+      const config = await oidc.discovery(server, cfg.oidc.clientId, undefined, oidc.None(),
+        server.protocol === 'http:' ? { execute: [oidc.allowInsecureRequests] } : undefined);
+      return { oidc, config };
+    }).catch((e) => { oidcPromise = null; throw e; });
   }
-  return clientPromise;
+  return oidcPromise;
 }
 
 // Fehler, deren Text der Benutzer sehen darf. Alles andere wird nur im Server-Log ausgegeben.
 function publicError(msg) { const e = new Error(msg); e.public = true; return e; }
 
 async function oidcStart(req, res) {
-  const { generators } = require('openid-client');
-  const client = await oidcClient();
-  const state = generators.state();
-  const nonce = generators.nonce();
-  const verifier = generators.codeVerifier();
+  const { oidc, config } = await oidcClient();
+  const state = oidc.randomState();
+  const nonce = oidc.randomNonce();
+  const verifier = oidc.randomPKCECodeVerifier();
   const payload = Buffer.from(JSON.stringify({ state, nonce, verifier, exp: now() + 10 * 60_000 })).toString('base64url');
   setCookie(res, req, OIDC_COOKIE, `${payload}.${sign('oidc|' + payload)}`, 10 * 60_000);
-  const url = client.authorizationUrl({
+  const url = oidc.buildAuthorizationUrl(config, {
+    redirect_uri: REDIRECT(),
     scope: 'openid profile email',
     state,
     nonce,
-    code_challenge: generators.codeChallenge(verifier),
+    code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
     code_challenge_method: 'S256',
     response_mode: 'query',
   });
-  res.redirect(url);
+  res.redirect(url.href);
 }
 
 async function oidcCallback(req, res) {
@@ -204,12 +210,15 @@ async function oidcCallback(req, res) {
   const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
   if (t.exp < now()) throw publicError('Anmeldung abgelaufen, bitte erneut versuchen');
 
-  const client = await oidcClient();
-  const params = client.callbackParams(req);
-  const tokens = await client.callback(`${cfg.publicUrl}/api/v1/auth/callback`, params, {
-    state: t.state,
-    nonce: t.nonce,
-    code_verifier: t.verifier,
+  const { oidc, config } = await oidcClient();
+  // Die Adresse, unter der Microsoft zurückgeleitet hat: feste Rückruf-Adresse plus die Parameter dieser Anfrage
+  const i = req.originalUrl.indexOf('?');
+  const current = new URL(REDIRECT() + (i >= 0 ? req.originalUrl.slice(i) : ''));
+  const tokens = await oidc.authorizationCodeGrant(config, current, {
+    pkceCodeVerifier: t.verifier,
+    expectedState: t.state,
+    expectedNonce: t.nonce,
+    idTokenExpected: true,
   });
   const c = tokens.claims();
   if (c.tid !== cfg.oidc.tenantId) throw publicError('Dieses Konto gehört nicht zum richtigen Mandanten.');
