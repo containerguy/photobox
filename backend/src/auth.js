@@ -62,9 +62,9 @@ function partyOpen(p) {
 
 // Middleware: liest "Authorization: Device <id>.<secret>" und hängt req.device an
 function readDevice(req, res, next) {
-  const h = req.get('authorization') || '';
   // Verankert, feste Längen, keine verschachtelten Wiederholungen: läuft in linearer Zeit.
   // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
+  const h = req.get('authorization') || '';
   const m = /^Device ([a-f0-9]{18})\.([A-Za-z0-9_-]{20,64})$/.exec(h);
   if (m) {
     const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(m[1]);
