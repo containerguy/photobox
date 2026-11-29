@@ -455,18 +455,39 @@ export default async function admin(root, { match }) {
         h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', onclick: async () => { const ok = await run(() => post('/admin/parties', { name: n.value, dateLabel: d.value }), 'Neue Party angelegt.'); if (ok) refresh(); } }, 'Neue Party starten'))];
     }
 
+    // Aushang mit oder ohne WLAN-Teil. Die Wahl gilt für Vorschau und Druck und bleibt im Browser gemerkt.
+    let withWifi = Boolean(poster.wifiQr);
+    try { if (localStorage.getItem('fotobox-aushang-wlan') === '0') withWifi = false; } catch { /* ohne Speicher gilt die Vorgabe */ }
+    const posterGrid = h('div', { class: 'grid' });
+    const wifiBtns = [['Mit WLAN', true], ['Ohne WLAN', false]].map(([label, on]) => h('button', { class: 'btn', type: 'button', onclick: () => {
+      withWifi = on;
+      try { localStorage.setItem('fotobox-aushang-wlan', on ? '1' : '0'); } catch { /* nicht schlimm */ }
+      drawPoster();
+    } }, label));
+    function drawPoster() {
+      const wifi = withWifi && poster.wifiQr;
+      posterGrid.replaceChildren(...[
+        wifi ? h('div', null, h('div', { class: 'step' }, '1. Ins WLAN'), h('img', { src: poster.wifiQr, alt: 'QR-Code fürs WLAN' }), h('div', { style: { marginTop: '8px' } }, poster.ssid)) : null,
+        h('div', null, h('div', { class: 'step' }, wifi ? '2. Fotobox öffnen' : 'Scannen und loslegen'), h('img', { src: poster.appQr, alt: 'QR-Code zur Fotobox' }),
+          h('div', { style: { marginTop: '8px' } }, 'Party-Code: ', h('b', { style: { letterSpacing: '.08em' } }, cur.code))),
+      ].filter(Boolean));
+      wifiBtns.forEach((b, i) => {
+        const active = (i === 0) === withWifi;
+        b.className = 'btn ' + (active ? 'btn-primary' : 'btn-ghost');
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
+    drawPoster();
+
     show(
       head('Party & Aushang', `${cur.name} · ${cur.dateLabel}`,
+        poster.wifiQr ? h('div', { class: 'row', role: 'group', 'aria-label': 'Aushang mit oder ohne WLAN' }, ...wifiBtns) : null,
         h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18), 'Aushang drucken')),
       h('section', { class: 'panel poster' },
         h('h1', null, 'Fotobox'),
         h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } }, `${cur.name} · ${cur.dateLabel}`),
-        h('div', { class: 'grid' },
-          poster.wifiQr ? h('div', null, h('div', { class: 'step' }, '1. Ins WLAN'), h('img', { src: poster.wifiQr, alt: 'QR-Code fürs WLAN' }), h('div', { style: { marginTop: '8px' } }, poster.ssid)) : null,
-          h('div', null, h('div', { class: 'step' }, poster.wifiQr ? '2. Fotobox öffnen' : 'Scannen und loslegen'), h('img', { src: poster.appQr, alt: 'QR-Code zur Fotobox' }),
-            h('div', { style: { marginTop: '8px' } }, 'Party-Code: ', h('b', { style: { letterSpacing: '.08em' } }, cur.code)))),
-        h('p', { style: { marginTop: '24px', fontSize: '18px' } }, 'Foto mit dem eigenen Handy machen, hier ausdrucken, speichern oder per Mail schicken.'),
-        poster.wifiQr ? null : h('p', { class: 'small muted no-print', style: { marginTop: '8px' } }, 'Tipp: Unter „Einstellungen“ das Gäste-WLAN eintragen, dann kommt ein zweiter QR-Code fürs WLAN dazu.')),
+        posterGrid,
+        h('p', { style: { marginTop: '24px', fontSize: '18px' } }, 'Foto mit dem eigenen Handy machen, hier ausdrucken, speichern oder per Mail schicken.')),
       h('div', { class: 'cols no-print' },
         panel('Party bearbeiten',
           h('div', { class: 'form-grid' }, field('Name', name), field('Datum (leer = automatisch das aktuelle Datum)', date), field('Gäste-Zugang ab (leer = sofort)', from), field('Gäste-Zugang bis (leer = offen)', to)),
@@ -611,8 +632,7 @@ export default async function admin(root, { match }) {
           field('Zusätzliche Druckoptionen für „lp“ (nur ändern, wenn der Ausschnitt nicht passt)', f.printOptions),
           h('p', { class: 'small muted' }, 'Wie viele Abzüge ein Set oder eine Farbkassette schafft, stellst du unter „Drucker“ für jeden Drucker einzeln ein.')),
         panel('Gäste-WLAN (für den QR-Aushang)',
-          h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass)),
-          h('p', { class: 'small muted' }, 'Das WLAN-Passwort steht dann im QR-Code auf dem Aushang. Am besten ein Gäste-WLAN verwenden.')),
+          h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass))),
         panel('Mailversand',
           h('div', { class: 'form-grid' }, field('Absender', f.from), field('Betreff', f.subject)),
           field('Text der Mail (Partyname und Datum werden automatisch ergänzt)', f.text),
