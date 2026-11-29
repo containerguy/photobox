@@ -89,6 +89,8 @@ app.listen(cfg.port, cfg.host, () => {
   if (act && printing.MODE === 'ipp') settings.update({ activePrinter: printing.QUEUE });
   console.log(`  Drucker: ${act ? `${act.name} (${act.uri})` : 'noch nicht eingerichtet'}, ${printers.list().length} angelegt (Betriebsart ${printing.MODE})`);
   printing.ensureQueue().then(() => printing.pollPrinter()).catch(() => {});
+  const open = db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status IN ('wartet','druckt')").get().c;
+  if (open) console.log(`  Druck: ${open} offene Aufträge werden fortgesetzt`);
   printing.tick();
   mailer.tick();
 });
