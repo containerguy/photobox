@@ -464,12 +464,31 @@ export default async function admin(root, { match }) {
       try { localStorage.setItem('fotobox-aushang-wlan', on ? '1' : '0'); } catch { /* nicht schlimm */ }
       drawPoster();
     } }, label));
+    // Fester Code (führt immer zur aktiven Party) oder der Code dieser einen Party
+    const fixed = poster.fixed && poster.fixed.enabled ? poster.fixed : null;
+    let useFixed = Boolean(fixed);
+    try { if (localStorage.getItem('fotobox-aushang-code') === 'party') useFixed = false; } catch { /* ohne Speicher gilt die Vorgabe */ }
+    const codeBtns = [['Fester Code', true], ['Party-Code', false]].map(([label, on]) => h('button', { class: 'btn', type: 'button', onclick: () => {
+      useFixed = on;
+      try { localStorage.setItem('fotobox-aushang-code', on ? 'fest' : 'party'); } catch { /* nicht schlimm */ }
+      drawPoster();
+    } }, label));
+    const posterTitle = h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } });
     function drawPoster() {
       const wifi = withWifi && poster.wifiQr;
+      const fix = useFixed && fixed;
+      // Der Aushang mit festem Code bleibt hängen, deshalb steht dort kein Datum und kein Partyname
+      posterTitle.textContent = `${cur.name} · ${cur.dateLabel}`;
+      posterTitle.hidden = Boolean(fix);
+      codeBtns.forEach((b, i) => {
+        const active = (i === 0) === Boolean(fix);
+        b.className = 'btn ' + (active ? 'btn-primary' : 'btn-ghost');
+        b.setAttribute('aria-pressed', String(active));
+      });
       posterGrid.replaceChildren(...[
         wifi ? h('div', null, h('div', { class: 'step' }, '1. Ins WLAN'), h('img', { src: poster.wifiQr, alt: 'QR-Code fürs WLAN' }), h('div', { style: { marginTop: '8px' } }, poster.ssid)) : null,
-        h('div', null, h('div', { class: 'step' }, wifi ? '2. Fotobox öffnen' : 'Scannen und loslegen'), h('img', { src: poster.appQr, alt: 'QR-Code zur Fotobox' }),
-          h('div', { style: { marginTop: '8px' } }, 'Party-Code: ', h('b', { style: { letterSpacing: '.08em' } }, cur.code))),
+        h('div', null, h('div', { class: 'step' }, wifi ? '2. Fotobox öffnen' : 'Scannen und loslegen'), h('img', { src: fix ? fixed.qr : poster.appQr, alt: 'QR-Code zur Fotobox' }),
+          h('div', { style: { marginTop: '8px' } }, 'Code: ', h('b', { style: { letterSpacing: '.08em' } }, fix ? fixed.code : cur.code))),
       ].filter(Boolean));
       wifiBtns.forEach((b, i) => {
         const active = (i === 0) === withWifi;
@@ -481,11 +500,12 @@ export default async function admin(root, { match }) {
 
     show(
       head('Party & Aushang', `${cur.name} · ${cur.dateLabel}`,
+        fixed ? h('div', { class: 'row', role: 'group', 'aria-label': 'Aushang mit festem Code oder Party-Code' }, ...codeBtns) : null,
         poster.wifiQr ? h('div', { class: 'row', role: 'group', 'aria-label': 'Aushang mit oder ohne WLAN' }, ...wifiBtns) : null,
         h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18), 'Aushang drucken')),
       h('section', { class: 'panel poster' },
         h('h1', null, 'Fotobox'),
-        h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } }, `${cur.name} · ${cur.dateLabel}`),
+        posterTitle,
         posterGrid,
         h('p', { style: { marginTop: '24px', fontSize: '18px' } }, 'Foto mit dem eigenen Handy machen, hier ausdrucken, speichern oder per Mail schicken.')),
       h('div', { class: 'cols no-print' },
@@ -501,6 +521,18 @@ export default async function admin(root, { match }) {
             if (!(await confirmBox('Neuen Party-Code erzeugen? Der alte QR-Aushang wird ungültig. Bereits verbundene Handys bleiben verbunden.', 'Neuen Code erzeugen', true))) return;
             await run(() => post(`/admin/parties/${cur.id}/rotate-code`), 'Neuer Code erzeugt. Aushang neu drucken.'); refresh();
           } }, 'Neuen Party-Code erzeugen'))),
+        panel('Fester Code',
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(fixed), onchange: async (e) => {
+            await run(() => put('/admin/fixed-code', { enabled: e.target.checked }), e.target.checked ? 'Fester Code ist an.' : 'Fester Code ist aus.'); refresh();
+          } }), h('span', null, 'Fester Code, der immer zur aktiven Party führt')),
+          fixed ? [
+            h('div', null, 'Code: ', h('b', { style: { letterSpacing: '.08em' } }, fixed.code)),
+            h('div', { class: 'small muted', style: { wordBreak: 'break-all' } }, 'Link im QR-Code: ', fixed.joinUrl),
+            h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', onclick: async () => {
+              if (!(await confirmBox('Neuen festen Code erzeugen? Der alte Aushang wird ungültig. Bereits verbundene Handys bleiben verbunden.', 'Neuen Code erzeugen', true))) return;
+              await run(() => post('/admin/fixed-code/rotate'), 'Neuer fester Code erzeugt. Aushang neu drucken.'); refresh();
+            } }, 'Neuen festen Code erzeugen')),
+          ] : null),
         panel('Neue Party', newPartyForm())),
       list.length > 1 ? h('div', { class: 'table-wrap no-print' }, h('table', { class: 't' },
         h('thead', null, h('tr', null, ['Party', 'Datum', 'Fotos', 'Status', ''].map((x) => h('th', { scope: 'col' }, x)))),
