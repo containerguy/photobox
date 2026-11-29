@@ -21,7 +21,7 @@ app.use(securityHeaders);
 
 const api = express.Router();
 api.use(cors);
-api.use(express.json({ limit: '20kb' }));
+api.use(express.json({ limit: '64kb' })); // Platz für Impressum und Datenschutztext in den Einstellungen
 api.use(readSession);
 api.use(readDevice);
 api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });

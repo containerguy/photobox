@@ -1,10 +1,10 @@
 // Download-Seite hinter dem QR-Code der Box: Foto ansehen und aufs Handy speichern.
-import { h, mount, icon, toast, photoNo } from '../ui.js';
+import { h, mount, icon, toast, photoNo, legalLinks } from '../ui.js';
 import { get, apiUrl } from '../api.js';
 import { saveToDevice } from '../photo.js';
 
 export default async function foto(root, { match, params }) {
-  const wrap = (...c) => h('div', { class: 'mobile' }, ...c);
+  const wrap = (...c) => h('div', { class: 'mobile' }, ...c, h('div', { class: 'grow' }), legalLinks());
   mount(root, wrap(h('div', { class: 'center', style: { marginTop: '30vh' } }, h('div', { class: 'spinner' }), 'Foto wird geladen …')));
   let photo;
   try {

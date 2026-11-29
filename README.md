@@ -130,13 +130,15 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 
 ## Erste Party
 
-1. Anmelden, unter „Einstellungen“ den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken.
+1. Anmelden, unter „Einstellungen“ (Bereich „Mail“) den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken.
 2. Unter „Drucker“ die Adresse des SELPHY eintragen, Testdruck machen und die Zähler für Papier und Farbband zurücksetzen.
 3. Unter „Party & Aushang“ Name und Datum setzen. Optional das Gäste-WLAN in den Einstellungen eintragen, dann zeigt der Aushang zwei QR-Codes. Mit „Mit WLAN“ und „Ohne WLAN“ oben auf der Seite lässt sich der WLAN-Teil für Vorschau und Druck ein- und ausblenden. Aushang drucken.
 4. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
 5. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
 
 ## Box-Ansicht abschalten
+
+Die Einstellungen sind in Bereiche gegliedert: Gäste & Box, Abzug & Druck, Aussehen, Mail, Speicher & Daten, Nextcloud und Rechtliches. „Speichern“ sichert immer alle Bereiche zusammen.
 
 Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. Dann verschwindet sie von der Startseite, gekoppelte Tablets zeigen innerhalb einer Minute nur noch einen Hinweis und können nichts mehr aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten, die Gästeseite auf den Handys läuft weiter.
 
@@ -150,6 +152,10 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 
 - **Banner gespeicherter Fotos:** Unter „Fotos“ kann der Admin bei jedem Foto „Banner ändern“ (anderes Design, Format, Text, Ausschnitt) oder „Banner entfernen“. Das Original liegt immer ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung. Das Original ohne Banner lässt sich getrennt herunterladen.
 - **Speicherplatz:** Die Fotobox prüft alle 10 Minuten den freien Platz im Datenordner. Unter 15 % frei kommt eine Mail an den Admin, unter 5 % eine zweite, dringende (Schwellen und Empfänger unter „Einstellungen“). Pro Stufe gibt es eine Mail, die nächste erst nach einer Entwarnung. In der Übersicht steht solange ein Hinweis. Voraussetzung ist ein eingerichteter Mailversand.
+
+## Impressum und Datenschutz
+
+Im Fuß der Startseite, der Gästeseite, der Anmeldung und der Verwaltung stehen Links zu `/#/impressum` und `/#/datenschutz`. Die Texte pflegst du unter „Einstellungen“ im Bereich „Rechtliches“ als einfachen Text: Zeilen mit `# ` am Anfang werden Überschriften, eine Leerzeile trennt Absätze. Für das Impressum gibt es eine Vorlage mit Platzhaltern in eckigen Klammern. Bleibt die Datenschutzerklärung leer, zeigt die Fotobox eine Vorlage, die zu den aktuellen Einstellungen passt (Löschfristen, Nextcloud-Sicherung). Im Repo stehen keine persönlichen Angaben. Die Vorlagen sind eine Starthilfe und keine Rechtsberatung.
 
 ## Fotos in die Nextcloud sichern
 

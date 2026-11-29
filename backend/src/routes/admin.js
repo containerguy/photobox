@@ -11,6 +11,7 @@ const { requireRole, partyOpen, cleanNick } = require('../auth');
 const { validEmail, signedFileUrl } = require('../security');
 const disk = require('../disk');
 const nextcloud = require('../nextcloud');
+const legal = require('../legal');
 const images = require('../images');
 const printing = require('../printing');
 const printers = require('../printers');
@@ -439,7 +440,7 @@ r.post('/nextcloud/backfill', admin, (req, res) => {
   res.json({ count });
 });
 
-const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status() });
+const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates() });
 r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)

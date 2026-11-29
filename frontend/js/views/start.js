@@ -1,5 +1,5 @@
 // Öffentliche Startseite. Zeigt bewusst KEINEN Party-Code (der steht nur auf dem Aushang vor Ort).
-import { h, mount, logo, icon } from '../ui.js';
+import { h, mount, logo, icon, legalLinks } from '../ui.js';
 import { get, post, setToken, savedName } from '../api.js';
 import { applyUi } from '../theme.js';
 
@@ -52,5 +52,6 @@ export default async function start(root) {
       h('section', { class: 'card', style: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' } },
         h('div', null, h('h2', { style: { fontSize: '16px' } }, 'Für Entwickler'),
           h('p', { class: 'small muted', style: { marginTop: '4px' } }, 'REST-API unter /api/v1')),
-        h('a', { href: '/api/v1/openapi.json', class: 'small', style: { fontWeight: 600 } }, 'API-Beschreibung (OpenAPI)'))));
+        h('a', { href: '/api/v1/openapi.json', class: 'small', style: { fontWeight: 600 } }, 'API-Beschreibung (OpenAPI)')),
+      legalLinks()));
 }

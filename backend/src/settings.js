@@ -44,6 +44,8 @@ const DEFAULTS = {
   cassetteUsed: 0,
   retentionDays: 30,         // Fotos so viele Tage nach dem Upload löschen (0 = nie)
   wifi: { ssid: '', password: '', security: 'WPA' },
+  // Impressum und Datenschutzerklärung als einfacher Text (Zeilen mit „# “ sind Überschriften). Leer = Vorlage, siehe legal.js
+  legal: { impressum: '', datenschutz: '' },
   mail: {
     from: '',
     subject: 'Dein Foto von der Party',
@@ -119,7 +121,7 @@ function update(patch) {
       for (const [sk, sv] of Object.entries(v)) {
         if (!(sk in def)) continue;
         if (k === 'mail' && sk === 'pass' && (sv === '' || sv == null)) continue; // leeres Passwortfeld = unverändert
-        val[sk] = typeof def[sk] === 'number' ? Number(sv) || def[sk] : typeof def[sk] === 'boolean' ? !!sv : String(sv ?? '').slice(0, 2000);
+        val[sk] = typeof def[sk] === 'number' ? Number(sv) || def[sk] : typeof def[sk] === 'boolean' ? !!sv : String(sv ?? '').slice(0, k === 'legal' ? 12000 : 2000);
       }
     }
     stmt.run(k, JSON.stringify(val));

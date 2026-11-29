@@ -1,5 +1,5 @@
 // Box-Ansicht fürs Tablet: Live-Bild, Countdown, danach Drucken, Mail, QR-Code aufs Handy.
-import { h, mount, icon, toast } from '../ui.js';
+import { h, mount, icon, toast, legalLinks } from '../ui.js';
 import { get, post, patch, setToken, apiUrl, uploadPhoto } from '../api.js';
 import { applyUi } from '../theme.js';
 import { createStage, fitStage, createChooser, createEditor, findDesign, textMode } from '../layout.js';
@@ -420,7 +420,8 @@ function message(text, onRetry) {
     h('p', { class: 'muted', style: { fontSize: '18px', maxWidth: '520px' } }, text),
     h('div', { class: 'row', style: { justifyContent: 'center' } },
       onRetry ? h('button', { class: 'btn btn-primary', onclick: onRetry }, 'Erneut prüfen') : null,
-      h('a', { class: 'btn btn-ghost', href: '#/' }, 'Zur Startseite'))));
+      h('a', { class: 'btn btn-ghost', href: '#/' }, 'Zur Startseite')),
+    legalLinks()));
 }
 
 function pairScreen(root) {
@@ -443,6 +444,7 @@ function pairScreen(root) {
     code,
     h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Koppeln'),
     err,
-    h('a', { href: '#/', class: 'small', style: { color: 'var(--muted)' } }, 'Zur Startseite'))));
+    h('a', { href: '#/', class: 'small', style: { color: 'var(--muted)' } }, 'Zur Startseite'),
+    legalLinks())));
   code.focus();
 }

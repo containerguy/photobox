@@ -64,6 +64,11 @@ export function logo(size = 36, iconSize = 20) {
 }
 
 let toastTimer;
+// Kleine Fußzeile mit Impressum und Datenschutz
+export function legalLinks(cls = '') {
+  return h('nav', { class: 'legal-links' + (cls ? ' ' + cls : ''), 'aria-label': 'Rechtliches' }, h('a', { href: '#/impressum' }, 'Impressum'), h('a', { href: '#/datenschutz' }, 'Datenschutz'));
+}
+
 export function toast(text, isError = false) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.appendChild(t); }
