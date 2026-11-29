@@ -64,6 +64,16 @@ async function writeJpeg(pipeline, file, quality) {
   }
 }
 
+// Alles, was Schrift rendert (SVG mit Text), läuft nacheinander. Die Schriftverwaltung unter sharp
+// (fontconfig, pango) verträgt gleichzeitige Aufrufe nicht zuverlässig: In der Pipeline ist der Prozess
+// dabei zweimal abgestürzt. Bei zwei Uploads im selben Moment könnte das auch im Betrieb passieren.
+let textChain = Promise.resolve();
+function textSerial(fn) {
+  const run = textChain.then(fn, fn);
+  textChain = run.catch(() => {});
+  return run;
+}
+
 // Abzug, Vorschaubild und (bei Hochformat) die gedrehte Druckdatei aus dem Original erzeugen
 async function renderPrint(id, layout, text) {
   const l = normLayout(layout);
@@ -76,7 +86,7 @@ async function renderPrint(id, layout, text) {
   const layers = [{ input: photo, top: target.y, left: target.x }];
   const svg = designs.overlaySvg(l.design, l.orientation, text);
   if (d.svg(l.orientation, text)) layers.push({ input: Buffer.from(svg), top: 0, left: 0 });
-  const print = await sharp({ create: { width: size.w, height: size.h, channels: 3, background: '#ffffff' } }).composite(layers).jpeg({ quality: 92 }).toBuffer();
+  const print = await textSerial(() => sharp({ create: { width: size.w, height: size.h, channels: 3, background: '#ffffff' } }).composite(layers).jpeg({ quality: 92 }).toBuffer());
   await writeJpeg(sharp(print), filePath(id, 'print'), 92);
   await writeJpeg(sharp(print).resize(480, 480, { fit: 'inside' }), filePath(id, 'thumb'), 78);
   const druck = filePath(id, 'druck');
@@ -116,7 +126,7 @@ async function testImage(text) {
       <text x="50%" y="60%" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="56" fill="#444">${escapeXml(text)}</text>
     </svg>`
   );
-  await sharp(svg).jpeg({ quality: 92 }).toFile(file);
+  await textSerial(() => sharp(svg).jpeg({ quality: 92 }).toFile(file));
   return file;
 }
 
@@ -131,7 +141,7 @@ const overlayCache = new Map();
 async function overlayPng(design, orientation, text) {
   const key = `${design}|${orientation}|${text}`;
   if (overlayCache.has(key)) return overlayCache.get(key);
-  const png = await sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer();
+  const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer());
   if (overlayCache.size >= 120) overlayCache.clear();
   overlayCache.set(key, png);
   return png;
@@ -140,4 +150,4 @@ async function overlayPng(design, orientation, text) {
 // Fotos, deren Abzug gerade neu erzeugt wird (damit zwei Änderungen sich nicht überschreiben)
 const rendering = new Set();
 
-module.exports = { overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM, rendering };
+module.exports = { textSerial, overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM, rendering };
