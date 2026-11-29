@@ -151,13 +151,18 @@ function readSession(req, res, next) {
   const sid = parseCookies(req)[SESSION_COOKIE];
   if (sid) {
     const s = db.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?').get(sha256(sid), now());
-    if (s) req.user = { user: s.user, name: s.name, role: s.role, sidHash: s.id_hash };
+    // Der Notfall-Admin gilt nur im Heimnetz. Von außen zählt seine Anmeldung überhaupt nicht,
+    // auch nicht für Fotos, Dateien oder das Fotografieren ohne Code.
+    if (s && !(s.user === 'notfall' && !isLan(req.ip))) req.user = { user: s.user, name: s.name, role: s.role, sidHash: s.id_hash };
   }
   next();
 }
 
 function destroySession(req, res) {
-  if (req.user) db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(req.user.sidHash);
+  if (req.user) {
+    db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(req.user.sidHash);
+    db.prepare('DELETE FROM devices WHERE staff_sid = ?').run(req.user.sidHash);
+  }
   setCookie(res, req, SESSION_COOKIE, '', 0);
 }
 
@@ -173,7 +178,12 @@ function requireRole(...roles) {
   };
 }
 
-setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now()), 3600_000).unref();
+// Abgelaufene Anmeldungen entfernen, samt der Geräte, die nur mit ihnen galten
+function purgeSessions() {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
+  return db.prepare('DELETE FROM devices WHERE staff_sid IS NOT NULL AND staff_sid NOT IN (SELECT id_hash FROM sessions)').run().changes;
+}
+setInterval(() => { try { purgeSessions(); } catch (e) { console.error('Aufräumen der Anmeldungen:', e.message); } }, 3600_000).unref();
 
 // ---------- Entra ID (OIDC) ----------
 // openid-client 6 ist ein ES-Modul und wird deshalb erst bei Bedarf mit import() geladen.
@@ -271,6 +281,6 @@ function verifyPassword(pw, stored) {
 
 module.exports = {
   readDevice, requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel, NICK_MAX,
-  readSession, requireRole, createSession, destroySession,
+  readSession, requireRole, createSession, destroySession, purgeSessions,
   oidcStart, oidcCallback, hashPassword, verifyPassword,
 };

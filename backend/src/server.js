@@ -62,8 +62,8 @@ function cleanup() {
 // Sauber beenden, wenn der Container gestoppt wird
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { db.close(); } catch { /* egal */ } process.exit(0); });
 
-const { shortenIps } = require('./retention');
-const tidy = () => { cleanup(); shortenIps(settings.get('ipRetentionDays')); };
+const { shortenIps, purgeOld } = require('./retention');
+const tidy = () => { cleanup(); shortenIps(settings.get('ipRetentionDays')); purgeOld(settings.get('logRetentionDays')); require('./auth').purgeSessions(); };
 try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); }
 setInterval(() => { try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); } }, 6 * 3600_000).unref();
 

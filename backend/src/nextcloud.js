@@ -18,25 +18,9 @@ const MAX_TRIES = 12;
 const DEFAULTS = { enabled: false, mode: 'user', url: '', user: '', userId: '', folder: '', dayFolders: true, shareUrl: '', shareDav: '', pass: '', sharePass: '' };
 
 // ---------- Passwort verschlüsselt ablegen (AES-256-GCM, Schlüssel aus dem Geheimnis der Installation) ----------
-const key = () => crypto.createHash('sha256').update('fotobox-nextcloud|' + cfg.secret).digest();
-function seal(plain) {
-  if (!plain) return '';
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', key(), iv, { authTagLength: 16 });
-  const body = Buffer.concat([c.update(String(plain), 'utf8'), c.final()]);
-  return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), body.toString('base64url')].join('.');
-}
-function open(sealed) {
-  try {
-    const [v, iv, tag, body] = String(sealed || '').split('.');
-    if (v !== 'v1') return '';
-    const d = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'), { authTagLength: 16 });
-    d.setAuthTag(Buffer.from(tag, 'base64url'));
-    return Buffer.concat([d.update(Buffer.from(body, 'base64url')), d.final()]).toString('utf8');
-  } catch {
-    return '';
-  }
-}
+const box = require('./secretbox');
+const seal = (plain) => box.seal(plain, 'fotobox-nextcloud');
+const open = (sealed) => box.open(sealed, 'fotobox-nextcloud');
 
 // ---------- Einstellungen ----------
 function raw() {

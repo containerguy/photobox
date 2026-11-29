@@ -41,6 +41,17 @@ setInterval(() => {
   for (const [k, arr] of buckets) if (!arr.length || arr[arr.length - 1] < t - 3600_000) buckets.delete(k);
 }, 600_000).unref();
 
+// Ein Anschluss mit IPv6 hat fast beliebig viele Adressen. Gezählt wird deshalb pro /64-Netz, bei IPv4 pro Adresse.
+function ipKey(ip) {
+  const a = normalizeIp(ip);
+  if (!net.isIPv6(a)) return a;
+  const [head, tail = ''] = a.split('%')[0].split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
 // Express-Middleware: limit('upload', 10, 5 * 60_000) zählt pro IP
 const STAFF_FREE = new Set(['upload', 'print', 'mail', 'layout', 'design', 'share', 'nick']);
 function limit(name, max, windowMs) {
@@ -48,7 +59,7 @@ function limit(name, max, windowMs) {
     // Angemeldete Admins und Helfer werden beim Fotografieren, Drucken und Verschicken nicht gebremst.
     // Anmeldung, Notfall-Zugang und Codes bleiben für alle begrenzt.
     if (STAFF_FREE.has(name) && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) return next();
-    if (!hit(`${name}|${req.ip}`, max, windowMs)) {
+    if (!hit(`${name}|${ipKey(req.ip)}`, max, windowMs)) {
       return res.status(429).json({ error: 'Zu viele Anfragen. Bitte kurz warten.' });
     }
     next();
@@ -130,4 +141,4 @@ function maskEmail(s) {
   return `${u.slice(0, 1)}***@${d}`;
 }
 
-module.exports = { isLan, normalizeIp, hit, limit, securityHeaders, cors, sign, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail };
+module.exports = { isLan, normalizeIp, ipKey, hit, limit, securityHeaders, cors, sign, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail };

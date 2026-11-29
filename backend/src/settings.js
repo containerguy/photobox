@@ -2,6 +2,10 @@
 // Einstellungen, die der Admin in der Web-UI ändern kann (liegen in der Datenbank).
 
 const { db } = require('./db');
+const box = require('./secretbox');
+
+// Das SMTP-Passwort liegt verschlüsselt in der Datenbank
+const MAIL = 'fotobox-smtp';
 
 const DEFAULTS = {
   maxCopies: 2,              // höchstens so viele Abzüge pro Druckauftrag
@@ -31,6 +35,7 @@ const DEFAULTS = {
   uiTheme: 'standard',       // Aussehen der Oberfläche, siehe UI_THEMES
   uiAccent: '',              // eigene Akzentfarbe als #RRGGBB (leer = Farbe des gewählten Aussehens)
   ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
+  logRetentionDays: 90,      // Protokoll, erledigte Aufträge und alte Gäste-Geräte nach so vielen Tagen löschen (0 = nie)
   printingPaused: false,
   activePrinter: '',         // leer = CUPS-Standarddrucker
   printerHost: '',           // Adresse des aktiven Druckers (Druck über IPP, ohne Treiber)
@@ -81,6 +86,7 @@ function getAll() {
       else out[row.key] = v;
     } catch { /* kaputte Zeile ignorieren */ }
   }
+  if (box.isSealed(out.mail.pass)) out.mail.pass = box.open(out.mail.pass, MAIL);
   if (process.env.FOTOBOX_SMTP_PASS) out.mail.pass = process.env.FOTOBOX_SMTP_PASS;
   return out;
 }
@@ -95,6 +101,23 @@ function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }
+
+function storedMailPass() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'mail'").get();
+  try { return (row && JSON.parse(row.value).pass) || ''; } catch { return ''; }
+}
+// Bestehende Installationen: ein noch im Klartext gespeichertes SMTP-Passwort einmalig verschlüsseln
+(function sealStoredMailPass() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'mail'").get();
+  if (!row) return;
+  try {
+    const m = JSON.parse(row.value);
+    if (m && m.pass && !box.isSealed(m.pass)) {
+      m.pass = box.seal(m.pass, MAIL);
+      db.prepare("UPDATE settings SET value = ? WHERE key = 'mail'").run(JSON.stringify(m));
+    }
+  } catch { /* kaputte Zeile ignorieren */ }
+})();
 
 // Nur bekannte Schlüssel mit passendem Typ übernehmen
 function update(patch) {
@@ -123,9 +146,13 @@ function update(patch) {
       for (const [sk, sv] of Object.entries(v)) {
         if (!(sk in def)) continue;
         if (k === 'mail' && sk === 'pass' && (sv === '' || sv == null)) continue; // leeres Passwortfeld = unverändert
+        if (k === 'mail' && sk === 'pass') { val[sk] = String(sv).slice(0, 2000); continue; }
         val[sk] = typeof def[sk] === 'number' ? Number(sv) || def[sk] : typeof def[sk] === 'boolean' ? !!sv : String(sv ?? '').slice(0, k === 'legal' ? 12000 : 2000);
       }
     }
+    // getAll() liefert das SMTP-Passwort im Klartext (auch eines aus der Umgebung). Gespeichert wird nur verschlüsselt,
+    // und ein Passwort aus der Umgebung gar nicht.
+    if (k === 'mail') val.pass = process.env.FOTOBOX_SMTP_PASS && !('pass' in v && v.pass) ? storedMailPass() : box.seal(val.pass, MAIL);
     stmt.run(k, JSON.stringify(val));
   }
   return getAll();
