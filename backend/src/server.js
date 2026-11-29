@@ -21,7 +21,7 @@ app.use(securityHeaders);
 
 const api = express.Router();
 api.use(cors);
-api.use(express.json({ limit: '20kb' }));
+api.use(express.json({ limit: '64kb' })); // Platz für Impressum und Datenschutztext in den Einstellungen
 // Express 5 lässt req.body ohne JSON-Inhalt leer. Die Routen erwarten immer ein Objekt.
 api.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
 api.use(readSession);

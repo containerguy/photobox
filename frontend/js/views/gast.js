@@ -1,5 +1,5 @@
 // Gäste-Ansicht auf dem eigenen Handy: Foto machen/wählen, drucken, speichern, per Mail schicken.
-import { h, mount, icon, toast } from '../ui.js';
+import { h, mount, icon, toast, legalLinks } from '../ui.js';
 import { get, post, put, patch, setToken, getToken, apiUrl, uploadPhoto, savedName, rememberName } from '../api.js';
 import { applyUi } from '../theme.js';
 import { createEditor } from '../layout.js';
@@ -52,7 +52,8 @@ export default async function gast(root, { match, mode }) {
       h('div', { class: 'row', style: { justifyContent: 'center', color: 'var(--muted)', fontSize: '15px' } },
         h('span', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: limits.guestPrintLimit }, (_, i) => h('span', { class: i < l ? 'on' : '' }))),
         `Noch ${l} von ${limits.guestPrintLimit} Abzügen frei`),
-      nameField()));
+      nameField(),
+      legalLinks()));
   }
 
   // Freiwilliger Name: ein Feld, kein eigener Schritt. Gespeichert wird beim Verlassen des Feldes oder mit „Fertig“.
@@ -280,5 +281,7 @@ function closed(text) {
       h('div', { class: 'app-icon' }, icon('camera', 34)),
       h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Fotobox'),
       h('p', { class: 'muted', style: { maxWidth: '320px' } }, text),
-      h('a', { class: 'btn btn-ghost', href: '#/', style: { marginTop: '12px' } }, 'Party-Code eingeben')));
+      h('a', { class: 'btn btn-ghost', href: '#/', style: { marginTop: '12px' } }, 'Party-Code eingeben')),
+    h('div', { class: 'grow' }),
+    legalLinks());
 }

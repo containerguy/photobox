@@ -1,5 +1,5 @@
 // Anmelden: Gastgeber/Helfer über Microsoft (Entra ID), Box-Tablet über Kopplungscode.
-import { h, mount, logo, icon } from '../ui.js';
+import { h, mount, logo, icon, legalLinks } from '../ui.js';
 import { get, post, setToken, apiUrl } from '../api.js';
 
 export default async function anmelden(root, { params }) {
@@ -68,7 +68,8 @@ export default async function anmelden(root, { params }) {
           h('p', { class: 'muted' }, 'Falls Microsoft nicht erreichbar ist. Funktioniert nur aus dem eigenen Netz.'),
           h('form', { onsubmit: emergency, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
             h('label', { class: 'field', for: 'empass' }, 'Notfall-Passwort'), emPass,
-            h('button', { class: 'btn btn-ghost btn-block', type: 'submit' }, icon('shield', 20), 'Anmelden'), emErr)) : null)));
+            h('button', { class: 'btn btn-ghost btn-block', type: 'submit' }, icon('shield', 20), 'Anmelden'), emErr)) : null),
+      legalLinks()));
 }
 
 function msLogo() {
