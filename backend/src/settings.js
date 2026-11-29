@@ -11,7 +11,13 @@ const DEFAULTS = {
   partyMailLimit: 300,       // Mails pro Party gesamt
   maxRecipients: 3,          // Empfänger pro Mail
   approveExternalPrints: false, // Gäste-Drucke von außerhalb des Heimnetzes erst nach Freigabe
-  overlay: true,             // Leiste mit Partyname + Datum auf dem Abzug
+  overlay: true,             // alt: Leiste an/aus. Wirkt nur noch, solange kein Standard-Design gewählt ist
+  designs: [],               // erlaubte Designs für den Abzug (leer = alle), siehe designs.js
+  defaultDesign: '',         // voreingestelltes Design (leer = Klassisch)
+  bannerText: '{party}  ·  {datum}', // Text auf dem Banner, {party} und {datum} werden ersetzt
+  orientation: 'wahl',       // wahl = Gäste wählen Quer- oder Hochformat, sonst fest 'quer' oder 'hoch'
+  defaultOrientation: 'quer',
+  ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
   printingPaused: false,
   activePrinter: '',         // leer = CUPS-Standarddrucker
   printerHost: '',           // Adresse des aktiven Druckers (Druck über IPP, ohne Treiber)

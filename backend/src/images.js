@@ -1,18 +1,21 @@
 'use strict';
-// Bildverarbeitung: neu kodieren (entfernt alle Metadaten inkl. GPS), Druckversion 10x15 mit Partyleiste, Vorschaubild.
+// Bildverarbeitung: neu kodieren (entfernt alle Metadaten inkl. GPS), Abzug 10x15 mit Banner im gewählten Design, Vorschaubild.
 
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 const cfg = require('./config');
+const designs = require('./designs');
 
 const PHOTO_DIR = path.join(cfg.dataDir, 'photos');
-// Postkarte 100 x 148 mm bei 300 dpi. Genau diese Größe erwartet der SELPHY für randlosen Druck.
-const PRINT_W = 1872;
-const PRINT_H = 1248;
-const BAND_H = 136;
+const { SIZES } = designs;
+const PRINT_W = SIZES.quer.w;
+const PRINT_H = SIZES.quer.h;
+const MAX_ZOOM = 4;
 
-const VARIANTS = ['orig', 'print', 'thumb'];
+// print = Abzug, wie er angezeigt und verschickt wird. druck = derselbe Abzug, bei Hochformat um 90° gedreht,
+// weil der Drucker das Papier immer quer erwartet.
+const VARIANTS = ['orig', 'print', 'thumb', 'druck'];
 
 function filePath(id, variant) {
   // Feste Länge, verankert: läuft in linearer Zeit.
@@ -21,41 +24,84 @@ function filePath(id, variant) {
   return path.join(PHOTO_DIR, `${id}.${variant}.jpg`);
 }
 
-function escapeXml(s) {
-  return String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+const escapeXml = designs.escapeXml;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
+
+// Angaben zum Abzug prüfen und auf erlaubte Werte bringen
+function normLayout(l = {}) {
+  return {
+    design: designs.get(l.design) ? String(l.design) : 'klassisch',
+    orientation: designs.validOrientation(l.orientation) ? l.orientation : 'quer',
+    cx: clamp(num(l.cx, 0.5), 0, 1),
+    cy: clamp(num(l.cy, 0.5), 0, 1),
+    zoom: clamp(num(l.zoom, 1), 1, MAX_ZOOM),
+  };
 }
 
-async function renderPrint(origFile, dstFile, { overlay, text }) {
-  const photoH = overlay ? PRINT_H - BAND_H : PRINT_H;
-  const photo = await sharp(origFile).resize(PRINT_W, photoH, { fit: 'cover', position: 'attention' }).toBuffer();
-  const layers = [{ input: photo, top: 0, left: 0 }];
-  if (overlay) {
-    const band = Buffer.from(
-      `<svg width="${PRINT_W}" height="${BAND_H}" xmlns="http://www.w3.org/2000/svg">
-        <rect width="100%" height="100%" fill="#ffffff"/>
-        <text x="50%" y="58%" text-anchor="middle" dominant-baseline="middle"
-              font-family="DejaVu Sans, Arial, sans-serif" font-size="66" font-weight="bold" fill="#222">${escapeXml(text)}</text>
-      </svg>`
-    );
-    layers.push({ input: band, top: photoH, left: 0 });
+// Welcher Teil des Originals landet auf dem Abzug? Die Web-UI rechnet genauso (frontend/js/layout.js).
+// zoom 1 füllt die Fotofläche gerade so, cx/cy ist die Mitte des Ausschnitts als Anteil des Originals.
+function cropRect(iw, ih, target, l) {
+  const scale = Math.max(target.w / iw, target.h / ih) * l.zoom;
+  const w = Math.min(iw, Math.max(1, Math.round(target.w / scale)));
+  const h = Math.min(ih, Math.max(1, Math.round(target.h / scale)));
+  const left = clamp(Math.round(l.cx * iw - w / 2), 0, iw - w);
+  const top = clamp(Math.round(l.cy * ih - h / 2), 0, ih - h);
+  return { left, top, width: w, height: h };
+}
+
+// Erst in eine Nebendatei schreiben, dann umbenennen: wer gerade druckt oder lädt, sieht nie eine halbe Datei.
+async function writeJpeg(pipeline, file, quality) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await pipeline.jpeg({ quality }).toFile(tmp);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* gab es nicht */ }
+    throw e;
   }
-  await sharp({ create: { width: PRINT_W, height: PRINT_H, channels: 3, background: '#ffffff' } })
-    .composite(layers)
-    .jpeg({ quality: 92 })
-    .toFile(dstFile);
+}
+
+// Abzug, Vorschaubild und (bei Hochformat) die gedrehte Druckdatei aus dem Original erzeugen
+async function renderPrint(id, layout, text) {
+  const l = normLayout(layout);
+  const d = designs.get(l.design);
+  const size = SIZES[l.orientation];
+  const target = d.rect(l.orientation);
+  const orig = filePath(id, 'orig');
+  const meta = await sharp(orig).metadata();
+  const photo = await sharp(orig).extract(cropRect(meta.width, meta.height, target, l)).resize(target.w, target.h, { fit: 'fill' }).toBuffer();
+  const layers = [{ input: photo, top: target.y, left: target.x }];
+  const svg = designs.overlaySvg(l.design, l.orientation, text);
+  if (d.svg(l.orientation, text)) layers.push({ input: Buffer.from(svg), top: 0, left: 0 });
+  const print = await sharp({ create: { width: size.w, height: size.h, channels: 3, background: '#ffffff' } }).composite(layers).jpeg({ quality: 92 }).toBuffer();
+  await writeJpeg(sharp(print), filePath(id, 'print'), 92);
+  await writeJpeg(sharp(print).resize(480, 480, { fit: 'inside' }), filePath(id, 'thumb'), 78);
+  const druck = filePath(id, 'druck');
+  if (l.orientation === 'hoch') await writeJpeg(sharp(print).rotate(90), druck, 92);
+  else { try { fs.unlinkSync(druck); } catch { /* gab es nicht */ } }
+  return l;
+}
+
+// Diese Datei geht an den Drucker: immer 1872 x 1248
+function printFile(id) {
+  const druck = filePath(id, 'druck');
+  return fs.existsSync(druck) ? druck : filePath(id, 'print');
 }
 
 // Upload verarbeiten. Wirft bei ungültigen Bildern.
-async function processUpload(id, buffer, { overlay, text }) {
+// layout.orientation darf fehlen: dann entscheidet das Seitenverhältnis des Fotos.
+async function processUpload(id, buffer, layout, text) {
   const img = sharp(buffer, { limitInputPixels: 60_000_000, failOn: 'error' });
   const meta = await img.metadata();
   if (!['jpeg', 'png', 'webp'].includes(meta.format)) throw new Error('Nur JPEG, PNG oder WebP erlaubt');
   const orig = filePath(id, 'orig');
-  // rotate() wendet die EXIF-Drehung an; sharp schreibt ohne withMetadata() keine Metadaten mit
+  // Neu kodieren entfernt alle Metadaten (EXIF, GPS, Gerätename). rotate() wendet vorher die EXIF-Drehung an;
+  // sharp schreibt ohne withMetadata() keine Metadaten mit.
   const info = await img.rotate().resize(3000, 3000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toFile(orig);
-  await renderPrint(orig, filePath(id, 'print'), { overlay, text });
-  await sharp(filePath(id, 'print')).resize(480).jpeg({ quality: 78 }).toFile(filePath(id, 'thumb'));
-  return { width: info.width, height: info.height };
+  const orientation = designs.validOrientation(layout.orientation) ? layout.orientation : (info.height > info.width ? 'hoch' : 'quer');
+  const used = await renderPrint(id, { ...layout, orientation }, text);
+  return { width: info.width, height: info.height, layout: used };
 }
 
 async function testImage(text) {
@@ -78,4 +124,4 @@ function removeFiles(id) {
   }
 }
 
-module.exports = { processUpload, renderPrint, filePath, removeFiles, testImage, VARIANTS };
+module.exports = { processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM };

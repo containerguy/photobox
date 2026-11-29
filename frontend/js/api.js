@@ -56,7 +56,13 @@ function httpMessage(status) {
 
 export const UPLOAD_TIMEOUT_MS = 45_000;
 // Foto hochladen, mit Zeitlimit und eigener Meldung, falls der Upload hängt.
-export const uploadPhoto = (blob) => api('POST', '/photos', blob, { timeout: UPLOAD_TIMEOUT_MS, timeoutMessage: 'Upload hängt, bitte erneut versuchen.' });
+export function uploadPhoto(blob, layout = {}) {
+  const q = new URLSearchParams();
+  if (layout.design) q.set('design', layout.design);
+  if (layout.orientation) q.set('o', layout.orientation);
+  const qs = q.toString();
+  return api('POST', '/photos' + (qs ? '?' + qs : ''), blob, { timeout: UPLOAD_TIMEOUT_MS, timeoutMessage: 'Upload hängt, bitte erneut versuchen.' });
+}
 
 export const get = (p, o) => api('GET', p, undefined, o);
 export const post = (p, b, o) => api('POST', p, b === undefined ? {} : b, o);

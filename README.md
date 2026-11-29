@@ -134,6 +134,13 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 4. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
 5. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
 
+## Abzug: Designs, Format und Ausschnitt
+
+- Unter „Einstellungen“ legst du den Text auf dem Banner fest (`{party}` und `{datum}` werden ersetzt), schaltest Designs frei und wählst das voreingestellte Design. Es gibt schlichte und moderne Designs sowie welche für Geburtstag, Hochzeit, Weihnachten, Silvester und Halloween.
+- Gäste wählen an der Box und am Handy Design und Format (quer oder hoch). Das Format lässt sich auch fest vorgeben. Bei Hochformat wird die Datei für den Drucker automatisch gedreht.
+- Die Box zeigt das Kamerabild schon im Format des Abzugs samt Banner. Was im Rahmen zu sehen ist, landet auf dem Papier.
+- Nach der Aufnahme lässt sich das Foto unter „Design und Ausschnitt“ verschieben und zoomen. Das Original bleibt erhalten, der Abzug wird neu erzeugt.
+
 ## Am PC ausprobieren und testen
 
 Braucht nur Node.js 20 oder neuer. Im Testmodus wird nichts gedruckt und keine Mail verschickt.
@@ -163,8 +170,9 @@ Nur wenn der Drucker nicht per WLAN angesprochen werden kann, gibt es den Weg ü
 
 - Gäste brauchen den Party-Code aus dem QR-Code. Der Code lässt sich neu erzeugen, der Zugang zeitlich begrenzen oder mit einem Klick sperren.
 - Limits pro Handy, pro IP und pro Party für Drucke und Mails. Optional werden Drucke von außerhalb des Heimnetzes erst nach Freigabe gedruckt.
-- Fotos sind nur über signierte, ablaufende Links erreichbar. Metadaten (GPS) werden beim Hochladen entfernt.
-- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht (einstellbar).
+- Fotos sind nur über signierte, ablaufende Links erreichbar. Metadaten (EXIF, GPS, Gerätename) werden beim Hochladen entfernt.
+- Zu jedem Upload steht die IP-Adresse im internen Protokoll. Sie ist nur in der Verwaltung sichtbar, nie im Foto und nie für Gäste. Hinter dem Nginx Proxy Manager kommt die echte Adresse aus `X-Forwarded-For` (siehe `trustProxy` bzw. `FOTOBOX_TRUST_PROXY`).
+- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht (beides einstellbar).
 - Admin-Sitzung als HttpOnly-Cookie, dazu Schutz gegen fremde Seitenaufrufe (CSRF) und eine strikte Content-Security-Policy.
 - `/api/v1/health` verrät nur, ob der Dienst läuft und ob der Drucker bereit ist, keine Adressen.
 

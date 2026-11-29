@@ -10,6 +10,7 @@ const { db, now, newId, activeParty, logEvent } = require('../db');
 const { requireDevice, createDevice, partyOpen } = require('../auth');
 const { limit, hit, isLan, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
+const designs = require('../designs');
 const printing = require('../printing');
 const mailer = require('../mailer');
 
@@ -19,14 +20,45 @@ const actorOf = (req) => (req.device ? req.device.name : req.user ? req.user.nam
 const fail = (res, status, error, code) => res.status(status).json({ error, code });
 
 function photoView(p) {
+  const v = `&v=${p.layout_v || 0}`;
   return {
     id: p.id,
     no: p.no,
     createdAt: p.created_at,
-    previewUrl: signedFileUrl(p.id, 'print'),
-    downloadUrl: signedFileUrl(p.id, 'print', 15 * 60_000, true),
+    width: p.width,
+    height: p.height,
+    layout: images.normLayout({ design: p.design, orientation: p.orientation, cx: p.crop_cx, cy: p.crop_cy, zoom: p.crop_zoom }),
+    previewUrl: signedFileUrl(p.id, 'print') + v,
+    downloadUrl: signedFileUrl(p.id, 'print', 15 * 60_000, true) + v,
+    // Original (ohne Metadaten) für den Ausschnitt-Editor
+    sourceUrl: signedFileUrl(p.id, 'orig'),
   };
 }
+
+// Erlaubte Designs und Formate für die Web-UI
+function layoutInfo(s) {
+  const r = designs.resolve(s);
+  return {
+    designs: r.enabled.map(designs.describe),
+    defaultDesign: r.defaultDesign,
+    orientation: r.orientation,
+    defaultOrientation: r.defaultOrientation,
+    sizes: designs.SIZES,
+    maxZoom: images.MAX_ZOOM,
+  };
+}
+
+// Wunsch des Geräts auf das einschränken, was der Admin erlaubt
+function allowedLayout(s, want) {
+  const r = designs.resolve(s);
+  const out = { ...want };
+  out.design = r.ids.includes(want.design) ? want.design : r.defaultDesign;
+  if (r.orientation !== 'wahl') out.orientation = r.orientation;
+  else if (!designs.validOrientation(want.orientation)) delete out.orientation;
+  return out;
+}
+
+const textFor = (s, partyId) => designs.bannerText(s.bannerText, partyId ? db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId) : null);
 
 // Darf der Anfragende dieses Foto benutzen?
 function loadPhoto(req, res) {
@@ -61,6 +93,7 @@ r.get('/info', (req, res) => {
     party: p ? { name: p.name, dateLabel: p.date_label, open: partyOpen(p) } : null,
     limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
     mail: mailer.mailReady(),
+    layout: layoutInfo(s),
     login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
     device: req.device ? { kind: req.device.kind, name: req.device.name, printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
     user: req.user ? { name: req.user.name, role: req.user.role } : null,
@@ -119,11 +152,14 @@ r.post(
     const id = newId(12);
     try {
       const s = settings.getAll();
-      const dims = await images.processUpload(id, req.body, { overlay: s.overlay, text: `${party.name}  ·  ${party.date_label}` });
+      const want = allowedLayout(s, { design: String(req.query.design || ''), orientation: String(req.query.o || '') });
+      const dims = await images.processUpload(id, req.body, want, designs.bannerText(s.bannerText, party));
+      const l = dims.layout;
       const no = db.prepare('SELECT COALESCE(MAX(no),0)+1 AS n FROM photos WHERE party_id = ?').get(party.id).n;
       const source = req.device ? req.device.kind : 'admin';
-      db.prepare('INSERT INTO photos (id,no,party_id,device_id,source,ip,width,height,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-        .run(id, no, party.id, req.device ? req.device.id : null, source, req.ip, dims.width, dims.height, now());
+      // Die IP steht nur im internen Protokoll (Admin), nie im Foto und nie in einer Antwort an Gäste.
+      db.prepare('INSERT INTO photos (id,no,party_id,device_id,source,ip,width,height,created_at,design,orientation,crop_cx,crop_cy,crop_zoom) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id, no, party.id, req.device ? req.device.id : null, source, req.ip, dims.width, dims.height, now(), l.design, l.orientation, l.cx, l.cy, l.zoom);
       logEvent({ partyId: party.id, deviceId: req.device && req.device.id, actor: actorOf(req), ip: req.ip, action: 'hochgeladen', photoId: id, detail: `${dims.width} × ${dims.height}, Metadaten entfernt` });
       res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(id)));
     } catch (e) {
@@ -132,6 +168,47 @@ r.post(
     }
   }
 );
+
+// Design, Format und Ausschnitt nachträglich ändern (vor dem Drucken)
+const rendering = new Set();
+r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(), async (req, res) => {
+  const p = loadPhoto(req, res);
+  if (!p) return;
+  // Jeder Aufruf rechnet ein Bild neu: pro Gerät begrenzen (viele Gäste teilen sich oft eine Adresse)
+  if (req.device && !hit(`layout-dev|${req.device.id}`, 40, 5 * 60_000)) return fail(res, 429, 'Zu viele Änderungen in kurzer Zeit. Kurz warten.');
+  if (rendering.has(p.id)) return fail(res, 409, 'Der Abzug wird gerade neu erzeugt. Bitte kurz warten.');
+  const b = req.body || {};
+  const s = settings.getAll();
+  const cur = images.normLayout({ design: p.design, orientation: p.orientation, cx: p.crop_cx, cy: p.crop_cy, zoom: p.crop_zoom });
+  const want = allowedLayout(s, {
+    design: typeof b.design === 'string' ? b.design : cur.design,
+    orientation: typeof b.orientation === 'string' ? b.orientation : cur.orientation,
+    cx: b.cx ?? cur.cx, cy: b.cy ?? cur.cy, zoom: b.zoom ?? cur.zoom,
+  });
+  if (!want.orientation) want.orientation = cur.orientation;
+  rendering.add(p.id);
+  try {
+    const l = await images.renderPrint(p.id, want, textFor(s, p.party_id));
+    db.prepare('UPDATE photos SET design = ?, orientation = ?, crop_cx = ?, crop_cy = ?, crop_zoom = ?, layout_v = layout_v + 1 WHERE id = ?')
+      .run(l.design, l.orientation, l.cx, l.cy, l.zoom, p.id);
+    res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(p.id)));
+  } catch (e) {
+    fail(res, 400, 'Der Abzug konnte nicht neu erzeugt werden.');
+  } finally {
+    rendering.delete(p.id);
+  }
+});
+
+// Ebene eines Designs (Banner, Rahmen) als SVG: für die Vorschau über dem Kamerabild und im Editor.
+// Ohne Anmeldung abrufbar, weil <img> keinen Geräteschlüssel mitschickt. Enthält nur Partyname und Datum.
+r.get('/designs/:id/overlay.svg', limit('design', 3000, 5 * 60_000), (req, res) => {
+  const s = settings.getAll();
+  const o = String(req.query.o || 'quer');
+  if (!designs.get(req.params.id) || !designs.validOrientation(o)) return fail(res, 404, 'Unbekanntes Design');
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.send(designs.overlaySvg(req.params.id, o, designs.bannerText(s.bannerText, activeParty())));
+});
 
 r.get('/photos/:id', requireDevice(), (req, res) => {
   const p = loadPhoto(req, res);
