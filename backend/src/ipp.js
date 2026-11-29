@@ -23,6 +23,14 @@ const validHost = (h) => !!normalizeUri(h);
 const printerUri = (h) => normalizeUri(h);
 const isTls = (uri) => String(uri).startsWith('ipps://');
 const toTls = (uri) => (isTls(uri) ? uri : `ipps://${String(uri).slice(6)}`);
+// Dasselbe Gerät, egal ob verschlüsselt oder nicht und ob der Standardport 631 dasteht
+function deviceKey(input) {
+  const uri = normalizeUri(input);
+  if (!uri) return null;
+  const m = URI_RE.exec(isTls(uri) ? `ipp://${uri.slice(7)}` : uri);
+  return `${m[1].toLowerCase()}:${m[3] ? parseInt(m[3], 10) : 631}${m[4]}`;
+}
+const sameDevice = (a, b) => { const k = deviceKey(a); return !!k && k === deviceKey(b); };
 function target(input) {
   const uri = normalizeUri(input);
   if (!uri) throw new Error('Ungültige Druckeradresse');
@@ -257,4 +265,4 @@ function interpret(attrs) {
   };
 }
 
-module.exports = { normalizeUri, validHost, printerUri, isTls, toTls, setPinLookup, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, interpret, pickMedia, parseResponse };
+module.exports = { normalizeUri, validHost, printerUri, isTls, toTls, sameDevice, setPinLookup, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, interpret, pickMedia, parseResponse };

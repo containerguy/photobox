@@ -102,3 +102,25 @@ test('der aktive Drucker wird beim Einrichten umgestellt, auch wenn die Adresse 
     assert.strictEqual(printing.status().tls, true);
   } finally { await close(p); }
 });
+
+test('ipp und ipps mit gleichem Host und Pfad sind derselbe Drucker', () => {
+  assert.strictEqual(ipp.sameDevice('ipp://192.0.2.16:631/ipp/print', 'ipps://192.0.2.16/ipp/print'), true);
+  assert.strictEqual(ipp.sameDevice('192.0.2.16', 'ipps://192.0.2.16:631/ipp/print'), true);
+  assert.strictEqual(ipp.sameDevice('ipp://192.0.2.16/ipp/print', 'ipp://192.0.2.17/ipp/print'), false);
+  assert.strictEqual(ipp.sameDevice('ipp://192.0.2.16:631/ipp/print', 'ipp://192.0.2.16:8631/ipp/print'), false);
+});
+
+test('nach dem Wechsel auf ipps legt die Adresse aus der Umgebung keinen zweiten Drucker an, ein alter Doppelter wird aufgeräumt', () => {
+  const settings = require('../src/settings');
+  settings.setInternal('printers', [
+    { id: 'a1', name: 'Epson', uri: 'ipps://192.0.2.16:631/ipp/print', setCapacity: 0, cassetteCapacity: 0, setUsed: 0, cassetteUsed: 0, tlsFingerprint: Array(32).fill('AB').join(':') },
+    { id: 'b2', name: 'Drucker', uri: 'ipp://192.0.2.16:631/ipp/print', setCapacity: 108, cassetteCapacity: 54, setUsed: 0, cassetteUsed: 0 },
+    { id: 'c3', name: 'SELPHY', uri: 'ipp://192.0.2.20/ipp/print', setCapacity: 108, cassetteCapacity: 54, setUsed: 3, cassetteUsed: 3 },
+  ]);
+  settings.setInternal('activePrinterId', 'a1');
+  assert.strictEqual(printers.sync().id, 'a1');
+  assert.deepStrictEqual(printers.list().map((p) => p.id), ['a1', 'c3']);
+  assert.strictEqual(printers.ensureFromEnv('ipp://192.0.2.16:631/ipp/print').id, 'a1');
+  assert.strictEqual(printers.list().length, 2);
+  assert.throws(() => printers.add({ host: '192.0.2.16' }), /schon angelegt/);
+});

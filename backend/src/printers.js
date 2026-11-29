@@ -88,7 +88,7 @@ function add(input) {
   const l = list();
   if (l.length >= MAX) throw new Error(`Es können höchstens ${MAX} Drucker angelegt werden`);
   const v = validate(input);
-  if (l.some((p) => p.uri === v.uri)) throw new Error('Ein Drucker mit dieser Adresse ist schon angelegt');
+  if (l.some((p) => ipp.sameDevice(p.uri, v.uri))) throw new Error('Ein Drucker mit dieser Adresse ist schon angelegt');
   const p = clean({ id: crypto.randomBytes(4).toString('hex'), name: v.name || `Drucker ${l.length + 1}`, setCapacity: 0, cassetteCapacity: 0, ...v });
   save([...l, p]);
   return p;
@@ -99,7 +99,7 @@ function update(id, input) {
   const i = l.findIndex((p) => p.id === id);
   if (i < 0) throw new Error('Drucker nicht gefunden');
   const v = validate(input, { partial: true });
-  if (v.uri && l.some((p) => p.uri === v.uri && p.id !== id)) throw new Error('Ein anderer Drucker hat schon diese Adresse');
+  if (v.uri && l.some((p) => ipp.sameDevice(p.uri, v.uri) && p.id !== id)) throw new Error('Ein anderer Drucker hat schon diese Adresse');
   // Neue Adresse oder ausdrücklicher Wunsch: das gemerkte Zertifikat verwerfen, das nächste wird übernommen
   const forget = (v.uri && v.uri !== l[i].uri) || input.repin === true;
   l[i] = clean({ ...l[i], ...v, ...(forget ? { tlsFingerprint: '' } : {}) });
@@ -169,14 +169,27 @@ function reset(id, what) {
 
 // Beim Start: Adresse aus der Umgebung als Drucker anlegen. Aktiv wird er nur, wenn noch keiner gewählt ist.
 function ensureFromEnv(uri) {
-  let p = list().find((x) => x.uri === uri);
+  // ipp:// und ipps:// mit gleichem Host und Pfad sind derselbe Drucker (nach dem Wechsel auf TLS steht er als ipps da)
+  let p = list().find((x) => ipp.sameDevice(x.uri, uri));
   if (!p) p = add({ uri, name: 'Drucker', setCapacity: settings.get('setCapacity'), cassetteCapacity: settings.get('cassetteCapacity') });
   if (!activeId()) setActive(p.id);
   return p;
 }
 
+// Räumt Doppelte auf, die ein früherer Stand beim Start aus der Umgebung angelegt hat: derselbe Drucker wie der
+// aktive, selbst nie benutzt und mit dem automatisch vergebenen Namen. Alles andere bleibt unangetastet.
+function removeEnvDuplicates() {
+  const act = active();
+  if (!act) return 0;
+  const l = list();
+  const keep = l.filter((p) => p.id === act.id || !(ipp.sameDevice(p.uri, act.uri) && p.name === 'Drucker' && !p.setUsed && !p.cassetteUsed && !p.tlsFingerprint));
+  if (keep.length !== l.length) save(keep);
+  return l.length - keep.length;
+}
+
 // Hält "printerHost" passend zum aktiven Drucker (zum Beispiel nach einer geänderten Adresse)
 function sync() {
+  removeEnvDuplicates();
   const p = active();
   if (p && settings.get('printerHost') !== p.uri) settings.update({ printerHost: p.uri });
   return p;
