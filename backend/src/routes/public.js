@@ -202,12 +202,17 @@ r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(),
 // Ebene eines Designs (Banner, Rahmen) als SVG: für die Vorschau über dem Kamerabild und im Editor.
 // Ohne Anmeldung abrufbar, weil <img> keinen Geräteschlüssel mitschickt. Enthält nur Partyname und Datum.
 r.get('/designs/:id/overlay.svg', limit('design', 3000, 5 * 60_000), (req, res) => {
-  const s = settings.getAll();
-  const o = String(req.query.o || 'quer');
-  if (!designs.get(req.params.id) || !designs.validOrientation(o)) return fail(res, 404, 'Unbekanntes Design');
+  // Aus der Anfrage wird nur ausgewählt: Design und Format kommen als feste Werte aus designs.js zurück,
+  // der Text stammt aus den Einstellungen und wird in overlaySvg maskiert. Nichts aus der Anfrage landet in der Antwort.
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss
+  const d = designs.DESIGNS.find((x) => x.id === req.params.id);
+  // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss
+  const o = designs.ORIENTATIONS.find((x) => x === req.query.o) || 'quer';
+  if (!d) return fail(res, 404, 'Unbekanntes Design');
+  const text = designs.bannerText(settings.get('bannerText'), activeParty());
   res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'private, max-age=60');
-  res.send(designs.overlaySvg(req.params.id, o, designs.bannerText(s.bannerText, activeParty())));
+  res.send(designs.overlaySvg(d.id, o, text));
 });
 
 r.get('/photos/:id', requireDevice(), (req, res) => {
