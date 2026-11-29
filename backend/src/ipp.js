@@ -71,7 +71,7 @@ function tlsConnect(t, timeout) {
 }
 
 const TAG = { int: 0x21, bool: 0x22, enum: 0x23, text: 0x41, name: 0x42, keyword: 0x44, uri: 0x45, charset: 0x47, lang: 0x48, mime: 0x49 };
-const OP = { printJob: 0x0002, cancelJob: 0x0008, getJob: 0x0009, getPrinter: 0x000b };
+const OP = { printJob: 0x0002, cancelJob: 0x0008, getJob: 0x0009, getJobs: 0x000a, getPrinter: 0x000b };
 
 function attr(tag, name, value) {
   const n = Buffer.from(name);
@@ -149,7 +149,7 @@ async function send(input, body, timeout = 8000) {
           err.httpStatus = res.statusCode;
           return reject(err);
         }
-        try { resolve({ ...parseResponse(Buffer.concat(chunks)), fingerprint: secure ? secure.fingerprint : null }); } catch (e) { reject(e); }
+        try { const raw = Buffer.concat(chunks); resolve({ ...parseResponse(raw), raw, fingerprint: secure ? secure.fingerprint : null }); } catch (e) { reject(e); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('Drucker antwortet nicht')));
@@ -232,6 +232,44 @@ async function jobState(input, jobId) {
   return 'aktiv';
 }
 
+// Antwort mit mehreren Aufträgen lesen: je Auftrag eine Liste Name -> Werte
+function parseJobs(buf) {
+  const jobs = [];
+  let cur = null;
+  let last = null;
+  let i = 8;
+  while (i < buf.length) {
+    const tag = buf.readUInt8(i); i += 1;
+    if (tag === 0x03) break;
+    if (tag < 0x10) { cur = tag === 0x02 ? {} : null; if (cur) jobs.push(cur); last = null; continue; }
+    if (i + 2 > buf.length) break;
+    const nl = buf.readUInt16BE(i); i += 2;
+    const name = buf.toString('utf8', i, i + nl); i += nl;
+    if (i + 2 > buf.length) break;
+    const vl = buf.readUInt16BE(i); i += 2;
+    const raw = buf.subarray(i, i + vl); i += vl;
+    const key = name || last;
+    if (!cur || !key) continue;
+    last = key;
+    (cur[key] = cur[key] || []).push((tag === TAG.int || tag === TAG.enum) && vl === 4 ? raw.readInt32BE(0) : raw.toString('utf8'));
+  }
+  return jobs;
+}
+
+// Sucht einen Auftrag über seinen Namen, bei laufenden und bei erledigten Aufträgen. Liefert die Auftragsnummer oder null.
+// Wirft, wenn der Drucker nicht antwortet. Kennt der Drucker die Abfrage nicht, gilt der Auftrag als nicht gefunden.
+async function findJob(input, name) {
+  const t = target(input);
+  for (const which of ['not-completed', 'completed']) {
+    const r = await send(input, buildRequest(OP.getJobs, t.uri, [attr(TAG.name, 'requesting-user-name', 'fotobox'), attr(TAG.int, 'limit', 50),
+      attr(TAG.keyword, 'which-jobs', which), ...attrs(TAG.keyword, 'requested-attributes', ['job-id', 'job-name', 'job-state'])]), 5000);
+    if (r.statusCode >= 0x0400) continue;
+    const hit = parseJobs(r.raw).filter((j) => (j['job-name'] || [])[0] === name && typeof (j['job-id'] || [])[0] === 'number');
+    if (hit.length) return Math.max(...hit.map((j) => j['job-id'][0]));
+  }
+  return null;
+}
+
 async function cancelJob(input, jobId) {
   const t = target(input);
   await send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', 'fotobox')]), 5000);
@@ -265,4 +303,4 @@ function interpret(attrs) {
   };
 }
 
-module.exports = { normalizeUri, validHost, printerUri, isTls, toTls, sameDevice, setPinLookup, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, interpret, pickMedia, parseResponse };
+module.exports = { normalizeUri, validHost, printerUri, isTls, toTls, sameDevice, setPinLookup, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, findJob, parseJobs, interpret, pickMedia, parseResponse };

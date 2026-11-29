@@ -64,6 +64,16 @@ CREATE TABLE IF NOT EXISTS print_jobs (
   finished_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS print_jobs_status ON print_jobs(status, created_at);
+CREATE TABLE IF NOT EXISTS print_copies (
+  job_id TEXT NOT NULL,
+  no INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  send_name TEXT,
+  printer_job TEXT,
+  sent_at INTEGER,
+  done_at INTEGER,
+  PRIMARY KEY (job_id, no)
+);
 CREATE TABLE IF NOT EXISTS mails (
   id TEXT PRIMARY KEY,
   photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
