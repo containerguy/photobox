@@ -1,6 +1,7 @@
 // Admin-Bereich. Rolle "admin" sieht alles, Rolle "helfer" nur Übersicht und Fotos.
 import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago } from '../ui.js';
 import { get, post, patch, put, del, apiUrl } from '../api.js';
+import { THEMES, ACCENTS, applyUi } from '../theme.js';
 
 const PAGES = [
   ['uebersicht', 'Übersicht', false],
@@ -24,11 +25,11 @@ const img = (url, cls, alt = '') => h('img', { src: apiUrl(url), class: cls, alt
 // Warnungen zum Drucker: Fehler direkt vom Gerät und der eigene Zähler für Papier und Farbband
 function printerAlerts(st, sup) {
   const out = [];
-  const box = (color, bg, title, text) => h('div', { class: 'panel', role: 'alert', style: { borderColor: color, background: bg } }, h('b', null, title), text ? h('span', { class: 'small' }, text) : null);
-  if (st && st.configured) for (const p of st.problems) out.push(box('#F1C0C0', '#FEF3F2', 'Der Drucker braucht Hilfe', p.text));
-  if (sup && sup.set && sup.setLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Das Set ist laut Zähler aufgebraucht', 'Neues Papier und Farbband einlegen, dann unter „Drucker“ den Zähler zurücksetzen.'));
-  else if (sup && sup.cassette && sup.cassetteLeft === 0) out.push(box('#F1C0C0', '#FEF3F2', 'Die Farbkassette ist laut Zähler leer', 'Farbkassette wechseln, dann unter „Drucker“ den Zähler zurücksetzen.'));
-  else if (sup && (sup.setWarn || sup.cassetteWarn)) out.push(box('#F5D08A', '#FFFBEB', 'Verbrauchsmaterial geht zur Neige',
+  const box = (kind, title, text) => h('div', { class: 'panel note-' + kind, role: 'alert' }, h('b', null, title), text ? h('span', { class: 'small' }, text) : null);
+  if (st && st.configured) for (const p of st.problems) out.push(box('danger', 'Der Drucker braucht Hilfe', p.text));
+  if (sup && sup.set && sup.setLeft === 0) out.push(box('danger', 'Das Set ist laut Zähler aufgebraucht', 'Neues Papier und Farbband einlegen, dann unter „Drucker“ den Zähler zurücksetzen.'));
+  else if (sup && sup.cassette && sup.cassetteLeft === 0) out.push(box('danger', 'Die Farbkassette ist laut Zähler leer', 'Farbkassette wechseln, dann unter „Drucker“ den Zähler zurücksetzen.'));
+  else if (sup && (sup.setWarn || sup.cassetteWarn)) out.push(box('warn', 'Verbrauchsmaterial geht zur Neige',
     `Noch etwa ${Math.min(sup.set ? sup.setLeft : Infinity, sup.cassette ? sup.cassetteLeft : Infinity)} Abzüge, bis ${sup.cassette && (!sup.set || sup.cassetteLeft <= sup.setLeft) ? 'die Farbkassette' : 'das Set'} leer ist. Ersatz bereitlegen.`));
   return out;
 }
@@ -43,6 +44,7 @@ export default async function admin(root, { match }) {
 
   let timer = null;
   let alive = true;
+  let undoPreview = null; // nicht gespeicherte Vorschau des Aussehens beim Verlassen zurücknehmen
   const main = h('main', { class: 'main' }, h('div', { class: 'spinner' }));
 
   async function logout() {
@@ -82,7 +84,7 @@ export default async function admin(root, { match }) {
           refresh();
         } }, p.guestOpen ? 'Gäste-Zugang sperren' : 'Gäste-Zugang öffnen') : null,
         isAdmin ? h('a', { class: 'btn btn-ghost', href: '#/admin/party' }, 'QR-Aushang') : null),
-      p && !p.open ? h('div', { class: 'panel', style: { borderColor: '#F5D08A', background: '#FFFBEB' } }, h('b', null, 'Der Gäste-Zugang ist gerade geschlossen.'), h('span', { class: 'small muted' }, 'Gesperrt oder außerhalb des Zeitfensters. Die Box am Tablet funktioniert weiter.')) : null,
+      p && !p.open ? h('div', { class: 'panel note-warn' }, h('b', null, 'Der Gäste-Zugang ist gerade geschlossen.'), h('span', { class: 'small muted' }, 'Gesperrt oder außerhalb des Zeitfensters. Die Box am Tablet funktioniert weiter.')) : null,
       printerAlerts(s.printerStatus, s.supplies),
       h('div', { class: 'kpis' },
         kpi('Fotos', c.photos, `${c.photosBox} Box · ${c.photosGast} Gäste`),
@@ -162,7 +164,7 @@ export default async function admin(root, { match }) {
           h('div', null, h('dt', null, 'IP-Adresse'), h('dd', null, p.ip || 'unbekannt')),
           h('div', null, h('dt', null, 'Größe'), h('dd', null, `${p.width} × ${p.height}`))),
         h('div', { class: 'row' }, seg,
-          h('button', { class: 'btn btn-primary grow', onclick: async () => { await run(() => post(`/admin/photos/${id}/reprint`, { copies }), `Nachdruck ${copies}× ist in der Warteschlange.`); select(id); } }, icon('print', 18, '#fff'), 'Nachdrucken')),
+          h('button', { class: 'btn btn-primary grow', onclick: async () => { await run(() => post(`/admin/photos/${id}/reprint`, { copies }), `Nachdruck ${copies}× ist in der Warteschlange.`); select(id); } }, icon('print', 18), 'Nachdrucken')),
         h('div', { class: 'row' },
           h('a', { class: 'btn btn-ghost grow', href: apiUrl(p.downloadUrl), download: '' }, icon('download', 18), 'Herunterladen'),
           isAdmin ? h('button', { class: 'btn btn-ghost grow', onclick: () => mailTo(id) }, icon('mail', 18), 'Per Mail') : null),
@@ -235,20 +237,26 @@ export default async function admin(root, { match }) {
       const ok = await modal('Gerät umbenennen', inp, [{ label: 'Abbrechen', value: false }, { label: 'Speichern', value: true, class: 'btn-primary' }]);
       if (ok) { await run(() => patch(`/admin/devices/${d.id}`, { name: inp.value })); refresh(); }
     }
+    async function dropNick(d) {
+      if (!(await confirmBox(`Den Namen „${d.nick}“ entfernen? Das Gerät heißt dann wieder „${d.name}“.`, 'Entfernen', true))) return;
+      await run(() => patch(`/admin/devices/${d.id}`, { nick: '' }), 'Name entfernt.');
+      refresh();
+    }
     show(
-      head('Geräte', 'Box-Tablets und die Handys der Gäste.'),
+      head('Geräte', 'Box-Tablets und die Handys der Gäste. Gäste dürfen sich freiwillig einen Namen geben, er ist nur hier und im Protokoll sichtbar.'),
       panel('Fotobox-Tablet koppeln',
         h('p', { class: 'small muted' }, 'Ein Tablet darf erst als Fotobox arbeiten, wenn es einmal mit einem Code gekoppelt wurde.'),
         h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', onclick: newCode }, 'Kopplungscode erzeugen')), codeBox),
       h('div', { class: 'table-wrap' }, h('table', { class: 't' },
         h('thead', null, h('tr', null, ['Gerät', 'Art', 'Zuletzt aktiv', 'Fotos', 'Abzüge', 'Mails', 'Status', ''].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', null, list.length ? list.map((d) => h('tr', null,
-          h('td', null, h('b', null, d.name), h('div', { class: 'small muted', style: { maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${d.lastIp || ''} · ${d.userAgent || ''}`)),
+          h('td', null, h('b', null, d.nick || d.name), d.nick ? h('div', { class: 'small muted' }, `Name vom Gast eingegeben · ${d.name}`) : null, h('div', { class: 'small muted', style: { maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${d.lastIp || ''} · ${d.userAgent || ''}`)),
           h('td', null, h('span', { class: 'badge ' + (d.kind === 'box' ? 'accent' : '') }, d.kind === 'box' ? 'Box' : 'Gast')),
           h('td', { class: 'num' }, ago(d.lastSeen)), h('td', { class: 'num' }, d.photos), h('td', { class: 'num' }, d.printsUsed), h('td', { class: 'num' }, d.mailsUsed),
           h('td', null, d.blocked ? h('span', { class: 'badge danger' }, 'Gesperrt') : h('span', { class: 'badge ok' }, 'Aktiv')),
           h('td', null, h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
             h('button', { class: 'btn btn-ghost btn-sm', onclick: () => rename(d) }, 'Name'),
+            d.nick ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Vom Gast eingegebenen Namen entfernen', onclick: () => dropNick(d) }, 'Gast-Name entfernen') : null,
             d.kind === 'gast' ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Druck- und Mail-Zähler auf 0 setzen', onclick: async () => { await run(() => patch(`/admin/devices/${d.id}`, { resetLimits: true }), 'Limits zurückgesetzt.'); refresh(); } }, 'Limits zurücksetzen') : null,
             h('button', { class: 'btn btn-sm ' + (d.blocked ? 'btn-ghost' : 'btn-danger'), onclick: async () => { await run(() => patch(`/admin/devices/${d.id}`, { blocked: !d.blocked })); refresh(); } }, d.blocked ? 'Entsperren' : 'Sperren')))))
           : h('tr', null, h('td', { colspan: 8, class: 'muted' }, 'Noch keine Geräte.'))))));
@@ -281,7 +289,7 @@ export default async function admin(root, { match }) {
     const mediaLabel = (m) => (MEDIA[m] ? `${MEDIA[m]} (${m})` : m);
     const meter = (id, label, left, cap, warn, what, btn) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
       h('div', { class: 'panel-head' }, h('b', null, label), h('span', { class: 'badge ' + (left === 0 ? 'danger' : warn ? 'warn' : 'ok') }, `noch ${left} von ${cap}`)),
-      h('div', { role: 'img', 'aria-label': `${label}: noch ${left} von ${cap}`, style: { height: '10px', borderRadius: '5px', background: '#EEF2F6', overflow: 'hidden' } },
+      h('div', { role: 'img', 'aria-label': `${label}: noch ${left} von ${cap}`, style: { height: '10px', borderRadius: '5px', background: 'var(--surface-2)', overflow: 'hidden' } },
         h('div', { style: { height: '100%', width: `${cap ? Math.round((left / cap) * 100) : 0}%`, background: left === 0 ? '#B42318' : warn ? '#D97706' : '#15803D' } })),
       h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
         if (!(await confirmBox(`${btn}? Der Zähler steht danach wieder auf ${cap}.`, 'Zurücksetzen'))) return;
@@ -353,8 +361,8 @@ export default async function admin(root, { match }) {
     show(
       head('Drucker', 'Die Fotobox schickt die Fotos direkt per IPP an den aktiven Drucker im WLAN, ein Treiber ist nicht nötig.',
         h('button', { class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/printing/pause', { paused: !pr.paused }), pr.paused ? 'Druck läuft wieder.' : 'Druck pausiert.'); refresh(); } }, pr.paused ? 'Druck fortsetzen' : 'Druck pausieren'),
-        h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => post('/admin/printers/test'), 'Testdruck ist in der Warteschlange.'); refresh(); } }, icon('print', 18, '#fff'), 'Testdruck')),
-      pr.paused ? h('div', { class: 'panel', style: { borderColor: '#F5D08A', background: '#FFFBEB' } }, h('b', null, 'Der Druck ist pausiert.'), h('span', { class: 'small muted' }, 'Aufträge werden gesammelt und erst nach „Druck fortsetzen“ gedruckt, zum Beispiel beim Papierwechsel.')) : null,
+        h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => post('/admin/printers/test'), 'Testdruck ist in der Warteschlange.'); refresh(); } }, icon('print', 18), 'Testdruck')),
+      pr.paused ? h('div', { class: 'panel note-warn' }, h('b', null, 'Der Druck ist pausiert.'), h('span', { class: 'small muted' }, 'Aufträge werden gesammelt und erst nach „Druck fortsetzen“ gedruckt, zum Beispiel beim Papierwechsel.')) : null,
       printerAlerts(st, null),
       h('div', { class: 'cols' },
         ipp.map(printerCard),
@@ -398,21 +406,21 @@ export default async function admin(root, { match }) {
     if (!cur) return show(head('Party & Aushang'), panel('Keine Party aktiv', newPartyForm()));
     const poster = await get(`/admin/parties/${cur.id}/poster`);
     const name = h('input', { class: 'input', value: cur.name, maxlength: 60 });
-    const date = h('input', { class: 'input', value: cur.dateLabel, maxlength: 30 });
+    const date = h('input', { class: 'input', value: cur.dateFixed || '', maxlength: 30, placeholder: `automatisch: ${cur.dateLabel}` });
     const from = h('input', { class: 'input', type: 'datetime-local', value: toLocal(cur.startsAt) });
     const to = h('input', { class: 'input', type: 'datetime-local', value: toLocal(cur.endsAt) });
 
     function newPartyForm() {
       const n = h('input', { class: 'input', placeholder: 'z. B. Silvester', maxlength: 60 });
-      const d = h('input', { class: 'input', value: new Date().toLocaleDateString('de-DE'), maxlength: 30 });
+      const d = h('input', { class: 'input', maxlength: 30, placeholder: 'automatisch das aktuelle Datum' });
       return [h('p', { class: 'small muted' }, 'Eine neue Party bekommt einen neuen Code und eine eigene Fotozählung. Die Fotos der alten Party bleiben erhalten.'),
-        h('div', { class: 'form-grid' }, field('Name', n), field('Datum (Text auf dem Abzug)', d)),
+        h('div', { class: 'form-grid' }, field('Name', n), field('Datum (leer = automatisch das aktuelle Datum)', d)),
         h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', onclick: async () => { const ok = await run(() => post('/admin/parties', { name: n.value, dateLabel: d.value }), 'Neue Party angelegt.'); if (ok) refresh(); } }, 'Neue Party starten'))];
     }
 
     show(
       head('Party & Aushang', `${cur.name} · ${cur.dateLabel}`,
-        h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18, '#fff'), 'Aushang drucken')),
+        h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18), 'Aushang drucken')),
       h('section', { class: 'panel poster' },
         h('h1', null, 'Fotobox'),
         h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } }, `${cur.name} · ${cur.dateLabel}`),
@@ -424,7 +432,8 @@ export default async function admin(root, { match }) {
         poster.wifiQr ? null : h('p', { class: 'small muted no-print', style: { marginTop: '8px' } }, 'Tipp: Unter „Einstellungen“ das Gäste-WLAN eintragen, dann kommt ein zweiter QR-Code fürs WLAN dazu.')),
       h('div', { class: 'cols no-print' },
         panel('Party bearbeiten',
-          h('div', { class: 'form-grid' }, field('Name', name), field('Datum (Text auf dem Abzug)', date), field('Gäste-Zugang ab (leer = sofort)', from), field('Gäste-Zugang bis (leer = offen)', to)),
+          h('div', { class: 'form-grid' }, field('Name', name), field('Datum (leer = automatisch das aktuelle Datum)', date), field('Gäste-Zugang ab (leer = sofort)', from), field('Gäste-Zugang bis (leer = offen)', to)),
+          h('p', { class: 'small muted' }, cur.dateAuto ? `Das Datum auf Aushang und Abzug ist automatisch das aktuelle Datum, heute ${cur.dateLabel}. Nach Mitternacht gilt bis zum Tageswechsel am Morgen noch der Vortag (Uhrzeit unter „Einstellungen“).` : 'Auf Aushang und Abzug steht genau dieser Text. Feld leeren und speichern, dann gilt automatisch das aktuelle Datum.'),
           h('div', { class: 'row' },
             h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => patch(`/admin/parties/${cur.id}`, { name: name.value, dateLabel: date.value, startsAt: fromLocal(from.value), endsAt: fromLocal(to.value) }), 'Gespeichert.'); refresh(); } }, 'Speichern'),
             h('button', { class: 'btn ' + (cur.guestOpen ? 'btn-danger' : 'btn-ghost'), onclick: async () => { await run(() => patch(`/admin/parties/${cur.id}`, { guestOpen: !cur.guestOpen })); refresh(); } }, cur.guestOpen ? 'Gäste-Zugang sperren' : 'Gäste-Zugang öffnen'),
@@ -452,6 +461,7 @@ export default async function admin(root, { match }) {
       maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
       partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
       boxEnabled: chk(s.boxEnabled !== false),
+      dateRollHour: h('input', { class: 'input', type: 'number', min: 0, max: 23, value: s.dateRollHour }),
       approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays),
       bannerText: txt(s.bannerText, { maxlength: 80 }),
       bannerMode: h('select', { class: 'input' }, [['party', 'Name und Datum (Vorlage oben)'], ['datum', 'Nur Datum']].map(([v, t]) => h('option', { value: v, selected: s.bannerMode === v }, t))),
@@ -476,11 +486,40 @@ export default async function admin(root, { match }) {
       h('span', { class: 'check' }, box, h('span', null, d.name)),
       h('span', { class: 'small muted' }, d.group));
     const testTo = h('input', { class: 'input', type: 'email', placeholder: 'deine@adresse.de', 'aria-label': 'Testmail an', style: { maxWidth: '280px' } });
+    // Aussehen: Auswahl wirkt sofort als Vorschau auf dieser Seite, gilt für alle aber erst nach „Speichern“
+    const ui = { theme: s.uiTheme || 'standard', accent: s.uiAccent || '' };
+    const savedUi = { ...ui };
+    undoPreview = () => applyUi(savedUi);
+    const themeGrid = h('div', { class: 'theme-grid', role: 'radiogroup', 'aria-label': 'Aussehen' });
+    const swatches = h('div', { class: 'swatches' });
+    const picker = h('input', { class: 'color', type: 'color', 'aria-label': 'Eigene Farbe wählen', oninput: () => { ui.accent = picker.value; renderLook(); } });
+    function renderLook() {
+      applyUi(ui, { remember: false });
+      const preset = THEMES.find((t) => t.id === ui.theme) || THEMES[0];
+      picker.value = ui.accent || preset.accent;
+      themeGrid.replaceChildren(...THEMES.map((t) => h('label', { class: 'theme-card' + (t.id === ui.theme ? ' on' : '') },
+        h('input', { type: 'radio', name: 'uiTheme', value: t.id, checked: t.id === ui.theme, onchange: () => { ui.theme = t.id; renderLook(); } }),
+        h('span', { class: 'theme-demo', 'aria-hidden': 'true' }, t.demo.map((bg, i) => h('span', { style: { background: bg } },
+          h('i', { style: { background: i || t.id !== 'hell' ? (bg === '#FFFFFF' || bg === '#F6F7F9' ? '#D0D5DD' : '#3B4558') : '#D0D5DD', width: '70%' } }),
+          h('b', { style: { background: ui.accent || t.accent, width: '55%', borderRadius: t.id === 'terminal' ? '1px' : '4px' } })))),
+        h('b', null, t.name), h('span', { class: 'small muted' }, t.text))));
+      swatches.replaceChildren(
+        h('button', { type: 'button', class: 'swatch swatch-auto', 'aria-pressed': String(!ui.accent), onclick: () => { ui.accent = ''; renderLook(); } }, 'Farbe der Vorlage'),
+        ...ACCENTS.map((c) => h('button', { type: 'button', class: 'swatch', style: { background: c }, 'aria-label': `Akzentfarbe ${c}`, 'aria-pressed': String(ui.accent.toLowerCase() === c.toLowerCase()), onclick: () => { ui.accent = c; renderLook(); } })),
+        picker);
+    }
+    renderLook();
     async function save() {
+      const r = await saveAll();
+      if (r) { savedUi.theme = r.uiTheme; savedUi.accent = r.uiAccent; applyUi(savedUi); }
+      return r;
+    }
+    async function saveAll() {
       return run(() => put('/admin/settings', {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
-        boxEnabled: f.boxEnabled.checked,
+        boxEnabled: f.boxEnabled.checked, dateRollHour: f.dateRollHour.value,
+        uiTheme: ui.theme, uiAccent: ui.accent,
         approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value,
         designs: designBoxes.every((x) => x.box.checked) ? [] : designBoxes.filter((x) => x.box.checked).map((x) => x.d.id),
         defaultDesign: defaultDesign.value, bannerText: f.bannerText.value, bannerMode: f.bannerMode.value, bannerChoice: f.bannerChoice.checked,
@@ -498,6 +537,10 @@ export default async function admin(root, { match }) {
             field('Abzüge pro Party (Gäste gesamt)', f.partyPrintLimit), field('Mails pro Party gesamt', f.partyMailLimit), field('Empfänger pro Mail', f.maxRecipients)),
           h('label', { class: 'check' }, f.approve, h('span', null, 'Drucke von Gäste-Handys außerhalb des Heimnetzes erst nach meiner Freigabe drucken')),
           h('p', { class: 'small muted' }, 'Die Box am Tablet hat kein Drucklimit. Ein SELPHY-Set reicht je nach Größe für 36, 54 oder 108 Abzüge.')),
+        panel('Aussehen der Oberfläche',
+          h('p', { class: 'small muted' }, 'Gilt für die Gästeseite auf den Handys, die Box am Tablet und die Verwaltung. Die Auswahl siehst du hier sofort als Vorschau, für alle gilt sie erst nach „Speichern“. Der Abzug selbst (Banner und Designs) ändert sich dadurch nicht.'),
+          themeGrid,
+          h('div', { class: 'field' }, 'Akzentfarbe für Knöpfe und Hervorhebungen'), swatches),
         panel('Box-Ansicht fürs Tablet',
           h('label', { class: 'check' }, f.boxEnabled, h('span', null, 'Box-Ansicht aktiv')),
           h('p', { class: 'small muted' }, 'Ausgeschaltet verschwindet die Box-Ansicht von der Startseite. Gekoppelte Tablets zeigen nur noch einen Hinweis und können keine Fotos aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten. Die Gästeseite auf den Handys läuft unverändert weiter.')),
@@ -506,7 +549,9 @@ export default async function admin(root, { match }) {
           h('label', { class: 'check' }, f.bannerChoice, h('span', null, 'Gäste dürfen zwischen „Name und Datum“ und „Nur Datum“ wählen')),
           h('div', { class: 'form-grid' }, field('Voreingestelltes Design', defaultDesign), field('Format', f.orientation), field('Voreingestelltes Format', f.defaultOrientation)),
           h('div', { class: 'small muted' }, 'Diese Designs dürfen Gäste an der Box und am Handy wählen. Jedes Design hat seine eigene Schrift. Die Vorschau zeigt den gespeicherten Bannertext.'),
-          h('div', { class: 'design-grid' }, designBoxes.map(designCard))),
+          h('div', { class: 'design-grid' }, designBoxes.map(designCard)),
+          h('div', { class: 'form-grid' }, field('Tageswechsel für das automatische Datum (Uhr, 0 bis 23)', f.dateRollHour)),
+          h('p', { class: 'small muted' }, 'Hat eine Party kein festes Datum, steht auf Aushang und Abzug automatisch das aktuelle Datum. Bis zu dieser Uhrzeit zählt noch der Vortag: Bei 5 bekommt ein Foto um 4 Uhr nachts noch das Datum vom Abend davor. Das feste Datum einer Party stellst du unter „Party & Aushang“ ein.')),
         panel('Aufbewahrung und Protokoll',
           h('div', { class: 'form-grid' },
             field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays),
@@ -542,5 +587,5 @@ export default async function admin(root, { match }) {
   // Übersicht hält sich selbst aktuell (nur solange kein Dialog offen ist)
   if (page === 'uebersicht') timer = setInterval(() => { if (!document.querySelector('.modal-bg') && document.visibilityState === 'visible') refresh(); }, 8000);
 
-  return () => { alive = false; clearInterval(timer); };
+  return () => { alive = false; clearInterval(timer); if (undoPreview) undoPreview(); };
 }

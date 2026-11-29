@@ -1,10 +1,12 @@
 // Öffentliche Startseite. Zeigt bewusst KEINEN Party-Code (der steht nur auf dem Aushang vor Ort).
 import { h, mount, logo, icon } from '../ui.js';
-import { get, post, setToken } from '../api.js';
+import { get, post, setToken, savedName } from '../api.js';
+import { applyUi } from '../theme.js';
 
 export default async function start(root) {
   let info = null;
   try { info = await get('/info'); } catch { /* offline */ }
+  if (info && info.ui) applyUi(info.ui);
   const party = info && info.party;
   const err = h('div', { class: 'err', role: 'alert' });
   const code = h('input', { class: 'input', id: 'code', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'z. B. K7Q-4MZ', maxlength: 8, style: { fontSize: '22px', letterSpacing: '.1em', textAlign: 'center' } });
@@ -13,7 +15,7 @@ export default async function start(root) {
     e.preventDefault();
     err.textContent = '';
     try {
-      const r = await post('/devices/join', { code: code.value }, { noDevice: true });
+      const r = await post('/devices/join', { code: code.value, name: savedName() }, { noDevice: true });
       if (r.token) setToken(r.token);
       location.hash = '#/gast';
     } catch (ex) { err.textContent = ex.message; }
@@ -40,7 +42,7 @@ export default async function start(root) {
           h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Für die Fotobox'),
           h('h2', null, 'Box-Ansicht fürs Tablet'),
           h('p', { class: 'muted' }, 'Live-Bild, Countdown, Drucken, Mail und QR-Code zum Herunterladen. Das Tablet wird einmalig mit einem Kopplungscode aus dem Admin-Bereich freigeschaltet.'),
-          h('a', { class: 'btn btn-dark btn-block', href: '#/box' }, icon('camera', 20, '#fff'), 'Box-Ansicht öffnen'),
+          h('a', { class: 'btn btn-dark btn-block', href: '#/box' }, icon('camera', 20), 'Box-Ansicht öffnen'),
           h('p', { class: 'small muted' }, 'Tipp: Im Browser „Zum Home-Bildschirm“ wählen, dann läuft die Fotobox wie eine App im Vollbild.')),
         h('section', { class: 'card' },
           h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Für Gastgeber'),

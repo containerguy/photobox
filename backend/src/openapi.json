@@ -49,6 +49,23 @@
           "content": {
             "application/json": {}
           }
+        },
+        "description": "Optional \"name\": freiwilliger Name des Gastes (höchstens 30 Zeichen), nur in der Verwaltung sichtbar."
+      }
+    },
+    "/devices/me/name": {
+      "put": {
+        "summary": "Gast gibt sich selbst einen Namen (freiwillig, leer = entfernen)",
+        "description": "Nur für Gäste-Handys. Der Name ist nur in der Verwaltung und im Protokoll sichtbar.",
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
         }
       }
     },

@@ -162,7 +162,7 @@ export function createEditor(info, photo, { onSave, onCancel }) {
   const save = h('button', { class: 'btn btn-primary btn-lg', onclick: async () => {
     save.disabled = true;
     try { await onSave({ ...state, text: textMode(info, state.text), ...cropper.get() }); } finally { save.disabled = false; }
-  } }, icon('check', 24, '#fff'), 'Übernehmen');
+  } }, icon('check', 24), 'Übernehmen');
   const el = h('div', { class: 'editor' },
     h('div', { class: 'editor-main' }, wrap,
       h('div', { class: 'editor-hint' }, 'Foto mit dem Finger verschieben, mit zwei Fingern oder dem Regler zoomen.')),

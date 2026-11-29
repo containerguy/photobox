@@ -7,7 +7,7 @@ const { writeZip } = require('../zip');
 const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newPartyCode, newId, activeParty, logEvent } = require('../db');
-const { requireRole, partyOpen } = require('../auth');
+const { requireRole, partyOpen, cleanNick } = require('../auth');
 const { validEmail } = require('../security');
 const images = require('../images');
 const printing = require('../printing');
@@ -25,7 +25,7 @@ const thumb = (id) => `/api/v1/files/${id}/thumb`;
 function partyView(p) {
   if (!p) return null;
   return {
-    id: p.id, name: p.name, dateLabel: p.date_label, code: p.code, startsAt: p.starts_at, endsAt: p.ends_at,
+    id: p.id, name: p.name, dateLabel: partydate.dateLabel(p), dateFixed: p.date_label || '', dateAuto: partydate.isAuto(p), code: p.code, startsAt: p.starts_at, endsAt: p.ends_at,
     guestOpen: !!p.guest_open, active: !!p.active, open: partyOpen(p), createdAt: p.created_at,
     joinUrl: `${cfg.publicUrl}/#/p/${p.code.replace('-', '')}`,
   };
@@ -78,7 +78,8 @@ r.get('/parties', admin, (req, res) => {
 r.post('/parties', admin, (req, res) => {
   const name = String(req.body.name || '').trim().slice(0, 60);
   const dateLabel = String(req.body.dateLabel || '').trim().slice(0, 30);
-  if (!name || !dateLabel) return res.status(400).json({ error: 'Name und Datum angeben' });
+  // Ohne Datum gilt automatisch das aktuelle Datum
+  if (!name) return res.status(400).json({ error: 'Bitte einen Namen angeben' });
   const id = newId(8);
   db.transaction(() => {
     db.prepare('UPDATE parties SET active = 0').run();
@@ -95,7 +96,7 @@ r.patch('/parties/:id', admin, (req, res) => {
   const ts = (v) => (v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : undefined);
   const upd = {
     name: b.name !== undefined ? String(b.name).trim().slice(0, 60) || p.name : p.name,
-    date_label: b.dateLabel !== undefined ? String(b.dateLabel).trim().slice(0, 30) || p.date_label : p.date_label,
+    date_label: b.dateLabel !== undefined ? String(b.dateLabel).trim().slice(0, 30) : p.date_label,
     starts_at: b.startsAt !== undefined && ts(b.startsAt) !== undefined ? ts(b.startsAt) : p.starts_at,
     ends_at: b.endsAt !== undefined && ts(b.endsAt) !== undefined ? ts(b.endsAt) : p.ends_at,
     guest_open: b.guestOpen !== undefined ? (b.guestOpen ? 1 : 0) : p.guest_open,
@@ -149,21 +150,21 @@ r.get('/photos', staff, (req, res) => {
   if (req.query.filter === 'mail') where.push('EXISTS(SELECT 1 FROM mails m WHERE m.photo_id = p.id)');
   const limit = Math.min(200, parseInt(req.query.limit, 10) || 60);
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
-  const rows = db.prepare(`SELECT p.*, d.name AS device_name,
+  const rows = db.prepare(`SELECT p.*, d.name AS device_name, d.nick AS device_nick,
       (SELECT COALESCE(SUM(copies),0) FROM print_jobs j WHERE j.photo_id = p.id AND j.status = 'fertig') AS printed,
       (SELECT COUNT(*) FROM mails m WHERE m.photo_id = p.id) AS mailed
     FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE ${where.join(' AND ')} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
   res.json({
     counts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v || 0])),
-    items: rows.map((p) => ({ id: p.id, no: p.no, source: p.source, deviceName: p.device_name, createdAt: p.created_at, printed: p.printed, mailed: p.mailed, thumbUrl: thumb(p.id) })),
+    items: rows.map((p) => ({ id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, createdAt: p.created_at, printed: p.printed, mailed: p.mailed, thumbUrl: thumb(p.id) })),
   });
 });
 
 r.get('/photos/:id', staff, (req, res) => {
-  const p = db.prepare('SELECT p.*, d.name AS device_name, d.user_agent FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE p.id = ? AND p.deleted = 0').get(req.params.id);
+  const p = db.prepare('SELECT p.*, d.name AS device_name, d.nick AS device_nick, d.user_agent FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE p.id = ? AND p.deleted = 0').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
   res.json({
-    id: p.id, no: p.no, source: p.source, deviceName: p.device_name, userAgent: p.user_agent, ip: p.ip,
+    id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, userAgent: p.user_agent, ip: p.ip,
     width: p.width, height: p.height, createdAt: p.created_at,
     printUrl: `/api/v1/files/${p.id}/print`,
     downloadUrl: `/api/v1/files/${p.id}/orig?dl=1`,
@@ -244,7 +245,7 @@ r.get('/log.csv', admin, (req, res) => {
 // ---------- Geräte ----------
 r.get('/devices', admin, (req, res) => {
   const rows = db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM photos p WHERE p.device_id = d.id AND p.deleted = 0) AS photos FROM devices d ORDER BY d.last_seen DESC LIMIT 500`).all();
-  res.json(rows.map((d) => ({ id: d.id, kind: d.kind, name: d.name, userAgent: d.user_agent, lastSeen: d.last_seen, lastIp: d.last_ip, blocked: !!d.blocked, printsUsed: d.prints_used, mailsUsed: d.mails_used, photos: d.photos })));
+  res.json(rows.map((d) => ({ id: d.id, kind: d.kind, name: d.name, nick: d.nick || '', userAgent: d.user_agent, lastSeen: d.last_seen, lastIp: d.last_ip, blocked: !!d.blocked, printsUsed: d.prints_used, mailsUsed: d.mails_used, photos: d.photos })));
 });
 
 r.patch('/devices/:id', admin, (req, res) => {
@@ -252,9 +253,10 @@ r.patch('/devices/:id', admin, (req, res) => {
   if (!d) return res.status(404).json({ error: 'Gerät nicht gefunden' });
   const b = req.body || {};
   if (b.name !== undefined) db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(String(b.name).trim().slice(0, 60) || d.name, d.id);
+  if (b.nick !== undefined) db.prepare('UPDATE devices SET nick = ? WHERE id = ?').run(cleanNick(b.nick) || null, d.id);
   if (b.blocked !== undefined) db.prepare('UPDATE devices SET blocked = ? WHERE id = ?').run(b.blocked ? 1 : 0, d.id);
   if (b.resetLimits) db.prepare('UPDATE devices SET prints_used = 0, mails_used = 0 WHERE id = ?').run(d.id);
-  const detail = b.blocked === true ? 'gesperrt' : b.blocked === false ? 'entsperrt' : b.resetLimits ? 'Limits zurückgesetzt' : 'umbenannt';
+  const detail = b.blocked === true ? 'gesperrt' : b.blocked === false ? 'entsperrt' : b.resetLimits ? 'Limits zurückgesetzt' : b.nick !== undefined && b.name === undefined ? 'Gast-Name geändert' : 'umbenannt';
   logEvent({ deviceId: d.id, actor: who(req), ip: req.ip, action: 'geraet', detail: `${d.name}: ${detail}` });
   res.json({ ok: true });
 });
@@ -374,6 +376,7 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 
 // ---------- Einstellungen ----------
 const designs = require('../designs');
+const partydate = require('../partydate');
 const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe) });
 r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {

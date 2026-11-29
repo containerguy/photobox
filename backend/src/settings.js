@@ -20,6 +20,9 @@ const DEFAULTS = {
   bannerChoice: true,        // Gäste dürfen zwischen beiden Texten wählen
   orientation: 'wahl',       // wahl = Gäste wählen Quer- oder Hochformat, sonst fest 'quer' oder 'hoch'
   defaultOrientation: 'quer',
+  dateRollHour: 5,           // automatisches Party-Datum: bis zu dieser Uhrzeit zählt noch der Vortag
+  uiTheme: 'standard',       // Aussehen der Oberfläche, siehe UI_THEMES
+  uiAccent: '',              // eigene Akzentfarbe als #RRGGBB (leer = Farbe des gewählten Aussehens)
   ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
   printingPaused: false,
   activePrinter: '',         // leer = CUPS-Standarddrucker
@@ -46,6 +49,15 @@ const DEFAULTS = {
     user: '',
     pass: '',
   },
+};
+
+// Aussehen der Web-Oberfläche (Box, Gästeseite, Verwaltung). Die Farben selbst stehen in frontend/css/app.css.
+const UI_THEMES = ['standard', 'terminal', 'nacht', 'hell'];
+// Schlüssel mit festen erlaubten Werten: alles andere wird beim Speichern verworfen
+const CHECKS = {
+  dateRollHour: (v) => v <= 23,
+  uiTheme: (v) => UI_THEMES.includes(v),
+  uiAccent: (v) => v === '' || /^#[0-9a-f]{6}$/i.test(v),
 };
 
 function getAll() {
@@ -84,10 +96,12 @@ function update(patch) {
       val = Number(v);
       if (!Number.isFinite(val) || val < 0) continue;
       val = Math.floor(val);
+      if (CHECKS[k] && !CHECKS[k](val)) continue;
     } else if (typeof def === 'boolean') {
       val = !!v;
     } else if (typeof def === 'string') {
       val = String(v ?? '').slice(0, 200);
+      if (CHECKS[k] && !CHECKS[k](val)) continue;
     } else if (Array.isArray(def)) {
       if (!Array.isArray(v)) continue;
       val = v.map((x) => String(x).slice(0, 100)).slice(0, 20);
@@ -105,6 +119,14 @@ function update(patch) {
   return getAll();
 }
 
+// Aussehen für die Web-UI, immer mit gültigen Werten (auch wenn in der Datenbank etwas anderes steht)
+function uiView(s = getAll()) {
+  return {
+    theme: CHECKS.uiTheme(s.uiTheme) ? s.uiTheme : 'standard',
+    accent: typeof s.uiAccent === 'string' && CHECKS.uiAccent(s.uiAccent) ? s.uiAccent.toLowerCase() : '',
+  };
+}
+
 // Für die Web-UI: Passwörter nie zurückgeben
 function publicView() {
   const s = getAll();
@@ -112,4 +134,4 @@ function publicView() {
   return s;
 }
 
-module.exports = { getAll, get, update, setInternal, publicView, DEFAULTS };
+module.exports = { getAll, get, update, setInternal, publicView, uiView, UI_THEMES, DEFAULTS };

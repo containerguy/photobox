@@ -11,7 +11,7 @@ export default async function foto(root, { match, params }) {
     photo = await get(`/share/${match[1]}?exp=${encodeURIComponent(params.get('exp') || '')}&sig=${encodeURIComponent(params.get('sig') || '')}`, { noDevice: true });
   } catch (e) {
     return mount(root, wrap(h('div', { class: 'center', style: { marginTop: '20vh' } },
-      h('div', { class: 'app-icon' }, icon('camera', 34, '#fff')),
+      h('div', { class: 'app-icon' }, icon('camera', 34)),
       h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Schade'),
       h('p', { class: 'muted', style: { maxWidth: '320px' } }, e.message))));
   }
@@ -23,10 +23,10 @@ export default async function foto(root, { match, params }) {
       if (r === 'downloaded') toast('Foto heruntergeladen.');
     } catch (e) { toast(e.message, true); }
     btn.disabled = false;
-  } }, icon('download', 24, '#fff'), 'Foto speichern');
+  } }, icon('download', 24), 'Foto speichern');
   mount(root, wrap(
     h('div', { class: 'center', style: { paddingTop: '2vh' } },
-      h('div', { class: 'app-icon' }, icon('camera', 34, '#fff')),
+      h('div', { class: 'app-icon' }, icon('camera', 34)),
       h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, `Dein Foto ${photoNo(photo.no)}`)),
     h('div', { class: 'print-preview' }, h('img', { src: apiUrl(photo.previewUrl), alt: 'Dein Foto aus der Fotobox' })),
     btn,

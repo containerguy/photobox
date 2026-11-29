@@ -1,5 +1,7 @@
 // Router der Web-UI. Eine App, Ansichten je nach Rolle.
 import { toast } from './ui.js';
+import { paint, applyUi } from './theme.js';
+import { get } from './api.js';
 
 const routes = [
   [/^\/?$/, () => import('./views/start.js')],
@@ -22,7 +24,7 @@ async function render() {
     const m = re.exec(path);
     if (!m) continue;
     if (cleanup) { try { cleanup(); } catch { /* egal */ } cleanup = null; }
-    document.body.className = path.startsWith('/admin') ? 'theme-light' : path === '/' || path === '/anmelden' ? 'theme-light' : 'theme-dark';
+    paint();
     try {
       const mod = await load();
       cleanup = (await mod.default(root, { match: m, params, mode })) || null;
@@ -38,6 +40,8 @@ async function render() {
 
 window.addEventListener('hashchange', render);
 render();
+// Aussehen, das der Admin gewählt hat. Bis die Antwort da ist, gilt das zuletzt gemerkte.
+get('/info').then((info) => { if (info && info.ui) applyUi(info.ui); }).catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

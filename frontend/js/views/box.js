@@ -1,6 +1,7 @@
 // Box-Ansicht fürs Tablet: Live-Bild, Countdown, danach Drucken, Mail, QR-Code aufs Handy.
 import { h, mount, icon, toast } from '../ui.js';
 import { get, post, patch, setToken, apiUrl, uploadPhoto } from '../api.js';
+import { applyUi } from '../theme.js';
 import { createStage, fitStage, createChooser, createEditor, findDesign, textMode } from '../layout.js';
 import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo.js';
 
@@ -69,6 +70,7 @@ export default async function box(root) {
   function refreshLayout() {
     get('/info').then((i) => {
       if (i.box === false) { switchOff(); return; }
+      if (i.ui) applyUi(i.ui);
       info.party = i.party; info.mail = i.mail;
       if (JSON.stringify(i.layout) === JSON.stringify(info.layout)) return;
       info.layout = i.layout;
@@ -124,7 +126,7 @@ export default async function box(root) {
       try { upload(await shrinkFile(f)); } catch (ex) { toast(ex.message, true); }
     } });
     frame.replaceChildren(h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
-      icon('camera', 56, '#fff'),
+      icon('camera', 56),
       h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Kamera nicht verfügbar'),
       h('p', { class: 'muted', style: { maxWidth: '520px', fontSize: '18px' } }, text),
       h('div', { class: 'row', style: { justifyContent: 'center' } },
@@ -152,7 +154,7 @@ export default async function box(root) {
   function renderSide() {
     liveSide.replaceChildren(
       h('div', { class: 'pill' }, info.party ? `${info.party.name} · ${info.party.dateLabel}` : 'Fotobox'),
-      h('button', { class: 'btn btn-primary btn-xl', onclick: shoot }, icon('camera', 34, '#fff'), 'Foto machen'),
+      h('button', { class: 'btn btn-primary btn-xl', onclick: shoot }, icon('camera', 34), 'Foto machen'),
       canChoose() ? h('button', { class: 'btn btn-ghost btn-lg', onclick: () => showChooser(chooserPanel.hidden) }, icon('image', 24), 'Design und Format') : null,
       h('div', { class: 'hint' }, `So kommt das Foto auf den Abzug. Nach dem Tippen läuft ein Countdown von ${COUNTDOWN} Sekunden.`));
   }
@@ -204,7 +206,7 @@ export default async function box(root) {
     keyHandler = null;
     const big = { minHeight: '64px', borderRadius: '16px', fontSize: '18px', fontWeight: 700 };
     frame.replaceChildren(h('div', { class: 'box-screen', role: 'alert', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
-      icon('again', 56, '#fff'),
+      icon('again', 56),
       h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Das Foto ist nicht angekommen'),
       h('p', { class: 'muted', style: { maxWidth: '520px', fontSize: '18px' } }, err.message),
       h('div', { class: 'row', style: { justifyContent: 'center' } },
@@ -226,7 +228,7 @@ export default async function box(root) {
       seg.replaceChildren(...Array.from({ length: limits.maxCopies }, (_, i) => {
         const n = i + 1;
         return h('button', { class: 'btn', 'aria-pressed': String(copies === n),
-          style: { border: `2px solid ${copies === n ? 'var(--accent)' : 'var(--border)'}`, background: copies === n ? '#2A1820' : 'transparent', color: '#fff', fontSize: '18px', fontWeight: 800, minHeight: '56px', borderRadius: '16px' },
+          style: { border: `2px solid ${copies === n ? 'var(--accent)' : 'var(--border)'}`, background: copies === n ? 'var(--accent-soft)' : 'transparent', color: 'var(--text)', fontSize: '18px', fontWeight: 800, minHeight: '56px', borderRadius: '16px' },
           onclick: () => { copies = n; renderSeg(); } }, n === 1 ? '1 Abzug' : `${n} Abzüge`);
       }));
     }
@@ -238,7 +240,7 @@ export default async function box(root) {
         poll(r.jobId, status);
       } catch (e) { toast(e.message, true); }
       setTimeout(() => { printBtn.disabled = false; }, 4000);
-    } }, icon('print', 26, '#fff'), 'Drucken');
+    } }, icon('print', 26), 'Drucken');
     const big = { minHeight: '64px', borderRadius: '16px', fontSize: '18px', fontWeight: 700 };
     frame.replaceChildren(h('div', { class: 'box-screen' },
       h('div', { class: 'left' },
@@ -306,7 +308,7 @@ export default async function box(root) {
         h('div', { class: 'right' },
           h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Foto aufs Handy'),
           h('p', { class: 'muted', style: { fontSize: '18px' } }, 'Kein Tippen, keine App. Einfach scannen und speichern.'),
-          h('button', { class: 'btn btn-primary btn-lg', onclick: () => result(photo) }, icon('back', 24, '#fff'), 'Zurück zum Foto'),
+          h('button', { class: 'btn btn-primary btn-lg', onclick: () => result(photo) }, icon('back', 24), 'Zurück zum Foto'),
           h('button', { class: 'btn btn-ghost btn-lg', onclick: live }, icon('again', 24), 'Neues Foto'))));
       resetIdle();
     } catch (e) { toast(e.message, true); }
@@ -323,14 +325,14 @@ export default async function box(root) {
     const list = h('div', { class: 'row' });
     const err = h('div', { class: 'err', role: 'alert', style: { fontSize: '16px' } });
     const kbd = h('div', { class: 'kbd' });
-    const sendBtn = h('button', { class: 'btn btn-primary btn-lg', style: { flex: '0 0 auto' }, onclick: send }, icon('mail', 24, '#fff'), 'Senden');
+    const sendBtn = h('button', { class: 'btn btn-primary btn-lg', style: { flex: '0 0 auto' }, onclick: send }, icon('mail', 24), 'Senden');
     const addBtn = h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '14px', fontWeight: 700 }, onclick: addRecipient }, '+ weitere Adresse');
 
     function render() {
       display.replaceChildren(...[text ? h('span', null, text) : null, h('span', { class: 'caret' }), text ? null : h('span', { class: 'placeholder' }, 'name@beispiel.de')].filter(Boolean));
       hint.replaceChildren();
       const s = suggestEmail(text);
-      if (s) hint.append(h('span', { style: { color: '#FCD34D', fontWeight: 600 } }, 'Meintest du'), h('button', { class: 'chip suggest', onclick: () => { text = s; render(); } }, s), '?');
+      if (s) hint.append(h('span', { style: { color: 'var(--warn)', fontWeight: 600 } }, 'Meintest du'), h('button', { class: 'chip suggest', onclick: () => { text = s; render(); } }, s), '?');
       list.replaceChildren(...recipients.map((r, i) => h('span', { class: 'recip' }, r, h('button', { 'aria-label': `${r} entfernen`, onclick: () => { recipients.splice(i, 1); render(); } }, '×'))));
       addBtn.hidden = recipients.length + 1 >= limits.maxRecipients;
       err.textContent = '';
@@ -413,7 +415,7 @@ const BOX_OFF = 'Die Box-Ansicht ist gerade ausgeschaltet. Fotos gehen weiter mi
 
 function message(text, onRetry) {
   return h('div', { class: 'box' }, h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
-    icon('camera', 56, '#fff'),
+    icon('camera', 56),
     h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Fotobox'),
     h('p', { class: 'muted', style: { fontSize: '18px', maxWidth: '520px' } }, text),
     h('div', { class: 'row', style: { justifyContent: 'center' } },
@@ -435,7 +437,7 @@ function pairScreen(root) {
     } catch (ex) { err.textContent = ex.message; }
   }
   mount(root, h('div', { class: 'box' }, h('form', { class: 'box-screen', onsubmit: pair, style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center', gap: '18px' } },
-    h('div', { class: 'app-icon' }, icon('camera', 34, '#fff')),
+    h('div', { class: 'app-icon' }, icon('camera', 34)),
     h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Dieses Tablet als Fotobox koppeln'),
     h('p', { class: 'muted', style: { fontSize: '18px', maxWidth: '560px' } }, 'Den Kopplungscode erzeugst du im Admin-Bereich unter „Geräte“. Er gilt 10 Minuten.'),
     code,

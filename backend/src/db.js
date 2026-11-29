@@ -120,6 +120,9 @@ const MIGRATIONS = {
   banner_mode: 'ALTER TABLE photos ADD COLUMN banner_mode TEXT',
 };
 for (const [col, sql] of Object.entries(MIGRATIONS)) if (!photoCols.includes(col)) db.exec(sql);
+// Name, den ein Gast sich selbst gegeben hat (freiwillig). Der Gerätename bleibt daneben erhalten.
+const deviceCols = db.prepare("SELECT name FROM pragma_table_info('devices')").all().map((c) => c.name);
+if (!deviceCols.includes('nick')) db.exec('ALTER TABLE devices ADD COLUMN nick TEXT');
 
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
@@ -140,10 +143,9 @@ function activeParty() {
 
 function ensureParty() {
   if (activeParty()) return;
-  const d = new Date();
-  const label = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  // Leeres Datum = automatisch das aktuelle Datum (siehe partydate.js)
   db.prepare('INSERT INTO parties (id,name,date_label,code,guest_open,active,created_at) VALUES (?,?,?,?,1,1,?)')
-    .run(newId(8), 'Party', label, newPartyCode(), now());
+    .run(newId(8), 'Party', '', newPartyCode(), now());
 }
 ensureParty();
 

@@ -1,17 +1,19 @@
 // Gäste-Ansicht auf dem eigenen Handy: Foto machen/wählen, drucken, speichern, per Mail schicken.
 import { h, mount, icon, toast } from '../ui.js';
-import { get, post, patch, setToken, getToken, apiUrl, uploadPhoto } from '../api.js';
+import { get, post, put, patch, setToken, getToken, apiUrl, uploadPhoto, savedName, rememberName } from '../api.js';
+import { applyUi } from '../theme.js';
 import { createEditor } from '../layout.js';
 import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const MAIL_KEY = 'fotobox-mail';
+const NAME_MAX = 30;
 
 export default async function gast(root, { match, mode }) {
   // Beitritt über den QR-Code: #/p/K7Q4MZ
   if (mode === 'join') {
     mount(root, h('div', { class: 'mobile' }, h('div', { class: 'center', style: { marginTop: '30vh' } }, h('div', { class: 'spinner' }), 'Verbinde mit der Fotobox …')));
     try {
-      const r = await post('/devices/join', { code: match[1] }, { noDevice: !getToken() });
+      const r = await post('/devices/join', { code: match[1], name: savedName() }, { noDevice: !getToken() });
       if (r.token) setToken(r.token);
       history.replaceState(null, '', '#/gast');
       return gast(root, {});
@@ -25,6 +27,9 @@ export default async function gast(root, { match, mode }) {
   if (!info.device || info.device.kind !== 'gast') return mount(root, closed('Scanne den QR-Code an der Fotobox, um loszulegen.'));
   if (info.device.blocked) return mount(root, closed('Dieses Handy wurde für die Fotobox gesperrt.'));
   if (!info.party || !info.party.open) return mount(root, closed('Der Gäste-Zugang ist gerade geschlossen.'));
+  if (info.ui) applyUi(info.ui);
+  let nick = info.device.nick || '';
+  rememberName(nick || savedName());
 
   let printsUsed = info.device.printsUsed;
   const limits = info.limits;
@@ -38,16 +43,40 @@ export default async function gast(root, { match, mode }) {
     const l = left();
     mount(root, h('div', { class: 'mobile' },
       h('div', { class: 'center', style: { paddingTop: '6vh' } },
-        h('div', { class: 'app-icon' }, icon('camera', 34, '#fff')),
+        h('div', { class: 'app-icon' }, icon('camera', 34)),
         h('h1', { style: { fontSize: '28px', fontWeight: 800 } }, 'Fotobox'),
         h('div', { class: 'muted' }, `${info.party.name} · ${info.party.dateLabel}`)),
       h('div', { class: 'grow' }),
-      h('label', { class: 'btn btn-primary btn-lg', for: 'cam' }, icon('camera', 28, '#fff'), 'Foto machen'), cam,
+      h('label', { class: 'btn btn-primary btn-lg', for: 'cam' }, icon('camera', 28), 'Foto machen'), cam,
       h('label', { class: 'btn btn-ghost btn-lg', for: 'gal', style: { fontSize: '18px', fontWeight: 700 } }, icon('image', 24), 'Aus Galerie wählen'), gal,
       h('div', { class: 'row', style: { justifyContent: 'center', color: 'var(--muted)', fontSize: '15px' } },
         h('span', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: limits.guestPrintLimit }, (_, i) => h('span', { class: i < l ? 'on' : '' }))),
         `Noch ${l} von ${limits.guestPrintLimit} Abzügen frei`),
-      h('div', { class: 'small', style: { textAlign: 'center', color: 'var(--muted-2)' } }, `Angemeldet als ${info.device.name}`)));
+      nameField()));
+  }
+
+  // Freiwilliger Name: ein Feld, kein eigener Schritt. Gespeichert wird beim Verlassen des Feldes oder mit „Fertig“.
+  function nameField() {
+    const note = h('div', { class: 'nick-note', 'aria-live': 'polite' }, nick ? 'Nur der Gastgeber sieht deinen Namen.' : `Freiwillig. Ohne Namen bist du „${info.device.name}“.`);
+    const input = h('input', { class: 'input', id: 'nick', value: nick, maxlength: NAME_MAX, placeholder: 'Dein Name (freiwillig)', 'aria-label': 'Dein Name (freiwillig)',
+      autocomplete: 'given-name', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false' });
+    let busy = false;
+    async function save() {
+      const want = input.value.trim();
+      if (busy || want === nick) return;
+      busy = true;
+      try {
+        const r = await put('/devices/me/name', { name: want });
+        nick = r.nick || '';
+        input.value = nick;
+        rememberName(nick);
+        note.textContent = nick ? `Gespeichert. Hallo ${nick}!` : 'Name entfernt.';
+      } catch (e) { note.textContent = e.message; }
+      busy = false;
+    }
+    input.addEventListener('change', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+    return h('div', { class: 'nick' }, h('div', { class: 'nick-row' }, input), note);
   }
 
   async function onFile(e) {
@@ -78,7 +107,7 @@ export default async function gast(root, { match, mode }) {
         h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Das Foto ist nicht angekommen'),
         h('p', { class: 'muted' }, err.message)),
       h('div', { class: 'grow' }),
-      h('button', { class: 'btn btn-primary btn-lg', onclick: () => upload(blob) }, icon('again', 24, '#fff'), 'Erneut versuchen'),
+      h('button', { class: 'btn btn-primary btn-lg', onclick: () => upload(blob) }, icon('again', 24), 'Erneut versuchen'),
       h('button', { class: 'btn btn-ghost btn-lg', style: { fontSize: '18px', fontWeight: 700 }, onclick: startScreen }, 'Anderes Foto wählen')));
   }
 
@@ -102,14 +131,14 @@ export default async function gast(root, { match, mode }) {
   function photoScreen(photo, statusText) {
     let copies = 1;
     const seg = h('div', { role: 'group', 'aria-label': 'Anzahl', style: { display: 'grid', gridTemplateColumns: `repeat(${limits.maxCopies}, minmax(0,1fr))`, gap: '12px' } });
-    const printBtn = h('button', { class: 'btn btn-primary btn-lg', onclick: () => doPrint(photo, copies) }, icon('print', 24, '#fff'), 'Jetzt drucken');
+    const printBtn = h('button', { class: 'btn btn-primary btn-lg', onclick: () => doPrint(photo, copies) }, icon('print', 24), 'Jetzt drucken');
     const status = h('div', { 'aria-live': 'polite' });
     function renderSeg() {
       seg.replaceChildren(...Array.from({ length: limits.maxCopies }, (_, i) => {
         const n = i + 1;
         return h('button', {
           class: 'btn', 'aria-pressed': String(copies === n), disabled: n > left(),
-          style: { border: `2px solid ${copies === n ? 'var(--accent)' : 'var(--border)'}`, background: copies === n ? '#2A1820' : 'transparent', color: '#fff', fontSize: '18px', fontWeight: 800, minHeight: '56px', borderRadius: '16px' },
+          style: { border: `2px solid ${copies === n ? 'var(--accent)' : 'var(--border)'}`, background: copies === n ? 'var(--accent-soft)' : 'transparent', color: 'var(--text)', fontSize: '18px', fontWeight: 800, minHeight: '56px', borderRadius: '16px' },
           onclick: () => { copies = n; renderSeg(); },
         }, n === 1 ? '1 Abzug' : `${n} Abzüge`);
       }));
@@ -194,7 +223,7 @@ export default async function gast(root, { match, mode }) {
       hint.replaceChildren();
       const v = (active || inputs[0]).value;
       const s = suggestEmail(v);
-      if (s) hint.appendChild(h('div', { class: 'row small' }, h('span', { style: { color: '#FCD34D', fontWeight: 600 } }, 'Meintest du'),
+      if (s) hint.appendChild(h('div', { class: 'row small' }, h('span', { style: { color: 'var(--warn)', fontWeight: 600 } }, 'Meintest du'),
         h('button', { class: 'chip suggest', onclick: () => { active.value = s; check(); } }, s), '?'));
     }
     function addDomain(d) {
@@ -247,7 +276,7 @@ export default async function gast(root, { match, mode }) {
 function closed(text) {
   return h('div', { class: 'mobile' },
     h('div', { class: 'center', style: { marginTop: '20vh' } },
-      h('div', { class: 'app-icon' }, icon('camera', 34, '#fff')),
+      h('div', { class: 'app-icon' }, icon('camera', 34)),
       h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Fotobox'),
       h('p', { class: 'muted', style: { maxWidth: '320px' } }, text),
       h('a', { class: 'btn btn-ghost', href: '#/', style: { marginTop: '12px' } }, 'Party-Code eingeben')));

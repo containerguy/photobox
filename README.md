@@ -81,6 +81,7 @@ Einstellungen über Umgebungsvariablen:
 | Variable | Bedeutung |
 | --- | --- |
 | `FOTOBOX_PUBLIC_URL` | Öffentliche Adresse, zum Beispiel `https://fotobox.example.org` |
+| `FOTOBOX_TZ` | Zeitzone für das automatische Party-Datum, Standard `Europe/Berlin` |
 | `FOTOBOX_PORT`, `FOTOBOX_HOST` | Port und Adresse, auf der das Backend lauscht (Standard `3000`, `0.0.0.0`) |
 | `FOTOBOX_TRUST_PROXY` | Welche Proxys die echte Besucher-IP melden dürfen, am besten nur die IP des Nginx Proxy Manager |
 | `FOTOBOX_LAN_NETWORKS` | Netze, die als Heimnetz gelten, mit Komma getrennt. Standard: alle privaten Netze. In einer DMZ einschränken |
@@ -137,6 +138,12 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 ## Box-Ansicht abschalten
 
 Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. Dann verschwindet sie von der Startseite, gekoppelte Tablets zeigen innerhalb einer Minute nur noch einen Hinweis und können nichts mehr aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten, die Gästeseite auf den Handys läuft weiter.
+
+## Gäste-Name, Aussehen und automatisches Datum
+
+- **Name für Gäste:** Auf dem Handy steht unter den Knöpfen ein Feld „Dein Name (freiwillig)“. Es ist nie Pflicht und kein eigener Schritt. Der Name bleibt auf dem Handy gemerkt (auch für die nächste Party) und ist nur in der Verwaltung unter „Geräte“ und im Protokoll sichtbar, nie für andere Gäste und nie auf dem Abzug. Dort lässt er sich auch wieder entfernen.
+- **Aussehen der Oberfläche:** Unter „Einstellungen“ gibt es vier Vorlagen (Standard, Terminal, Nacht, Hell) und eine frei wählbare Akzentfarbe. Das gilt für Gästeseite, Box und Verwaltung, nicht für den Abzug. Schriftfarben werden automatisch so berechnet, dass sie lesbar bleiben. Es werden keine Schriften oder Dateien von außen geladen.
+- **Automatisches Datum:** Hat eine Party kein festes Datum (Feld unter „Party & Aushang“ leer), steht auf Aushang, Banner und in der Mail das aktuelle Datum. Bis 5 Uhr morgens zählt noch der Vortag: Beginnt die Party am 03.12. um 20 Uhr, tragen Fotos von 23 Uhr und von 4 Uhr nachts beide den 03.12. Die Uhrzeit ist unter „Einstellungen“ änderbar, gerechnet wird in deutscher Zeit (`FOTOBOX_TZ`). Ein Abzug behält das Datum seiner Aufnahme, auch wenn er später neu erzeugt wird.
 
 ## Abzug: Designs, Format und Ausschnitt
 

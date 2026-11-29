@@ -8,6 +8,7 @@ const settings = require('./settings');
 const { db, now, newId, logEvent } = require('./db');
 const { filePath } = require('./images');
 const { maskEmail } = require('./security');
+const partydate = require('./partydate');
 
 function transport(m) {
   return nodemailer.createTransport({
@@ -55,13 +56,13 @@ async function tick() {
     const m = settings.get('mail');
     const rows = db.prepare("SELECT * FROM mails WHERE status = 'wartet' AND next_try <= ? ORDER BY created_at LIMIT 10").all(now());
     for (const row of rows) {
-      const p = db.prepare('SELECT p.id, pa.name, pa.date_label FROM photos p LEFT JOIN parties pa ON pa.id = p.party_id WHERE p.id = ? AND p.deleted = 0').get(row.photo_id);
+      const p = db.prepare('SELECT p.id, p.created_at, pa.name, pa.date_label FROM photos p LEFT JOIN parties pa ON pa.id = p.party_id WHERE p.id = ? AND p.deleted = 0').get(row.photo_id);
       if (!p) {
         db.prepare("UPDATE mails SET status = 'fehler', error = 'Foto gelöscht', recipients = NULL WHERE id = ?").run(row.id);
         continue;
       }
       try {
-        await send(m, JSON.parse(row.recipients || '[]'), row.photo_id, p.name ? `${p.name}, ${p.date_label}` : '');
+        await send(m, JSON.parse(row.recipients || '[]'), row.photo_id, p.name ? `${p.name}, ${partydate.dateLabel(p, p.created_at)}` : '');
         db.prepare("UPDATE mails SET status = 'gesendet', sent_at = ?, recipients = NULL, error = NULL WHERE id = ?").run(now(), row.id);
         logEvent({ actor: 'System', action: 'mail_gesendet', photoId: row.photo_id, deviceId: row.device_id, detail: `an ${row.masked}` });
       } catch (e) {
