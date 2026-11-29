@@ -76,3 +76,14 @@ test('Drucker lassen sich nicht über die allgemeinen Einstellungen überschreib
   assert.strictEqual(printers.list().length, before);
   assert.notStrictEqual(printers.activeId(), '');
 });
+
+test('ohne angelegten Drucker zählt weiter der eine Zähler aus den Einstellungen (Betrieb über CUPS)', () => {
+  // eigener Zustand: alle Drucker weg, keine Adresse
+  settings.setInternal('printers', []);
+  settings.setInternal('activePrinterId', '');
+  settings.update({ printerHost: '', setUsed: 5, cassetteUsed: 5 });
+  const printing = require('../src/printing');
+  assert.strictEqual(printing.supplies().setLeft, 103);
+  assert.strictEqual(printing.resetSupplies('kassette').cassetteLeft, 54);
+  assert.strictEqual(printing.supplies().setLeft, 103);
+});

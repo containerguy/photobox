@@ -257,9 +257,21 @@ const status = () => ({ ...printerStatus, mode: MODE, queue: { ok: queueInfo.ok,
 const problemText = () => (printerStatus.problems[0] ? printerStatus.problems[0].text : null);
 
 // ---------- Zähler für Papier und Farbe (pro Drucker) ----------
-const supplies = () => printers.supplies(printers.active());
-const countPrints = (n) => printers.count(printers.activeId(), n);
-const resetSupplies = (what, id) => printers.reset(id || printers.activeId(), what);
+// Ohne angelegten IPP-Drucker (Betrieb über CUPS, z. B. USB) gilt weiter der eine Zähler aus den Einstellungen.
+const legacy = () => { const s = settings.getAll(); return { setCapacity: s.setCapacity, cassetteCapacity: s.cassetteCapacity, setUsed: s.setUsed, cassetteUsed: s.cassetteUsed }; };
+const supplies = () => printers.supplies(printers.active() || legacy());
+function countPrints(n) {
+  const id = printers.activeId();
+  if (id) return printers.count(id, n);
+  const s = settings.getAll();
+  settings.update({ setUsed: s.setUsed + n, cassetteUsed: s.cassetteUsed + n });
+}
+function resetSupplies(what, id) {
+  const target = id || printers.activeId();
+  if (target) return printers.reset(target, what);
+  settings.update(what === 'set' ? { setUsed: 0, cassetteUsed: 0 } : { cassetteUsed: 0 });
+  return supplies();
+}
 
 // ---------- Druckauftrag abschicken ----------
 const fs = require('fs');

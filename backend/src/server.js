@@ -84,7 +84,7 @@ app.listen(cfg.port, cfg.host, () => {
   const printers = require('./printers');
   try { if (envUri) printers.ensureFromEnv(envUri); } catch (e) { console.error('  Drucker aus der Umgebung:', e.message); }
   const act = printers.sync();
-  if (act) settings.update({ activePrinter: printing.QUEUE });
+  if (act && printing.MODE === 'ipp') settings.update({ activePrinter: printing.QUEUE });
   console.log(`  Drucker: ${act ? `${act.name} (${act.uri})` : 'noch nicht eingerichtet'}, ${printers.list().length} angelegt (Betriebsart ${printing.MODE})`);
   printing.ensureQueue().then(() => printing.pollPrinter()).catch(() => {});
   printing.tick();

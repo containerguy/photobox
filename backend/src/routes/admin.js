@@ -329,7 +329,7 @@ r.post('/supplies/reset', admin, wrap(async (req, res) => {
   const what = String((req.body && req.body.what) || '');
   if (!['set', 'kassette'].includes(what)) return res.status(400).json({ error: 'Unbekannter Zähler' });
   const id = String((req.body && req.body.id) || printers.activeId());
-  if (!printers.get(id)) return res.status(404).json({ error: 'Drucker nicht gefunden' });
+  if (id && !printers.get(id)) return res.status(404).json({ error: 'Drucker nicht gefunden' });
   const sup = printing.resetSupplies(what, id);
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: what === 'set' ? 'Neues Set eingelegt, Zähler zurückgesetzt' : 'Farbkassette gewechselt, Zähler zurückgesetzt' });
   res.json(sup);
