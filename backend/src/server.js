@@ -57,6 +57,9 @@ function cleanup() {
   }
 }
 
+// Sauber beenden, wenn der Container gestoppt wird
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { db.close(); } catch { /* egal */ } process.exit(0); });
+
 function shortenIps() {
   const cutoff = now() - 7 * 86400_000;
   const rows = db.prepare("SELECT id, ip FROM events WHERE at < ? AND ip IS NOT NULL AND ip NOT LIKE '%.x' AND ip <> 'gekürzt'").all(cutoff);
@@ -73,6 +76,13 @@ app.listen(cfg.port, cfg.host, () => {
   console.log(`  Öffentliche Adresse: ${cfg.publicUrl}`);
   console.log(`  Entra ID: ${cfg.oidc.ready ? 'eingerichtet' : 'NICHT eingerichtet (tenantId/clientId in config.json)'}`);
   console.log(`  Notfall-Admin: ${cfg.emergencyAdmin.enabled ? 'an (nur Heimnetz)' : 'aus'}`);
+  // Drucker-IP aus der Konfiguration übernehmen, solange in der Oberfläche keine gesetzt wurde
+  // Eine per Umgebungsvariable gesetzte Adresse hat Vorrang (fester Betrieb im Container)
+  const envUri = require('./ipp').normalizeUri(cfg.printerHost);
+  if (cfg.printerHost && !envUri) console.error(`  Druckeradresse ungültig: ${cfg.printerHost}`);
+  if (envUri && (process.env.FOTOBOX_PRINTER_URI || process.env.FOTOBOX_PRINTER_HOST || !settings.get('printerHost'))) settings.update({ printerHost: envUri, activePrinter: printing.QUEUE });
+  console.log(`  Drucker: ${settings.get('printerHost') || 'noch nicht eingerichtet'} (Betriebsart ${printing.MODE})`);
+  printing.ensureQueue().then(() => printing.pollPrinter()).catch(() => {});
   printing.tick();
   mailer.tick();
 });

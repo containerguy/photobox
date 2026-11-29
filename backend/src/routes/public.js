@@ -39,6 +39,20 @@ function loadPhoto(req, res) {
   return p;
 }
 
+// ---------- Zustand für Überwachung und HEALTHCHECK (ohne Anmeldung, ohne interne Details) ----------
+const startedAt = Date.now();
+r.get('/health', (req, res) => {
+  const st = printing.status();
+  let dbOk = true;
+  try { db.prepare('SELECT 1').get(); } catch { dbOk = false; }
+  res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? 'ok' : 'fehler',
+    uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+    printer: { configured: !!st.configured, reachable: !!st.reachable, state: st.state, problems: (st.problems || []).map((p) => p.code), checkedAt: st.checkedAt || null },
+    mailReady: mailer.mailReady(),
+  });
+});
+
 // ---------- Info ----------
 r.get('/info', (req, res) => {
   const s = settings.getAll();
@@ -147,7 +161,8 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
 r.get('/print-jobs/:id', requireDevice(), (req, res) => {
   const j = db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(String(req.params.id));
   if (!j || (req.device && j.device_id !== req.device.id)) return fail(res, 404, 'Unbekannter Auftrag');
-  res.json({ status: j.status, position: printing.position(j.id), error: j.status === 'fehler' ? 'Druck fehlgeschlagen' : null });
+  const waiting = ['wartet', 'druckt'].includes(j.status);
+  res.json({ status: j.status, position: printing.position(j.id), error: j.status === 'fehler' ? 'Druck fehlgeschlagen' : null, problem: waiting ? printing.problemText() : null });
 });
 
 // Mail

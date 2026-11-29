@@ -6,11 +6,12 @@ Fotobox für den Party: Tablet mit Live-Bild und Countdown, Druck über einen Ca
 
 | Ordner | Inhalt |
 | --- | --- |
-| `backend/` | REST-API (Node.js, Express, SQLite). Steuert Druck (CUPS), Mailversand, Rollen und Anmeldung. |
+| `backend/` | REST-API (Node.js, Express, SQLite). Steuert Druck, Mailversand, Rollen und Anmeldung. |
 | `frontend/` | Web-UI ohne Build-Schritt. Eine App, Ansichten je nach Rolle: Gast, Box, Helfer, Admin. |
-| `deploy/` | Installationsskript, systemd-Dienst und Beispiel-Konfiguration für den Raspberry Pi. |
+| `Dockerfile`, `docker-compose.yml` | Betrieb als Container (empfohlen). |
+| `deploy/` | Alternative ohne Container: Installationsskript und systemd-Dienst für einen Raspberry Pi. |
 
-Das Backend liefert die Web-UI gleich mit aus. Die API liegt unter `/api/v1`, die Beschreibung unter `/api/v1/openapi.json`. Wer die Web-UI getrennt hosten will, trägt die API-Adresse in `frontend/config.js` und die Herkunft in `corsOrigins` ein.
+Das Backend liefert die Web-UI gleich mit aus. Die API liegt unter `/api/v1`, die Beschreibung unter `/api/v1/openapi.json`.
 
 | Adresse | Für wen |
 | --- | --- |
@@ -19,49 +20,70 @@ Das Backend liefert die Web-UI gleich mit aus. Die API liegt unter `/api/v1`, di
 | `/#/box` | Tablet der Fotobox (einmalig koppeln) |
 | `/#/anmelden` | Anmeldung für Admin und Helfer |
 | `/#/admin` | Verwaltung |
+| `/api/v1/health` | Zustand für Überwachung, ohne Anmeldung |
 
-## Am PC ausprobieren (Testmodus)
+## Der Drucker: SELPHY CP1500 über WLAN
 
-Braucht nur Node.js 20 oder neuer. Im Testmodus wird nichts gedruckt und keine Mail verschickt.
+Die Fotobox schickt die Fotos direkt per IPP an den Drucker. Es braucht keinen Treiber, kein CUPS und kein USB-Kabel. USB über Gutenprint bitte meiden, dort hängt sich der CP1500 nach dem ersten Druck oft auf.
 
-```
-cd backend
-npm install
-npm run hash-password        # Notfall-Passwort wählen, Hash kopieren
-set FOTOBOX_EMERGENCY_HASH=<Hash>      (Linux/macOS: export ...)
-set FOTOBOX_PUBLIC_URL=http://localhost:3000
-npm run dev
-```
+1. Den SELPHY ins WLAN bringen und im Router eine feste IP-Adresse vergeben.
+2. Die Adresse in der Verwaltung unter „Drucker“ eintragen oder fest über `FOTOBOX_PRINTER_URI` setzen, zum Beispiel `ipp://192.168.1.50:631/ipp/print`.
+3. „Testdruck“ tippen.
 
-Dann http://localhost:3000 öffnen, unter „Anmelden“ den Notfall-Zugang nutzen. Die Kamera der Box-Ansicht funktioniert auf `localhost` auch ohne https.
+Was die Fotobox dabei tut:
 
-## Installation auf dem Raspberry Pi 4
+- Jedes Foto wird auf 1872 × 1248 Pixel aufbereitet (Postkarte 100 × 148 mm bei 300 dpi), mit Partyname und Datum.
+- Der Zustand des Druckers wird alle 10 Sekunden per IPP abgefragt. Papier leer, Farbband leer, Papierstau und falsches Papier oder Farbband erscheinen in der Verwaltung, an der Box und auf dem Gäste-Handy. Der Auftrag wartet, bis das Problem behoben ist.
+- Der Drucker meldet keinen Füllstand. Deshalb zählt die Fotobox jeden Abzug mit: 108 pro Set, 54 pro Farbkassette (Set RP-108). Ab 10 verbleibenden Abzügen warnt die Verwaltung. Nach dem Wechsel den Zähler unter „Drucker“ zurücksetzen. Die Mengen sind unter „Einstellungen“ änderbar.
 
-1. Raspberry Pi OS (64-bit) installieren, ins Netz bringen, feste IP im Router vergeben.
-2. Repo klonen und Skript starten:
-   ```
-   git clone https://github.com/containerguy/fotobox.git
-   cd fotobox
-   bash deploy/install-pi.sh
-   ```
-   Das Skript installiert Node.js, CUPS und Gutenprint, legt `backend/config.json` aus `deploy/config.example.json` an und richtet den Dienst `fotobox` ein.
-3. `backend/config.json` prüfen: `publicUrl`, `tenantId`, `clientId`. Bei `trustProxy` am besten nur die IP des Nginx Proxy Manager eintragen, zum Beispiel `"192.168.1.5"`.
-4. Nach Änderungen: `sudo systemctl restart fotobox`. Logs: `journalctl -u fotobox -f`.
+Ohne echten Drucker testen: `node backend/src/tools/fake-printer.js 8631` starten und `FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print` setzen.
 
-Geheimnisse gehören nicht ins Repo und nicht in `config.json`, sondern in `/etc/fotobox.env` (nur root lesbar):
+## Betrieb mit Docker oder Podman
 
 ```
-FOTOBOX_SMTP_PASS=...
-FOTOBOX_EMERGENCY_HASH=...
+git clone https://github.com/containerguy/fotobox.git
+cd fotobox
+cp .env.example .env        # Werte prüfen
+docker compose up -d --build
 ```
+
+Der Container läuft als normaler Benutzer (`node`, UID 1000), braucht keine Geräte, kein USB und keine Sonderrechte, und funktioniert mit schreibgeschütztem Dateisystem. Das gilt auch für rootless Podman.
+
+| Was | Wert |
+| --- | --- |
+| Dienst in `docker-compose.yml` | `fotobox` (Container `fotobox`, Image `fotobox:latest`) |
+| Port | `3000` (nur http, TLS macht der Nginx Proxy Manager) |
+| Daten | Volume `fotobox-data` unter `/data` (Datenbank, Fotos, Schlüssel) |
+| Zustand | `GET /api/v1/health`, als `HEALTHCHECK` im Image hinterlegt |
+| Netz | Der Container muss den Drucker auf Port 631 erreichen |
+
+Einstellungen über Umgebungsvariablen:
+
+| Variable | Bedeutung |
+| --- | --- |
+| `FOTOBOX_PUBLIC_URL` | Öffentliche Adresse, zum Beispiel `https://fotobox.example.org` |
+| `FOTOBOX_PORT`, `FOTOBOX_HOST` | Port und Adresse, auf der das Backend lauscht (Standard `3000`, `0.0.0.0`) |
+| `FOTOBOX_TRUST_PROXY` | Welche Proxys die echte Besucher-IP melden dürfen, am besten nur die IP des Nginx Proxy Manager |
+| `FOTOBOX_LAN_NETWORKS` | Netze, die als Heimnetz gelten, mit Komma getrennt. Standard: alle privaten Netze. In einer DMZ einschränken |
+| `FOTOBOX_OIDC_TENANT`, `FOTOBOX_OIDC_CLIENT_ID` | Anmeldung über Entra ID. `FOTOBOX_OIDC_ENABLED=0` schaltet sie ab |
+| `FOTOBOX_PRINTER_URI` | Adresse des Druckers. Ist sie gesetzt, gilt sie nach jedem Start |
+| `FOTOBOX_PRINT_MODE` | `ipp` (Standard, direkt an den Drucker) oder `cups` (nur ohne Container, siehe unten) |
+| `FOTOBOX_DATA_DIR` | Datenordner, im Image `/data` |
+| `FOTOBOX_SMTP_PASS` | Geheimnis: SMTP-Passwort |
+| `FOTOBOX_EMERGENCY_HASH` | Geheimnis: Hash des Notfall-Passworts, schaltet den Notfall-Zugang ein |
+| `FOTOBOX_DRY_RUN=1` | Testmodus ohne echten Druck und ohne Mailversand |
+
+Geheimnisse stehen nur in `.env`. Die Datei ist nicht im Repo und nicht im Image.
+
+Sicherung: das Volume `fotobox-data` sichern. Update: `git pull && docker compose up -d --build`.
 
 ## Nginx Proxy Manager
 
 Neuen Proxy Host anlegen:
 
 - Domain: `fotobox.example.org`
-- Scheme `http`, Forward Hostname/IP: IP des Pi, Port `3000`
-- „Block Common Exploits“ an, „Websockets Support“ nicht nötig
+- Scheme `http`, Forward Hostname/IP: Adresse des Servers, Port `3000`
+- „Block Common Exploits“ an
 - SSL: Zertifikat von Let's Encrypt, „Force SSL“, „HTTP/2“ und „HSTS“ an
 - Unter „Advanced“:
   ```
@@ -83,22 +105,40 @@ Die App ist ein öffentlicher Client mit PKCE. Es gibt kein Client-Secret.
 
 Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht die Übersicht und die Fotos und darf nachdrucken.
 
-**Notfall-Zugang:** Falls Microsoft nicht erreichbar ist. `npm run hash-password` im Ordner `backend` ausführen und den Hash als `FOTOBOX_EMERGENCY_HASH` in `/etc/fotobox.env` eintragen. Der Zugang funktioniert nur aus dem Heimnetz und ist ohne Hash abgeschaltet.
-
-## Drucker (Canon SELPHY)
-
-1. Drucker per USB an den Pi, einschalten, Papier und Farbband einlegen.
-2. In der Verwaltung unter „Drucker“ auf „Drucker suchen“, Gerät und Treiber wählen, hinzufügen, „Testdruck“.
-3. Passt der Ausschnitt nicht, die Druckoptionen anpassen (Standard: `media=Postcard`, `fit-to-page`).
-
-Hinweis zum Treiber: Der SELPHY CP1500 braucht Gutenprint 5.3.5 oder neuer. Das ist erst ab Raspberry Pi OS auf Basis von Debian 13 („Trixie“) dabei. Mit dem älteren „Bookworm“ (Gutenprint 5.3.4) funktioniert der CP1300, der CP1500 nicht. Das Installationsskript zeigt die Version am Ende an.
+**Notfall-Zugang:** Falls Microsoft nicht erreichbar ist. Hash erzeugen mit `docker compose run --rm fotobox node src/tools/hash-password.js` und als `FOTOBOX_EMERGENCY_HASH` in `.env` eintragen, in einfachen Anführungszeichen. Der Zugang funktioniert nur aus den Netzen in `FOTOBOX_LAN_NETWORKS` und ist ohne Hash abgeschaltet.
 
 ## Erste Party
 
-1. Anmelden, unter „Einstellungen“ den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken. Das SMTP-Passwort kann in der Oberfläche oder in `/etc/fotobox.env` stehen.
-2. Unter „Party & Aushang“ Name und Datum setzen. Optional das Gäste-WLAN in den Einstellungen eintragen, dann zeigt der Aushang zwei QR-Codes. Aushang drucken.
-3. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
-4. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
+1. Anmelden, unter „Einstellungen“ den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken.
+2. Unter „Drucker“ die Adresse des SELPHY eintragen, Testdruck machen und die Zähler für Papier und Farbband zurücksetzen.
+3. Unter „Party & Aushang“ Name und Datum setzen. Optional das Gäste-WLAN in den Einstellungen eintragen, dann zeigt der Aushang zwei QR-Codes. Aushang drucken.
+4. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
+5. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
+
+## Am PC ausprobieren und testen
+
+Braucht nur Node.js 20 oder neuer. Im Testmodus wird nichts gedruckt und keine Mail verschickt.
+
+```
+cd backend
+npm install
+npm test          # Tests für den Druck per IPP gegen einen nachgebauten Drucker
+npm run dev       # Testmodus auf http://localhost:3000
+```
+
+Für die Verwaltung im Testmodus vorher ein Notfall-Passwort setzen: `npm run hash-password`, den Hash als Umgebungsvariable `FOTOBOX_EMERGENCY_HASH` setzen, dazu `FOTOBOX_PUBLIC_URL=http://localhost:3000`.
+
+## Alternative: Raspberry Pi ohne Container
+
+```
+git clone https://github.com/containerguy/fotobox.git
+cd fotobox
+bash deploy/install-pi.sh
+```
+
+Das Skript installiert Node.js, legt `backend/config.json` aus `deploy/config.example.json` an und richtet den Dienst `fotobox` ein. Geheimnisse stehen in `/etc/fotobox.env`. Logs: `journalctl -u fotobox -f`.
+
+Nur wenn der Drucker nicht per WLAN angesprochen werden kann, gibt es den Weg über CUPS: `"printMode": "cups"` in `config.json` setzen. Dann erscheinen in der Verwaltung zusätzlich die Suche nach USB-Druckern und die CUPS-Warteschlangen. Der CP1500 braucht dafür Gutenprint 5.3.5 oder neuer.
 
 ## Sicherheit in Kürze
 
@@ -107,11 +147,8 @@ Hinweis zum Treiber: Der SELPHY CP1500 braucht Gutenprint 5.3.5 oder neuer. Das 
 - Fotos sind nur über signierte, ablaufende Links erreichbar. Metadaten (GPS) werden beim Hochladen entfernt.
 - Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht (einstellbar).
 - Admin-Sitzung als HttpOnly-Cookie, dazu Schutz gegen fremde Seitenaufrufe (CSRF) und eine strikte Content-Security-Policy.
+- `/api/v1/health` verrät nur, ob der Dienst läuft und ob der Drucker bereit ist, keine Adressen.
 
-## Update und Sicherung
+## Noch nicht am echten Gerät geprüft
 
-```
-cd fotobox && git pull && cd backend && npm ci --omit=dev && sudo systemctl restart fotobox
-```
-
-Alle Daten liegen in `backend/data/` (Datenbank, Fotos, Schlüssel). Diesen Ordner sichern. Er ist nicht im Repo.
+Der Druck per IPP ist gegen einen nachgebauten Drucker getestet, noch nicht gegen einen echten SELPHY CP1500. Beim ersten Test am Gerät bitte auf zwei Dinge achten: ob der Abzug randlos und vollständig ist, und ob die Fehlermeldungen des Druckers richtig erkannt werden. Unbekannte Meldungen zeigt die Verwaltung im Wortlaut an.

@@ -119,7 +119,7 @@ export default async function gast(root, { match, mode }) {
       if (j.status === 'fertig') return showStatus(el, 'Fertig! Hol dir deinen Abzug am Drucker.');
       if (j.status === 'fehler') return el.replaceChildren(h('div', { class: 'status-card' }, 'Beim Drucken ist etwas schiefgegangen. Sag dem Gastgeber Bescheid.'));
       if (j.status === 'abgebrochen') return el.replaceChildren(h('div', { class: 'status-card' }, 'Der Druck wurde abgebrochen.'));
-      const txt = j.status === 'freigabe' ? 'Wartet auf Freigabe durch den Gastgeber …'
+      const txt = j.problem ? 'Der Drucker braucht kurz Hilfe (Papier oder Farbband). Dein Abzug kommt danach, sag dem Gastgeber Bescheid.' : j.status === 'freigabe' ? 'Wartet auf Freigabe durch den Gastgeber …'
         : j.position > 0 ? `In der Warteschlange: Platz ${j.position + 1}. Abholen am Drucker.` : 'Wird gerade gedruckt …';
       showStatus(el, txt, true);
       pollTimer = setTimeout(() => poll(jobId), 3000);
