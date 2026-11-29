@@ -134,6 +134,10 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 4. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
 5. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
 
+## Box-Ansicht abschalten
+
+Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. Dann verschwindet sie von der Startseite, gekoppelte Tablets zeigen innerhalb einer Minute nur noch einen Hinweis und können nichts mehr aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten, die Gästeseite auf den Handys läuft weiter.
+
 ## Abzug: Designs, Format und Ausschnitt
 
 - Unter „Einstellungen“ legst du den Text auf dem Banner fest (`{party}` und `{datum}` werden ersetzt), schaltest Designs frei und wählst das voreingestellte Design. Es gibt schlichte und moderne Designs sowie welche für Geburtstag, Hochzeit, Weihnachten, Silvester und Halloween.

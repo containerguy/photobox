@@ -11,6 +11,7 @@ const DEFAULTS = {
   partyMailLimit: 300,       // Mails pro Party gesamt
   maxRecipients: 3,          // Empfänger pro Mail
   approveExternalPrints: false, // Gäste-Drucke von außerhalb des Heimnetzes erst nach Freigabe
+  boxEnabled: true,          // Box-Ansicht fürs Tablet. Aus = nur noch die Gästeseite auf den Handys
   overlay: true,             // alt: Leiste an/aus. Wirkt nur noch, solange kein Standard-Design gewählt ist
   designs: [],               // erlaubte Designs für den Abzug (leer = alle), siehe designs.js
   defaultDesign: '',         // voreingestelltes Design (leer = Klassisch)
