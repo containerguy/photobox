@@ -136,20 +136,28 @@ function jobOptions(caps) {
   };
 }
 
-// Fragt einen Drucker, ob er erreichbar ist und JPEG annimmt. Wirft eine verständliche Meldung.
-async function checkPrinter(uri) {
-  if (cfg.dryRun) return FAKE_CAPS;
-  if (MODE !== 'ipp') return null;
-  let caps;
-  try { caps = await ipp.getCapabilities(uri); } catch (e) {
-    throw new Error(`Der Drucker unter ${uri} antwortet nicht. Ist er eingeschaltet und im WLAN? (${e.message.slice(0, 100)})`);
+// Fragt die Fähigkeiten ab. Verlangt der Drucker Verschlüsselung (HTTP 426), wird auf ipps:// gewechselt.
+async function probe(uri) {
+  try { return { uri, caps: await ipp.getCapabilities(uri) }; } catch (e) {
+    if (e.httpStatus !== 426 || ipp.isTls(uri)) throw e;
+    const secure = ipp.toTls(uri);
+    return { uri: secure, caps: await ipp.getCapabilities(secure) };
   }
-  if (!caps.jpeg) throw new Error('Der Drucker nimmt über IPP keine JPEG-Bilder an. Dann den Druck über CUPS einrichten (FOTOBOX_PRINT_MODE=cups, siehe README).');
-  return caps;
+}
+const probeError = (uri, e) => (e.code === 'TLS_PIN' ? e.message : `Der Drucker unter ${uri} antwortet nicht. Ist er eingeschaltet und im WLAN? (${e.message.slice(0, 100)})`);
+
+// Fragt einen Drucker, ob er erreichbar ist und JPEG annimmt. Liefert die Adresse, unter der er wirklich antwortet.
+async function checkPrinter(uri) {
+  if (cfg.dryRun) return { uri, caps: FAKE_CAPS };
+  if (MODE !== 'ipp') return { uri, caps: null };
+  let r;
+  try { r = await probe(uri); } catch (e) { throw new Error(probeError(uri, e)); }
+  if (!r.caps.jpeg) throw new Error('Der Drucker nimmt über IPP keine JPEG-Bilder an. Dann den Druck über CUPS einrichten (FOTOBOX_PRINT_MODE=cups, siehe README).');
+  return r;
 }
 
 async function setupIppPrinter(input) {
-  const uri = ipp.normalizeUri(input);
+  let uri = ipp.normalizeUri(input);
   if (!uri) throw new Error('Bitte die IP-Adresse des Druckers eingeben, zum Beispiel 192.168.1.50');
   const fail = (msg, detail) => {
     queueInfo = { ok: false, pageSize: null, maxCopies: 1, error: String(detail || msg).slice(0, 200), checkedAt: now(), mediaList: [], scaling: null };
@@ -161,8 +169,18 @@ async function setupIppPrinter(input) {
     queueInfo = { ok: true, maxCopies: 99, error: null, checkedAt: now(), ...jobOptions(FAKE_CAPS) };
   } else if (MODE === 'ipp') {
     let caps;
-    try { caps = await ipp.getCapabilities(uri); } catch (e) {
-      fail(`Der Drucker unter ${uri} antwortet nicht. Ist er eingeschaltet und im WLAN? (${e.message.slice(0, 100)})`, e.message);
+    try {
+      const r = await probe(uri);
+      caps = r.caps;
+      // Erster verschlüsselter Kontakt: Adresse und Zertifikat beim Drucker festhalten
+      const act = printers.active();
+      if (act && act.uri === uri && (r.uri !== uri || (caps.tlsFingerprint && !act.tlsFingerprint))) {
+        printers.setTls(act.id, r.uri, caps.tlsFingerprint || act.tlsFingerprint);
+        if (caps.tlsFingerprint) logEvent({ actor: 'System', action: 'drucker', detail: `Zertifikat von ${act.name} gemerkt (${caps.tlsFingerprint.slice(0, 23)}…)` });
+      }
+      uri = r.uri;
+    } catch (e) {
+      fail(probeError(uri, e), e.message);
     }
     if (!caps.jpeg) fail('Der Drucker nimmt über IPP keine JPEG-Bilder an. Dann den Druck über CUPS einrichten (FOTOBOX_PRINT_MODE=cups, siehe README).');
     queueInfo = { ok: true, maxCopies: caps.maxCopies || 1, error: null, checkedAt: now(), ...jobOptions(caps) };
@@ -244,7 +262,7 @@ async function pollPrinter() {
     if (!queueInfo.ok) ensureQueue().catch(() => {});
   } catch (e) {
     printerStatus = { configured: true, reachable: false, host, state: 'unknown', reasons: [], message: '', model: printerStatus.model || '',
-      problems: [{ code: 'offline', text: 'Der Drucker ist nicht erreichbar. Ist er eingeschaltet und im WLAN?' }], checkedAt: now() };
+      problems: [e.code === 'TLS_PIN' ? { code: 'zertifikat', text: e.message } : { code: 'offline', text: 'Der Drucker ist nicht erreichbar. Ist er eingeschaltet und im WLAN?' }], checkedAt: now() };
     if (MODE === 'ipp') queueInfo = { ...queueInfo, ok: false, error: 'nicht erreichbar', checkedAt: now() - 15_000 };
   }
   const after = printerStatus.problems.map((p) => p.code).join(',');
@@ -253,7 +271,7 @@ async function pollPrinter() {
 }
 setInterval(() => { pollPrinter().catch(() => {}); }, 10_000).unref();
 
-const status = () => ({ ...printerStatus, mode: MODE, queue: { ok: queueInfo.ok, pageSize: queueInfo.pageSize, error: queueInfo.error, mediaUnknown: !!queueInfo.mediaUnknown, mediaList: queueInfo.mediaList || [], scaling: queueInfo.scaling || null } });
+const status = () => ({ ...printerStatus, mode: MODE, tls: ipp.isTls(settings.get('printerHost') || ''), queue: { ok: queueInfo.ok, pageSize: queueInfo.pageSize, error: queueInfo.error, mediaUnknown: !!queueInfo.mediaUnknown, mediaList: queueInfo.mediaList || [], scaling: queueInfo.scaling || null } });
 const problemText = () => (printerStatus.problems[0] ? printerStatus.problems[0].text : null);
 
 // ---------- Zähler für Papier und Farbe (pro Drucker) ----------

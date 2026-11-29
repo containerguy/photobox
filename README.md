@@ -51,6 +51,12 @@ Unter „Drucker“ lassen sich bis zu 8 Drucker anlegen, zum Beispiel zusätzli
 
 Einen zweiten Drucker nachstellen: `node backend/src/tools/fake-printer.js 8632 epson`.
 
+### Verschlüsselte Verbindung (ipps)
+
+Manche Drucker, zum Beispiel der Epson ET-2720, beantworten unverschlüsseltes IPP mit „HTTP 426 Upgrade Required“. Die Fotobox wechselt dann von selbst auf `ipps://`, also TLS auf demselben Port 631. Wer mag, trägt die Adresse gleich als `ipps://192.168.1.60` ein.
+
+Drucker bringen ein selbst ausgestelltes Zertifikat mit, das sich nicht über eine Zertifizierungsstelle prüfen lässt. Die Fotobox merkt sich deshalb beim ersten Kontakt den Fingerabdruck (SHA-256) und lässt danach nur noch genau dieses Zertifikat zu. Zeigt der Drucker später ein anderes, wird nichts mehr gesendet und die Verwaltung meldet es. Nach einem Zurücksetzen des Druckers hilft „Neues Zertifikat übernehmen“ in der Druckerkarte. Der SELPHY bleibt bei unverschlüsseltem IPP.
+
 ## Betrieb mit Docker oder Podman
 
 ```
@@ -79,7 +85,7 @@ Einstellungen über Umgebungsvariablen:
 | `FOTOBOX_TRUST_PROXY` | Welche Proxys die echte Besucher-IP melden dürfen, am besten nur die IP des Nginx Proxy Manager |
 | `FOTOBOX_LAN_NETWORKS` | Netze, die als Heimnetz gelten, mit Komma getrennt. Standard: alle privaten Netze. In einer DMZ einschränken |
 | `FOTOBOX_OIDC_TENANT`, `FOTOBOX_OIDC_CLIENT_ID` | Anmeldung über Entra ID. `FOTOBOX_OIDC_ENABLED=0` schaltet sie ab |
-| `FOTOBOX_PRINTER_URI` | Adresse eines Druckers, der beim Start angelegt wird. Aktiv ist er, solange in der Verwaltung kein anderer gewählt wurde |
+| `FOTOBOX_PRINTER_URI` | Adresse eines Druckers (`ipp://` oder `ipps://`), der beim Start angelegt wird. Aktiv ist er, solange in der Verwaltung kein anderer gewählt wurde |
 | `FOTOBOX_PRINT_MODE` | `ipp` (Standard, direkt an den Drucker) oder `cups` (nur ohne Container, siehe unten) |
 | `FOTOBOX_DATA_DIR` | Datenordner, im Image `/data` |
 | `FOTOBOX_SMTP_PASS` | Geheimnis: SMTP-Passwort |

@@ -4,6 +4,8 @@
 //   node src/tools/fake-printer.js 8631      -> Fotobox mit FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print starten
 // Störung simulieren:  curl "http://127.0.0.1:8631/fehler?text=OUT%20OF%20PAPER"   (ohne text = wieder bereit)
 const http = require('http');
+const https = require('https');
+const net = require('net');
 
 function a(tag, name, value) {
   const n = Buffer.from(name);
@@ -16,9 +18,9 @@ function a(tag, name, value) {
 const many = (tag, name, values) => values.map((v, i) => a(tag, i ? '' : name, v));
 const range = (min, max) => { const b = Buffer.alloc(8); b.writeInt32BE(min, 0); b.writeInt32BE(max, 4); return b; };
 
-function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], model = 'Canon SELPHY CP1500 (Nachbau)' } = {}) {
+function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
   const state = { jobs: new Map(), nextId: 1, errorText: '', reasons: [], received: [] };
-  const server = http.createServer((req, res) => {
+  const handler = (req, res) => {
     if (req.method === 'GET') {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/fehler') { state.errorText = u.searchParams.get('text') || ''; state.reasons = (u.searchParams.get('reasons') || '').split(',').filter(Boolean); }
@@ -65,6 +67,19 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki
       } else parts = [head(0x0501), ...base];
       res.writeHead(200, { 'Content-Type': 'application/ipp' });
       res.end(Buffer.concat([...parts, Buffer.from([0x03])]));
+    });
+  };
+  if (!tls) return { server: http.createServer(handler), state };
+  // Wie der Epson: derselbe Port nimmt TLS an und beantwortet unverschlüsselte Anfragen mit HTTP 426
+  const secure = https.createServer({ key: tls.key, cert: tls.cert }, handler);
+  const plain = http.createServer((req, res) => { req.resume(); res.writeHead(426, { Upgrade: 'TLS/1.2, HTTP/1.1', Connection: 'Upgrade' }); res.end(); });
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.once('data', (first) => {
+      sock.pause();
+      sock.unshift(first);
+      (first[0] === 0x16 ? secure : plain).emit('connection', sock);
+      process.nextTick(() => sock.resume());
     });
   });
   return { server, state };

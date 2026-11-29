@@ -3,25 +3,63 @@
 // So sieht die Fotobox Fehler wie "Papier leer" oder "Farbband leer", die CUPS nicht meldet.
 
 const http = require('http');
+const tls = require('tls');
+const net = require('net');
 
-// Adresse des Druckers: IP, IP:Port oder vollständige URI (ipp://192.168.1.50:631/ipp/print)
+// Adresse des Druckers: IP, IP:Port oder vollständige URI (ipp://192.168.1.50:631/ipp/print).
+// ipps:// steht für die verschlüsselte Verbindung (TLS), die manche Drucker verlangen.
 const URI_RE = /^ipp:\/\/([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::(\d{1,5}))?(\/[A-Za-z0-9._\/-]{0,100})?$/;
 function normalizeUri(input) {
   let v = String(input || '').trim();
   if (!v) return null;
-  if (!/^ipp:\/\//i.test(v)) v = `ipp://${v}`;
-  else v = 'ipp://' + v.slice(6);
-  const m = URI_RE.exec(v);
+  const secure = v.slice(0, 7).toLowerCase() === 'ipps://';
+  if (secure) v = v.slice(7);
+  else if (v.slice(0, 6).toLowerCase() === 'ipp://') v = v.slice(6);
+  const m = URI_RE.exec(`ipp://${v}`);
   if (!m) return null;
-  return `ipp://${m[1]}${m[3] ? ':' + m[3] : ''}${m[4] && m[4] !== '/' ? m[4] : '/ipp/print'}`;
+  return `${secure ? 'ipps' : 'ipp'}://${m[1]}${m[3] ? ':' + m[3] : ''}${m[4] && m[4] !== '/' ? m[4] : '/ipp/print'}`;
 }
 const validHost = (h) => !!normalizeUri(h);
 const printerUri = (h) => normalizeUri(h);
+const isTls = (uri) => String(uri).startsWith('ipps://');
+const toTls = (uri) => (isTls(uri) ? uri : `ipps://${String(uri).slice(6)}`);
 function target(input) {
   const uri = normalizeUri(input);
   if (!uri) throw new Error('Ungültige Druckeradresse');
-  const m = URI_RE.exec(uri);
-  return { uri, hostname: m[1], port: m[3] ? parseInt(m[3], 10) : 631, path: m[4] };
+  const secure = isTls(uri);
+  const m = URI_RE.exec(secure ? `ipp://${uri.slice(7)}` : uri);
+  return { uri, tls: secure, hostname: m[1], port: m[3] ? parseInt(m[3], 10) : 631, path: m[4] };
+}
+
+// Drucker haben selbst ausgestellte Zertifikate. Statt einer Zertifizierungsstelle zu vertrauen, merkt sich die
+// Fotobox beim ersten Kontakt den Fingerabdruck des Zertifikats und lässt danach nur noch genau dieses zu.
+let pinLookup = () => null;
+const setPinLookup = (fn) => { pinLookup = fn; };
+
+// Baut die TLS-Verbindung auf und prüft das Zertifikat, bevor irgendetwas gesendet wird.
+function tlsConnect(t, timeout) {
+  return new Promise((resolve, reject) => {
+    // Die Kette lässt sich bei einem selbst ausgestellten Zertifikat nicht prüfen. Geprüft wird der gemerkte Fingerabdruck.
+    // Die Prüfung gegen Zertifizierungsstellen ist hier bewusst aus. An ihre Stelle tritt gleich darunter der Vergleich
+    // mit dem gemerkten Fingerabdruck. Ungeschützt ist nur der allererste Kontakt, wie bei SSH.
+    // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+    const sock = tls.connect({ host: t.hostname, port: t.port, servername: net.isIP(t.hostname) ? undefined : t.hostname, rejectUnauthorized: false });
+    const timer = setTimeout(() => sock.destroy(new Error('Drucker antwortet nicht')), timeout);
+    sock.once('error', (e) => { clearTimeout(timer); reject(e); });
+    sock.once('secureConnect', () => {
+      clearTimeout(timer);
+      const cert = sock.getPeerCertificate();
+      const fingerprint = cert && cert.fingerprint256 ? String(cert.fingerprint256).toUpperCase() : '';
+      const expected = pinLookup(t.uri);
+      if (!fingerprint || (expected && expected !== fingerprint)) {
+        const err = new Error(fingerprint ? 'Das Zertifikat des Druckers hat sich geändert. Wenn das beabsichtigt war, in der Verwaltung beim Drucker „Neues Zertifikat übernehmen“ wählen.' : 'Der Drucker hat kein Zertifikat geliefert');
+        err.code = 'TLS_PIN';
+        sock.destroy();
+        return reject(err);
+      }
+      resolve({ sock, fingerprint });
+    });
+  });
 }
 
 const TAG = { int: 0x21, bool: 0x22, enum: 0x23, text: 0x41, name: 0x42, keyword: 0x44, uri: 0x45, charset: 0x47, lang: 0x48, mime: 0x49 };
@@ -86,20 +124,29 @@ function parseResponse(buf) {
   return out;
 }
 
-function send(input, body, timeout = 8000) {
+async function send(input, body, timeout = 8000) {
   const t = target(input);
+  const secure = t.tls ? await tlsConnect(t, Math.min(timeout, 8000)) : null;
   return new Promise((resolve, reject) => {
-    const req = http.request({ hostname: t.hostname, port: t.port, path: t.path, method: 'POST', timeout, headers: { 'Content-Type': 'application/ipp', 'Content-Length': body.length } }, (res) => {
+    const opts = { hostname: t.hostname, port: t.port, path: t.path, method: 'POST', timeout, headers: { 'Content-Type': 'application/ipp', 'Content-Length': body.length, Connection: 'close' } };
+    // Die geprüfte TLS-Verbindung wird direkt benutzt. Ohne "agent" nimmt Node dafür createConnection.
+    if (secure) opts.createConnection = () => secure.sock; else opts.agent = false;
+    const req = http.request(opts, (res) => {
       const chunks = [];
       let size = 0;
       res.on('data', (c) => { size += c.length; if (size > 500_000) req.destroy(new Error('Antwort zu groß')); else chunks.push(c); });
       res.on('end', () => {
-        if (res.statusCode !== 200) return reject(new Error(`Drucker antwortet mit HTTP ${res.statusCode}`));
-        try { resolve(parseResponse(Buffer.concat(chunks))); } catch (e) { reject(e); }
+        if (res.statusCode !== 200) {
+          const err = new Error(res.statusCode === 426 ? 'Der Drucker verlangt eine verschlüsselte Verbindung (HTTP 426)' : `Drucker antwortet mit HTTP ${res.statusCode}`);
+          err.httpStatus = res.statusCode;
+          return reject(err);
+        }
+        try { resolve({ ...parseResponse(Buffer.concat(chunks)), fingerprint: secure ? secure.fingerprint : null }); } catch (e) { reject(e); }
       });
     });
     req.on('timeout', () => req.destroy(new Error('Drucker antwortet nicht')));
-    req.on('error', reject);
+    req.on('error', (e) => { if (secure) secure.sock.destroy(); reject(e); });
+    req.on('close', () => { if (secure) secure.sock.destroy(); });
     req.end(body);
   });
 }
@@ -107,11 +154,11 @@ function send(input, body, timeout = 8000) {
 const STATUS_ATTRS = ['printer-state', 'printer-state-reasons', 'printer-state-message', 'printer-make-and-model'];
 const CAPABILITY_ATTRS = ['document-format-supported', 'media-supported', 'media-default', 'copies-supported', 'operations-supported', 'print-scaling-supported'];
 
-async function getPrinterAttributes(input, timeout = 5000, requested = STATUS_ATTRS) {
+async function queryPrinter(input, timeout, requested) {
   const t = target(input);
-  const r = await send(input, buildRequest(OP.getPrinter, t.uri, attrs(TAG.keyword, 'requested-attributes', requested)), timeout);
-  return r.attrs;
+  return send(input, buildRequest(OP.getPrinter, t.uri, attrs(TAG.keyword, 'requested-attributes', requested)), timeout);
 }
+const getPrinterAttributes = async (input, timeout = 5000, requested = STATUS_ATTRS) => (await queryPrinter(input, timeout, requested)).attrs;
 
 // Was der Drucker kann: nimmt er JPEG an, wie heißt bei ihm die Postkarte, kann er mehrere Abzüge auf einmal?
 function pickMedia(list) {
@@ -121,7 +168,8 @@ function pickMedia(list) {
   return cands[0] || null;
 }
 async function getCapabilities(input) {
-  const a = await getPrinterAttributes(input, 8000, [...STATUS_ATTRS, ...CAPABILITY_ATTRS]);
+  const r = await queryPrinter(input, 8000, [...STATUS_ATTRS, ...CAPABILITY_ATTRS]);
+  const a = r.attrs;
   const formats = (a['document-format-supported'] || []).map(String);
   const copies = (a['copies-supported'] || [])[0];
   return {
@@ -132,6 +180,7 @@ async function getCapabilities(input) {
     scaling: (a['print-scaling-supported'] || []).map(String),
     maxCopies: copies && typeof copies === 'object' ? copies.max : 1,
     model: String((a['printer-make-and-model'] || [''])[0] || ''),
+    tlsFingerprint: r.fingerprint || null,
   };
 }
 
@@ -201,4 +250,4 @@ function interpret(attrs) {
   };
 }
 
-module.exports = { normalizeUri, validHost, printerUri, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, interpret, pickMedia, parseResponse };
+module.exports = { normalizeUri, validHost, printerUri, isTls, toTls, setPinLookup, getPrinterAttributes, getCapabilities, printJob, jobState, cancelJob, interpret, pickMedia, parseResponse };

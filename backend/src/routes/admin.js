@@ -291,8 +291,9 @@ r.post('/printers/ipp', admin, wrap(async (req, res) => {
   const body = req.body || {};
   const uri = require('../ipp').normalizeUri(body.host);
   if (!uri) return res.status(400).json({ error: 'Bitte die IP-Adresse des Druckers eingeben, zum Beispiel 192.168.1.50' });
-  await printing.checkPrinter(uri);
-  const p = printers.add(body);
+  const found = await printing.checkPrinter(uri);
+  let p = printers.add({ ...body, host: found.uri });
+  if (found.caps && found.caps.tlsFingerprint) p = printers.setTls(p.id, found.uri, found.caps.tlsFingerprint);
   let activated = false;
   if (!printers.activeId()) { await printing.switchTo(p.id); activated = true; }
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} angelegt (${p.uri})`.slice(0, 200) });
@@ -303,13 +304,13 @@ r.put('/printers/ipp/:id', admin, wrap(async (req, res) => {
   const before = printers.get(req.params.id);
   if (!before) return res.status(404).json({ error: 'Drucker nicht gefunden' });
   const isActive = printers.activeId() === before.id;
-  if (body.host !== undefined && isActive && db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) {
+  if ((body.host !== undefined || body.repin === true) && isActive && db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) {
     return res.status(409).json({ error: 'Gerade wird gedruckt. Bitte warten, bis der Auftrag fertig ist.' });
   }
   const p = printers.update(before.id, body);
   if (isActive) { printers.sync(); printing.invalidate(); await printing.ensureQueue().catch(() => {}); await printing.pollPrinter().catch(() => {}); }
-  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} geändert`.slice(0, 200) });
-  res.json({ ok: true, printer: p });
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} geändert${body.repin === true ? ', neues Zertifikat wird übernommen' : ''}`.slice(0, 200) });
+  res.json({ ok: true, printer: printers.get(p.id) });
 }));
 r.delete('/printers/ipp/:id', admin, wrap(async (req, res) => {
   const p = printers.get(req.params.id);
