@@ -9,6 +9,7 @@ const ipp = require('./ipp');
 const MAX = 8;
 const MEDIA_RE = /^[A-Za-z0-9._-]{1,80}$/;
 const SCALING = ['', 'auto', 'auto-fit', 'fit', 'fill', 'none'];
+const FP_RE = /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/;
 
 const int = (v, def, max = 100000) => {
   const n = Math.floor(Number(v));
@@ -21,6 +22,8 @@ function clean(p) {
     media: MEDIA_RE.test(p.media || '') ? p.media : '', scaling: SCALING.includes(p.scaling) ? p.scaling : '',
     setCapacity: int(p.setCapacity, 0), cassetteCapacity: int(p.cassetteCapacity, 0),
     setUsed: int(p.setUsed, 0), cassetteUsed: int(p.cassetteUsed, 0),
+    // Fingerabdruck des Zertifikats, das dieser Drucker beim ersten verschlüsselten Kontakt gezeigt hat
+    tlsFingerprint: FP_RE.test(p.tlsFingerprint || '') ? p.tlsFingerprint : '',
   };
 }
 
@@ -97,9 +100,24 @@ function update(id, input) {
   if (i < 0) throw new Error('Drucker nicht gefunden');
   const v = validate(input, { partial: true });
   if (v.uri && l.some((p) => p.uri === v.uri && p.id !== id)) throw new Error('Ein anderer Drucker hat schon diese Adresse');
-  l[i] = clean({ ...l[i], ...v });
+  // Neue Adresse oder ausdrücklicher Wunsch: das gemerkte Zertifikat verwerfen, das nächste wird übernommen
+  const forget = (v.uri && v.uri !== l[i].uri) || input.repin === true;
+  l[i] = clean({ ...l[i], ...v, ...(forget ? { tlsFingerprint: '' } : {}) });
   save(l);
   return l[i];
+}
+
+// Nach dem ersten verschlüsselten Kontakt: Adresse (ipps://) und Fingerabdruck festhalten
+function setTls(id, uri, fingerprint) {
+  const l = list();
+  const p = l.find((x) => x.id === id);
+  if (!p) return null;
+  const wasActive = activeId() === id;
+  p.uri = ipp.normalizeUri(uri) || p.uri;
+  p.tlsFingerprint = fingerprint || '';
+  save(l);
+  if (wasActive) settings.update({ printerHost: p.uri });
+  return get(id);
 }
 
 function remove(id) {
@@ -164,4 +182,7 @@ function sync() {
   return p;
 }
 
-module.exports = { list, get, active, activeId, add, update, remove, setActive, supplies, count, reset, ensureFromEnv, sync, MAX };
+// Der IPP-Client fragt hier nach, welches Zertifikat er für eine Adresse erwarten soll
+ipp.setPinLookup((uri) => { const p = list().find((x) => x.uri === uri); return p && p.tlsFingerprint ? p.tlsFingerprint : null; });
+
+module.exports = { list, get, active, activeId, add, update, remove, setActive, setTls, supplies, count, reset, ensureFromEnv, sync, MAX };

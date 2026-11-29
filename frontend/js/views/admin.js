@@ -320,11 +320,17 @@ export default async function admin(root, { match }) {
         isActive && st.queue.mediaUnknown ? h('div', { class: 'small', style: { color: 'var(--danger)' } }, `Das eingestellte Papierformat „${p.media}“ kennt dieser Drucker nicht. Bitte eines aus der Liste wählen.`) : null,
         h('div', { class: 'form-grid' }, field('Name', name), field('Adresse', host), field('Papierformat', media), field('Skalierung', scaling),
           field('Abzüge pro Set (0 = nicht zählen)', setCap), field('Abzüge pro Farbkassette (0 = keine)', casCap)),
+        p.uri.startsWith('ipps://') ? h('p', { class: 'small muted', style: { wordBreak: 'break-all' } },
+          p.tlsFingerprint ? `Verschlüsselte Verbindung. Gemerktes Zertifikat (SHA-256): ${p.tlsFingerprint}` : 'Verschlüsselte Verbindung. Das Zertifikat wird beim nächsten Kontakt gemerkt.') : null,
         !isActive && !p.media ? h('p', { class: 'small muted' }, 'Die Liste der Papierformate erscheint, sobald dieser Drucker der Fotobox-Drucker ist.') : null,
         sup.cassette ? meter(p.id, 'Farbkassette', sup.cassetteLeft, sup.cassetteCapacity, sup.cassetteWarn, 'kassette', 'Farbkassette gewechselt') : null,
         sup.set ? meter(p.id, 'Set (Papier und Farbe)', sup.setLeft, sup.setCapacity, sup.setWarn, 'set', 'Neues Set angefangen') : null,
         h('div', { class: 'row' },
           h('button', { class: 'btn btn-ghost btn-sm', onclick: save }, 'Speichern'),
+          p.tlsFingerprint ? h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
+            if (!(await confirmBox('Neues Zertifikat übernehmen? Nur nötig, wenn der Drucker zurückgesetzt wurde oder ein neues Zertifikat bekommen hat. Die Fotobox merkt sich dann das Zertifikat, das der Drucker beim nächsten Kontakt zeigt.', 'Übernehmen'))) return;
+            if (await run(() => put(`/admin/printers/ipp/${p.id}`, { repin: true }), 'Das nächste Zertifikat wird übernommen.')) refresh();
+          } }, 'Neues Zertifikat übernehmen') : null,
           !isActive ? h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { if (await run(() => post(`/admin/printers/ipp/${p.id}/activate`), `${p.name} ist jetzt der Fotobox-Drucker.`)) refresh(); } }, 'Als Fotobox-Drucker wählen') : null,
           !isActive ? h('button', { class: 'btn btn-danger btn-sm', onclick: async () => {
             if (!(await confirmBox(`Drucker „${p.name}“ entfernen?`, 'Entfernen', true))) return;
@@ -353,7 +359,7 @@ export default async function admin(root, { match }) {
       h('div', { class: 'cols' },
         ipp.map(printerCard),
         ipp.length >= (pr.maxPrinters || 8) ? null : panel(ipp.length ? 'Weiteren Drucker hinzufügen' : 'Drucker hinzufügen',
-          h('p', { class: 'small muted' }, 'Der Drucker muss im WLAN sein und AirPrint oder IPP beherrschen. Am besten im Router eine feste Adresse vergeben. Die Fotobox prüft beim Anlegen, ob der Drucker antwortet und Fotos annimmt.'),
+          h('p', { class: 'small muted' }, 'Der Drucker muss im WLAN sein und AirPrint oder IPP beherrschen. Am besten im Router eine feste Adresse vergeben. Die Fotobox prüft beim Anlegen, ob der Drucker antwortet und Fotos annimmt. Verlangt er eine verschlüsselte Verbindung, stellt sie von selbst darauf um.'),
           h('div', { class: 'form-grid' }, field('Name', newName), field('IP-Adresse', newHost)),
           h('div', { class: 'row' }, addBtn),
           h('p', { class: 'small muted' }, 'Der SELPHY meldet keinen Füllstand, deshalb zählt die Fotobox dort jeden Abzug mit (Set RP-108: 108 Abzüge, Farbkassette 54). Bei Tintendruckern den Zähler auf 0 lassen.'))),
