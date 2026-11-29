@@ -167,5 +167,7 @@ test('Schrift-Rendern läuft nacheinander, auch wenn mehrere Aufrufe gleichzeiti
   assert.strictEqual(most, 1);
   // Gleichzeitige Vorschau-Ebenen mit verschiedenen Texten laufen durch
   const pngs = await Promise.all(['a', 'b', 'c', 'd'].map((t) => images.overlayPng('halloween', 'quer', `Test ${t}`)));
-  assert.strictEqual(new Set(pngs.map((p) => p.length + ':' + p.subarray(-64).toString('hex'))).size >= 1, true);
+  assert.strictEqual(pngs.length, 4);
+  assert.ok(pngs.every((p) => p.length > 500 && p[1] === 0x50), 'vier PNG-Dateien');
+  assert.strictEqual(new Set(pngs.map((p) => p.toString('base64'))).size, 4, 'jede mit eigenem Text');
 });
