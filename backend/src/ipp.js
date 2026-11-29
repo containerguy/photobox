@@ -152,7 +152,7 @@ async function send(input, body, timeout = 8000) {
 }
 
 const STATUS_ATTRS = ['printer-state', 'printer-state-reasons', 'printer-state-message', 'printer-make-and-model'];
-const CAPABILITY_ATTRS = ['document-format-supported', 'media-supported', 'media-default', 'copies-supported', 'operations-supported', 'print-scaling-supported'];
+const CAPABILITY_ATTRS = ['document-format-supported', 'media-supported', 'media-default', 'copies-supported', 'operations-supported', 'print-scaling-supported', 'media-ready'];
 
 async function queryPrinter(input, timeout, requested) {
   const t = target(input);
@@ -161,9 +161,15 @@ async function queryPrinter(input, timeout, requested) {
 const getPrinterAttributes = async (input, timeout = 5000, requested = STATUS_ATTRS) => (await queryPrinter(input, timeout, requested)).attrs;
 
 // Was der Drucker kann: nimmt er JPEG an, wie heißt bei ihm die Postkarte, kann er mehrere Abzüge auf einmal?
-function pickMedia(list) {
-  const cands = (list || []).map(String).filter((c) => /100x148|hagaki|postcard|4x6/i.test(c));
-  const rank = (c) => (/100x148|hagaki|postcard/i.test(c) ? 0 : 2) + (/borderless|fullbleed/i.test(c) ? 0 : 1);
+// Zwei Formate heißen im Alltag beide "10 x 15": die Postkarte 100 x 148 mm (SELPHY) und das Fotopapier 4 x 6 Zoll,
+// also 101,6 x 152,4 mm (Tintendrucker). Gewählt wird in dieser Reihenfolge: was der Drucker als eingelegt meldet,
+// dann beim SELPHY die Postkarte und bei allen anderen das Fotopapier, dann randlos vor mit Rand.
+function pickMedia(list, { ready = [], model = '' } = {}) {
+  const isPostcard = (c) => /100x148|hagaki|postcard/i.test(c);
+  const cands = (list || []).map(String).filter((c) => isPostcard(c) || /4x6/i.test(c));
+  const loaded = new Set((ready || []).map(String));
+  const selphy = /selphy/i.test(model);
+  const rank = (c) => (loaded.has(c) ? 0 : 4) + (isPostcard(c) === selphy ? 0 : 2) + (/borderless|fullbleed/i.test(c) ? 0 : 1);
   cands.sort((a, b) => rank(a) - rank(b));
   return cands[0] || null;
 }
@@ -174,7 +180,8 @@ async function getCapabilities(input) {
   const copies = (a['copies-supported'] || [])[0];
   return {
     jpeg: formats.includes('image/jpeg'), formats,
-    media: pickMedia(a['media-supported']),
+    media: pickMedia(a['media-supported'], { ready: a['media-ready'], model: String((a['printer-make-and-model'] || [''])[0] || '') }),
+    mediaReady: (a['media-ready'] || []).map(String).slice(0, 20),
     mediaList: [...new Set((a['media-supported'] || []).map(String))].filter((m) => /^[A-Za-z0-9._-]{1,80}$/.test(m)).slice(0, 120),
     mediaDefault: String((a['media-default'] || [''])[0] || ''),
     scaling: (a['print-scaling-supported'] || []).map(String),

@@ -18,7 +18,7 @@ function a(tag, name, value) {
 const many = (tag, name, values) => values.map((v, i) => a(tag, i ? '' : name, v));
 const range = (min, max) => { const b = Buffer.alloc(8); b.writeInt32BE(min, 0); b.writeInt32BE(max, 4); return b; };
 
-function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
+function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], ready = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
   const state = { jobs: new Map(), nextId: 1, errorText: '', reasons: [], received: [] };
   const handler = (req, res) => {
     if (req.method === 'GET') {
@@ -41,7 +41,7 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki
         parts = [head(0), ...base, Buffer.from([0x04]), a(0x23, 'printer-state', broken ? 5 : [...state.jobs.values()].some((j) => j.doneAt > Date.now()) ? 4 : 3),
           ...many(0x44, 'printer-state-reasons', state.reasons.length ? state.reasons : [broken ? 'other-error' : 'none']), a(0x41, 'printer-state-message', state.errorText),
           a(0x41, 'printer-make-and-model', model), ...many(0x49, 'document-format-supported', ['image/jpeg', 'image/urf']),
-          ...many(0x44, 'media-supported', media), ...many(0x44, 'print-scaling-supported', scaling), a(0x33, 'copies-supported', range(1, maxCopies))];
+          ...many(0x44, 'media-supported', media), ...many(0x44, 'print-scaling-supported', scaling), ...many(0x44, 'media-ready', ready), a(0x33, 'copies-supported', range(1, maxCopies))];
       } else if (op === 0x0002) {
         const jpeg = body.subarray(end);
         if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) parts = [head(0x040a), ...base];
