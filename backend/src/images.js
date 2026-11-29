@@ -137,4 +137,7 @@ async function overlayPng(design, orientation, text) {
   return png;
 }
 
-module.exports = { overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM };
+// Fotos, deren Abzug gerade neu erzeugt wird (damit zwei Änderungen sich nicht überschreiben)
+const rendering = new Set();
+
+module.exports = { overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM, rendering };

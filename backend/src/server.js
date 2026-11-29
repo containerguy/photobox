@@ -65,6 +65,12 @@ const tidy = () => { cleanup(); shortenIps(settings.get('ipRetentionDays')); };
 try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); }
 setInterval(() => { try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); } }, 6 * 3600_000).unref();
 
+// Speicherplatz: kurz nach dem Start und dann alle 10 Minuten prüfen
+const disk = require('./disk');
+const diskCheck = () => disk.check(require('./mailer').sendNotice).catch((e) => console.error('Speicherprüfung:', e.message));
+setTimeout(diskCheck, 15_000).unref();
+setInterval(diskCheck, 10 * 60_000).unref();
+
 app.listen(cfg.port, cfg.host, () => {
   console.log(`Fotobox läuft auf Port ${cfg.port}${cfg.dryRun ? ' (TESTMODUS: kein echter Druck/Mailversand)' : ''}`);
   console.log(`  Öffentliche Adresse: ${cfg.publicUrl}`);

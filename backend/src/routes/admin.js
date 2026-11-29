@@ -8,7 +8,8 @@ const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newPartyCode, newId, activeParty, logEvent } = require('../db');
 const { requireRole, partyOpen, cleanNick } = require('../auth');
-const { validEmail } = require('../security');
+const { validEmail, signedFileUrl } = require('../security');
+const disk = require('../disk');
 const images = require('../images');
 const printing = require('../printing');
 const printers = require('../printers');
@@ -20,7 +21,7 @@ const admin = requireRole('admin');
 const who = (req) => req.user.name;
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
 
-const thumb = (id) => `/api/v1/files/${id}/thumb`;
+const thumb = (id, v = 0) => `/api/v1/files/${id}/thumb?v=${v || 0}`;
 
 function partyView(p) {
   if (!p) return null;
@@ -62,7 +63,7 @@ r.get('/stats', staff, wrap(async (req, res) => {
     party: partyView(p),
     counts: { photos: photos.total || 0, photosBox: photos.box || 0, photosGast: photos.gast || 0, prints, mailsSent: mails.sent || 0, mailsQueued: mails.queued || 0, mailsFailed: mails.failed || 0, devicesBox: devices.box || 0, devicesGast: devices.gast || 0, rejected },
     printer: active ? { ...active, paused: s.printingPaused } : { name: null, paused: s.printingPaused },
-    printerStatus: printing.status(), supplies: printing.supplies(),
+    printerStatus: printing.status(), supplies: printing.supplies(), disk: disk.status(),
     queue, activity, latest,
   });
 }));
@@ -156,7 +157,7 @@ r.get('/photos', staff, (req, res) => {
     FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE ${where.join(' AND ')} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
   res.json({
     counts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v || 0])),
-    items: rows.map((p) => ({ id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, createdAt: p.created_at, printed: p.printed, mailed: p.mailed, thumbUrl: thumb(p.id) })),
+    items: rows.map((p) => ({ id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, createdAt: p.created_at, printed: p.printed, mailed: p.mailed, thumbUrl: thumb(p.id, p.layout_v) })),
   });
 });
 
@@ -166,11 +167,48 @@ r.get('/photos/:id', staff, (req, res) => {
   res.json({
     id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, userAgent: p.user_agent, ip: p.ip,
     width: p.width, height: p.height, createdAt: p.created_at,
-    printUrl: `/api/v1/files/${p.id}/print`,
+    printUrl: `/api/v1/files/${p.id}/print?v=${p.layout_v || 0}`,
     downloadUrl: `/api/v1/files/${p.id}/orig?dl=1`,
+    printDownloadUrl: `/api/v1/files/${p.id}/print?dl=1&v=${p.layout_v || 0}`,
+    // Für „Banner ändern“: aktueller Zuschnitt, Original und alle Designs (auch solche, die Gäste nicht wählen dürfen)
+    layout: images.normLayout({ design: p.design, orientation: p.orientation, cx: p.crop_cx, cy: p.crop_cy, zoom: p.crop_zoom, text: p.banner_mode }),
+    sourceUrl: signedFileUrl(p.id, 'orig'),
+    editor: { designs: designs.DESIGNS.map(designs.describe), defaultDesign: 'klassisch', orientation: 'wahl', defaultOrientation: 'quer', text: { default: 'party', choice: true }, sizes: designs.SIZES, maxZoom: images.MAX_ZOOM },
     events: db.prepare('SELECT at, actor, action, detail FROM events WHERE photo_id = ? ORDER BY id').all(p.id),
   });
 });
+
+// Banner eines gespeicherten Fotos nachträglich ändern oder entfernen (Design „ohne“).
+// Das Original liegt ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung.
+r.patch('/photos/:id/layout', admin, wrap(async (req, res) => {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(String(req.params.id));
+  if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
+  if (images.rendering.has(p.id)) return res.status(409).json({ error: 'Der Abzug wird gerade neu erzeugt. Bitte kurz warten.' });
+  const b = req.body || {};
+  const cur = images.normLayout({ design: p.design, orientation: p.orientation, cx: p.crop_cx, cy: p.crop_cy, zoom: p.crop_zoom, text: p.banner_mode });
+  // Nur feste Werte aus designs.js: alles andere fällt auf den bisherigen Stand zurück
+  const design = designs.DESIGNS.find((d) => d.id === b.design);
+  const want = {
+    design: design ? design.id : cur.design,
+    orientation: designs.validOrientation(b.orientation) ? b.orientation : cur.orientation,
+    cx: b.cx ?? cur.cx, cy: b.cy ?? cur.cy, zoom: b.zoom ?? cur.zoom,
+    text: designs.TEXT_MODES.includes(b.text) ? b.text : cur.text,
+  };
+  const party = p.party_id ? db.prepare('SELECT * FROM parties WHERE id = ?').get(p.party_id) : null;
+  images.rendering.add(p.id);
+  try {
+    const l = await images.renderPrint(p.id, want, designs.bannerText(settings.get('bannerText'), partydate.withDate(party, p.created_at), want.text));
+    db.prepare('UPDATE photos SET design = ?, orientation = ?, crop_cx = ?, crop_cy = ?, crop_zoom = ?, banner_mode = ?, layout_v = layout_v + 1 WHERE id = ?')
+      .run(l.design, l.orientation, l.cx, l.cy, l.zoom, l.text, p.id);
+    const name = (designs.DESIGNS.find((d) => d.id === l.design) || {}).name || l.design;
+    logEvent({ partyId: p.party_id, actor: who(req), ip: req.ip, action: 'abzug', photoId: p.id, detail: l.design === 'ohne' ? 'Banner entfernt' : `Banner geändert: ${name}, ${l.orientation === 'hoch' ? 'Hochformat' : 'Querformat'}, ${l.text === 'datum' ? 'nur Datum' : 'Name und Datum'}` });
+    res.json({ ok: true, layout: l });
+  } catch (e) {
+    res.status(400).json({ error: 'Der Abzug konnte nicht neu erzeugt werden.' });
+  } finally {
+    images.rendering.delete(p.id);
+  }
+}));
 
 r.post('/photos/:id/reprint', staff, (req, res) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
@@ -377,7 +415,7 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 // ---------- Einstellungen ----------
 const designs = require('../designs');
 const partydate = require('../partydate');
-const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe) });
+const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status() });
 r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)

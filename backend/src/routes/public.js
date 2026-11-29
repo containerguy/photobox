@@ -191,7 +191,7 @@ r.post(
 );
 
 // Design, Format und Ausschnitt nachträglich ändern (vor dem Drucken)
-const rendering = new Set();
+const { rendering } = images;
 r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(), async (req, res) => {
   const p = loadPhoto(req, res);
   if (!p) return;

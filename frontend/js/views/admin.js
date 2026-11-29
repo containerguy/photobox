@@ -2,6 +2,7 @@
 import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago } from '../ui.js';
 import { get, post, patch, put, del, apiUrl } from '../api.js';
 import { THEMES, ACCENTS, applyUi } from '../theme.js';
+import { createEditor } from '../layout.js';
 
 const PAGES = [
   ['uebersicht', 'Übersicht', false],
@@ -13,7 +14,7 @@ const PAGES = [
   ['einstellungen', 'Einstellungen', true],
 ];
 const ACTIONS = { hochgeladen: ['Hochgeladen', ''], druck: ['Druck', 'accent'], mail: ['Mail', 'info'], download: ['Download', 'ok'], qr: ['QR-Code', 'ok'], abgewiesen: ['Abgewiesen', 'danger'],
-  anmeldung: ['Anmeldung', 'warn'], beigetreten: ['Beigetreten', ''], gekoppelt: ['Gekoppelt', ''], geloescht: ['Gelöscht', 'danger'], party: ['Party', 'warn'], geraet: ['Gerät', ''], drucker: ['Drucker', ''], einstellungen: ['Einstellungen', ''], mail_gesendet: ['Mail gesendet', 'info'], mail_fehler: ['Mail-Fehler', 'danger'], druck_fertig: ['Gedruckt', 'ok'], druck_fehler: ['Druckfehler', 'danger'] };
+  anmeldung: ['Anmeldung', 'warn'], beigetreten: ['Beigetreten', ''], gekoppelt: ['Gekoppelt', ''], geloescht: ['Gelöscht', 'danger'], party: ['Party', 'warn'], geraet: ['Gerät', ''], drucker: ['Drucker', ''], einstellungen: ['Einstellungen', ''], abzug: ['Abzug', 'info'], speicher: ['Speicher', 'warn'], mail_gesendet: ['Mail gesendet', 'info'], mail_fehler: ['Mail-Fehler', 'danger'], druck_fertig: ['Gedruckt', 'ok'], druck_fehler: ['Druckfehler', 'danger'] };
 const JOB = { freigabe: ['Wartet auf Freigabe', 'warn'], wartet: ['Wartet', ''], druckt: ['Druckt', 'accent'], fertig: ['Fertig', 'ok'], fehler: ['Fehler', 'danger'], abgebrochen: ['Abgebrochen', ''] };
 
 const badge = (map, key) => h('span', { class: 'badge ' + ((map[key] || [])[1] || '') }, (map[key] || [key])[0]);
@@ -32,6 +33,14 @@ function printerAlerts(st, sup) {
   else if (sup && (sup.setWarn || sup.cassetteWarn)) out.push(box('warn', 'Verbrauchsmaterial geht zur Neige',
     `Noch etwa ${Math.min(sup.set ? sup.setLeft : Infinity, sup.cassette ? sup.cassetteLeft : Infinity)} Abzüge, bis ${sup.cassette && (!sup.set || sup.cassetteLeft <= sup.setLeft) ? 'die Farbkassette' : 'das Set'} leer ist. Ersatz bereitlegen.`));
   return out;
+}
+
+// Hinweis, wenn der Speicher des Datenordners knapp wird
+function diskAlert(d) {
+  if (!d || !d.known || !d.level) return null;
+  return h('div', { class: 'panel note-' + (d.level === 2 ? 'danger' : 'warn'), role: 'alert' },
+    h('b', null, d.level === 2 ? 'Der Speicher ist fast voll' : 'Der Speicherplatz wird knapp'),
+    h('span', { class: 'small' }, `Noch ${d.freeText} von ${d.totalText} frei (${String(d.freePct).replace('.', ',')} %). Alte Fotos als ZIP sichern und löschen oder der VM mehr Speicher geben. Ist der Speicher voll, können keine neuen Fotos mehr gespeichert werden.`));
 }
 
 export default async function admin(root, { match }) {
@@ -85,6 +94,7 @@ export default async function admin(root, { match }) {
         } }, p.guestOpen ? 'Gäste-Zugang sperren' : 'Gäste-Zugang öffnen') : null,
         isAdmin ? h('a', { class: 'btn btn-ghost', href: '#/admin/party' }, 'QR-Aushang') : null),
       p && !p.open ? h('div', { class: 'panel note-warn' }, h('b', null, 'Der Gäste-Zugang ist gerade geschlossen.'), h('span', { class: 'small muted' }, 'Gesperrt oder außerhalb des Zeitfensters. Die Box am Tablet funktioniert weiter.')) : null,
+      diskAlert(s.disk),
       printerAlerts(s.printerStatus, s.supplies),
       h('div', { class: 'kpis' },
         kpi('Fotos', c.photos, `${c.photosBox} Box · ${c.photosGast} Gäste`),
@@ -166,8 +176,18 @@ export default async function admin(root, { match }) {
         h('div', { class: 'row' }, seg,
           h('button', { class: 'btn btn-primary grow', onclick: async () => { await run(() => post(`/admin/photos/${id}/reprint`, { copies }), `Nachdruck ${copies}× ist in der Warteschlange.`); select(id); } }, icon('print', 18), 'Nachdrucken')),
         h('div', { class: 'row' },
-          h('a', { class: 'btn btn-ghost grow', href: apiUrl(p.downloadUrl), download: '' }, icon('download', 18), 'Herunterladen'),
+          h('a', { class: 'btn btn-ghost grow', href: apiUrl(p.printDownloadUrl), download: '' }, icon('download', 18), 'Herunterladen'),
           isAdmin ? h('button', { class: 'btn btn-ghost grow', onclick: () => mailTo(id) }, icon('mail', 18), 'Per Mail') : null),
+        isAdmin ? h('div', { class: 'row' },
+          h('button', { class: 'btn btn-ghost grow', onclick: () => editBanner(p) }, icon('image', 18), 'Banner ändern'),
+          p.layout.design === 'ohne' ? null : h('button', { class: 'btn btn-ghost grow', onclick: async () => {
+            if (!(await confirmBox(`Banner von Foto ${photoNo(p.no)} entfernen? Der Abzug wird ohne Banner neu erzeugt. Du kannst später wieder eines wählen.`, 'Banner entfernen'))) return;
+            const ok = await run(() => patch(`/admin/photos/${id}/layout`, { design: 'ohne' }), 'Banner entfernt.');
+            if (ok) { await load(); select(id); }
+          } }, 'Banner entfernen')) : null,
+        h('div', { class: 'small muted' }, 'Herunterladen: ',
+          h('a', { href: apiUrl(p.downloadUrl), download: '' }, 'Original ohne Banner'), ' · ',
+          h('a', { href: apiUrl(p.printDownloadUrl), download: '' }, 'Abzug wie gedruckt')),
         isAdmin ? h('button', { class: 'btn btn-danger', onclick: async () => {
           if (!(await confirmBox(`Foto ${photoNo(p.no)} endgültig löschen?`, 'Löschen', true))) return;
           await run(() => del(`/admin/photos/${id}`), 'Foto gelöscht.');
@@ -178,6 +198,22 @@ export default async function admin(root, { match }) {
         h('h2', { style: { marginTop: '4px' } }, 'Verlauf'),
         p.events.map((e) => h('div', { class: 'list-row', style: { padding: '6px 0', fontSize: '13px' } },
           h('span', { class: 'muted', style: { flex: '0 0 44px' } }, fmtTime(e.at)), badge(ACTIONS, e.action), h('span', { style: { minWidth: 0 } }, `${e.actor || ''}${e.detail ? ' · ' + e.detail : ''}`))));
+    }
+    // Banner nachträglich ändern: derselbe Editor wie an der Box, hier mit allen Designs
+    function editBanner(p) {
+      const close = () => { editor.stop(); bg.remove(); };
+      const editor = createEditor({ layout: p.editor }, p, {
+        onSave: async (l) => {
+          const ok = await run(() => patch(`/admin/photos/${p.id}/layout`, l), 'Abzug neu erzeugt.');
+          if (!ok) return;
+          close();
+          await load();
+          select(p.id);
+        },
+        onCancel: close,
+      });
+      const bg = h('div', { class: 'edit-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Banner von Foto ${photoNo(p.no)} ändern` }, editor.el);
+      document.body.appendChild(bg);
     }
     async function mailTo(id) {
       const inp = h('input', { class: 'input', type: 'email', placeholder: 'name@beispiel.de', 'aria-label': 'Mailadresse' });
@@ -463,6 +499,8 @@ export default async function admin(root, { match }) {
       boxEnabled: chk(s.boxEnabled !== false),
       dateRollHour: h('input', { class: 'input', type: 'number', min: 0, max: 23, value: s.dateRollHour }),
       approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays),
+      diskWarn: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskWarnFreePct }), diskCrit: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskCritFreePct }),
+      diskMail: txt(s.diskWarnMail, { type: 'email', placeholder: s.mail.from || 'leer = Absenderadresse' }),
       bannerText: txt(s.bannerText, { maxlength: 80 }),
       bannerMode: h('select', { class: 'input' }, [['party', 'Name und Datum (Vorlage oben)'], ['datum', 'Nur Datum']].map(([v, t]) => h('option', { value: v, selected: s.bannerMode === v }, t))),
       bannerChoice: chk(s.bannerChoice),
@@ -519,6 +557,7 @@ export default async function admin(root, { match }) {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
         boxEnabled: f.boxEnabled.checked, dateRollHour: f.dateRollHour.value,
+        diskWarnFreePct: f.diskWarn.value, diskCritFreePct: f.diskCrit.value, diskWarnMail: f.diskMail.value.trim(),
         uiTheme: ui.theme, uiAccent: ui.accent,
         approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value,
         designs: designBoxes.every((x) => x.box.checked) ? [] : designBoxes.filter((x) => x.box.checked).map((x) => x.d.id),
@@ -557,6 +596,13 @@ export default async function admin(root, { match }) {
             field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays),
             field('IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)', f.ipRetentionDays)),
           h('p', { class: 'small muted' }, 'Zu jedem Upload steht die IP-Adresse im Protokoll. Sie ist nur hier in der Verwaltung sichtbar, steht nicht im Foto und wird Gästen nie angezeigt. Aufnahmedaten wie Ort und Gerät (EXIF) werden beim Hochladen entfernt.')),
+        panel('Speicherplatz',
+          h('div', { class: 'small' }, s.disk && s.disk.known ? `Gerade frei: ${s.disk.freeText} von ${s.disk.totalText} (${String(s.disk.freePct).replace('.', ',')} %).` : 'Der freie Speicher lässt sich auf diesem System nicht abfragen.'),
+          h('div', { class: 'form-grid' },
+            field('Warnen, wenn weniger frei ist als (Prozent, 0 = aus)', f.diskWarn),
+            field('Dringend warnen, wenn weniger frei ist als (Prozent)', f.diskCrit),
+            field('Warnung per Mail an', f.diskMail)),
+          h('p', { class: 'small muted' }, 'Die Fotobox prüft alle 10 Minuten. Pro Stufe kommt genau eine Mail, die nächste erst, wenn zwischendurch wieder Platz war. In der Übersicht steht der Hinweis, solange der Speicher knapp ist. Dafür muss unten der Mailversand eingerichtet sein.')),
         panel('Drucker und Verbrauchsmaterial',
           h('div', { class: 'form-grid' }, field('Warnen ab so vielen verbleibenden Abzügen', f.supplyWarnAt)),
           field('Zusätzliche Druckoptionen für „lp“ (nur ändern, wenn der Ausschnitt nicht passt)', f.printOptions),

@@ -88,4 +88,15 @@ async function testMail(to) {
   await transport(m).sendMail({ from: m.from, to, subject: 'Fotobox Testmail', text: 'Der Mailversand der Fotobox funktioniert.' });
 }
 
-module.exports = { enqueue, tick, testMail, mailReady };
+// Hinweis an den Admin (z. B. Speicherplatz). Gibt true zurück, wenn die Mail wirklich rausging.
+async function sendNotice(subject, text) {
+  const m = settings.get('mail');
+  const to = settings.get('diskWarnMail') || m.from;
+  if (!to) return false;
+  if (cfg.dryRun) { console.log('[Testmodus] Hinweis-Mail an', maskEmail(to), '·', subject); return true; }
+  if (!mailReady()) return false;
+  await transport(m).sendMail({ from: m.from, to, subject, text });
+  return true;
+}
+
+module.exports = { enqueue, tick, testMail, mailReady, sendNotice };

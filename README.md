@@ -145,6 +145,11 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 - **Aussehen der Oberfläche:** Unter „Einstellungen“ gibt es vier Vorlagen (Standard, Terminal, Nacht, Hell) und eine frei wählbare Akzentfarbe. Das gilt für Gästeseite, Box und Verwaltung, nicht für den Abzug. Schriftfarben werden automatisch so berechnet, dass sie lesbar bleiben. Es werden keine Schriften oder Dateien von außen geladen.
 - **Automatisches Datum:** Hat eine Party kein festes Datum (Feld unter „Party & Aushang“ leer), steht auf Aushang, Banner und in der Mail das aktuelle Datum. Bis 5 Uhr morgens zählt noch der Vortag: Beginnt die Party am 03.12. um 20 Uhr, tragen Fotos von 23 Uhr und von 4 Uhr nachts beide den 03.12. Die Uhrzeit ist unter „Einstellungen“ änderbar, gerechnet wird in deutscher Zeit (`FOTOBOX_TZ`). Ein Abzug behält das Datum seiner Aufnahme, auch wenn er später neu erzeugt wird.
 
+## Banner nachträglich ändern und Speicherwarnung
+
+- **Banner gespeicherter Fotos:** Unter „Fotos“ kann der Admin bei jedem Foto „Banner ändern“ (anderes Design, Format, Text, Ausschnitt) oder „Banner entfernen“. Das Original liegt immer ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung. Das Original ohne Banner lässt sich getrennt herunterladen.
+- **Speicherplatz:** Die Fotobox prüft alle 10 Minuten den freien Platz im Datenordner. Unter 15 % frei kommt eine Mail an den Admin, unter 5 % eine zweite, dringende (Schwellen und Empfänger unter „Einstellungen“). Pro Stufe gibt es eine Mail, die nächste erst nach einer Entwarnung. In der Übersicht steht solange ein Hinweis. Voraussetzung ist ein eingerichteter Mailversand.
+
 ## Abzug: Designs, Format und Ausschnitt
 
 - Unter „Einstellungen“ legst du den Text auf dem Banner fest (`{party}` und `{datum}` werden ersetzt), schaltest Designs frei und wählst das voreingestellte Design. Es gibt schlichte und moderne Designs sowie welche für Geburtstag, Hochzeit, Weihnachten, Silvester und Halloween.
