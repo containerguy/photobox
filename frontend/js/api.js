@@ -60,6 +60,7 @@ export function uploadPhoto(blob, layout = {}) {
   const q = new URLSearchParams();
   if (layout.design) q.set('design', layout.design);
   if (layout.orientation) q.set('o', layout.orientation);
+  if (layout.text) q.set('t', layout.text);
   const qs = q.toString();
   return api('POST', '/photos' + (qs ? '?' + qs : ''), blob, { timeout: UPLOAD_TIMEOUT_MS, timeoutMessage: 'Upload hängt, bitte erneut versuchen.' });
 }
