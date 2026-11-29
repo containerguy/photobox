@@ -120,7 +120,9 @@ test('jede Schrift der Designs ist wirklich vorhanden (kein stiller Ersatz)', as
   for (const [key, f] of Object.entries(designs.FONTS)) {
     const name = f.family.split(',')[0];
     assert.ok(fs.readdirSync(fonts.FONT_DIR).some((x) => x.toLowerCase().startsWith(name.replace(/ /g, '').toLowerCase())), `Datei für ${name}`);
-    const [mit, ohne] = await Promise.all([render(f.family, f.weight), render(f.family.split(',').slice(1).join(','), f.weight)]);
+    // Nacheinander, wie im Betrieb (images.textSerial): gleichzeitiges Schrift-Rendern hat den Prozess schon abstürzen lassen
+    const mit = await images.textSerial(() => render(f.family, f.weight));
+    const ohne = await images.textSerial(() => render(f.family.split(',').slice(1).join(','), f.weight));
     assert.ok(!mit.equals(ohne), `${key}: ${name} wird nicht gefunden, es erscheint die Ersatzschrift`);
   }
 });
@@ -148,4 +150,24 @@ test('IP-Adressen werden nach der Frist gekürzt, vorher nicht', () => {
   assert.strictEqual(db.prepare('SELECT ip FROM photos WHERE id = ?').get('cd'.repeat(12)).ip, 'gekürzt');
   assert.strictEqual(db.prepare("SELECT last_ip FROM devices WHERE id = 'd1'").get().last_ip, '198.51.100.x');
   assert.strictEqual(shortenIps(7), 0, 'zweiter Lauf ändert nichts mehr');
+});
+
+test('Schrift-Rendern läuft nacheinander, auch wenn mehrere Aufrufe gleichzeitig kommen oder einer scheitert', async () => {
+  let active = 0;
+  let most = 0;
+  const job = (fail) => images.textSerial(async () => {
+    active += 1; most = Math.max(most, active);
+    await new Promise((r) => setTimeout(r, 15));
+    active -= 1;
+    if (fail) throw new Error('kaputt');
+    return 'ok';
+  });
+  const r = await Promise.allSettled([job(), job(true), job(), job()]);
+  assert.deepStrictEqual(r.map((x) => x.status), ['fulfilled', 'rejected', 'fulfilled', 'fulfilled']);
+  assert.strictEqual(most, 1);
+  // Gleichzeitige Vorschau-Ebenen mit verschiedenen Texten laufen durch
+  const pngs = await Promise.all(['a', 'b', 'c', 'd'].map((t) => images.overlayPng('halloween', 'quer', `Test ${t}`)));
+  assert.strictEqual(pngs.length, 4);
+  assert.ok(pngs.every((p) => p.length > 500 && p[1] === 0x50), 'vier PNG-Dateien');
+  assert.strictEqual(new Set(pngs.map((p) => p.toString('base64'))).size, 4, 'jede mit eigenem Text');
 });
