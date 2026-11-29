@@ -153,6 +153,10 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 - **Banner gespeicherter Fotos:** Unter „Fotos“ kann der Admin bei jedem Foto „Banner ändern“ (anderes Design, Format, Text, Ausschnitt) oder „Banner entfernen“. Das Original liegt immer ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung. Das Original ohne Banner lässt sich getrennt herunterladen.
 - **Speicherplatz:** Die Fotobox prüft alle 10 Minuten den freien Platz im Datenordner. Unter 15 % frei kommt eine Mail an den Admin, unter 5 % eine zweite, dringende (Schwellen und Empfänger unter „Einstellungen“). Pro Stufe gibt es eine Mail, die nächste erst nach einer Entwarnung. In der Übersicht steht solange ein Hinweis. Voraussetzung ist ein eingerichteter Mailversand.
 
+## Nicht in Suchmaschinen
+
+Der Party-Code steht in der Adresse hinter dem `#` (`/#/p/CODE`). Diesen Teil schickt der Browser nie an einen Server, und er wird nach dem Beitritt sofort aus Adresszeile und Verlauf entfernt. Jede Antwort der Fotobox trägt `X-Robots-Tag: noindex, nofollow, noarchive` und `Referrer-Policy: no-referrer`, die Seite zusätzlich das passende `meta`-Tag. Die `robots.txt` sperrt nur `/api/`. Die Startseite bleibt bewusst abrufbar, weil Suchmaschinen ein `noindex` nur sehen, wenn sie die Seite laden dürfen. Der Code gilt nur für eine Party und endet mit „Gäste-Zugang bis“.
+
 ## Druck übersteht Neustarts
 
 Jeder Abzug eines Druckauftrags steht einzeln in der Datenbank (Tabelle `print_copies`). Startet der Container mitten im Druck neu, macht die Fotobox dort weiter, wo sie war: Fertige Abzüge werden nicht wiederholt, fehlende werden nachgedruckt. Jede Sendung an den Drucker trägt einen eigenen Namen. War beim Absturz unklar, ob der Drucker eine Sendung noch bekommen hat, fragt die Fotobox ihn per IPP nach diesem Namen und druckt nur dann neu, wenn er sie nicht kennt. Ist der Drucker in dem Moment nicht erreichbar, wartet der Auftrag. Drucker, die keine Auftragsliste führen, bekommen eine unklare Sendung noch einmal. Dabei kann im ungünstigsten Fall ein Abzug doppelt herauskommen, es fehlt aber keiner.
