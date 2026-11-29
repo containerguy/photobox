@@ -293,9 +293,10 @@ function resetSupplies(what, id) {
 
 // ---------- Druckauftrag abschicken ----------
 const fs = require('fs');
-const moreCopies = new Map(); // Auftrag -> noch zu druckende Abzüge, wenn der Drucker nur einzeln druckt
+const printqueue = require('./printqueue');
 
-async function sendToPrinter(file, copies, jobId) {
+// Schickt eine Sendung (ein oder mehrere Abzüge) an den Drucker. Der Name macht sie beim Drucker wiederauffindbar.
+async function sendToPrinter(file, copies, name) {
   const s = settings.getAll();
   if (cfg.dryRun) {
     const id = `${s.activePrinter || QUEUE}-${++fake.n}`;
@@ -305,9 +306,7 @@ async function sendToPrinter(file, copies, jobId) {
   }
   if (MODE === 'ipp') {
     if (!s.printerHost) throw new Error('Es ist noch kein Drucker eingerichtet');
-    const atOnce = queueInfo.maxCopies >= copies ? copies : 1;
-    const id = await ipp.printJob(s.printerHost, fs.readFileSync(file), { copies: atOnce, media: queueInfo.pageSize, scaling: queueInfo.scaling });
-    if (copies > atOnce) moreCopies.set(jobId, { file, left: copies - atOnce }); else moreCopies.delete(jobId);
+    const id = await ipp.printJob(s.printerHost, fs.readFileSync(file), { copies, media: queueInfo.pageSize, scaling: queueInfo.scaling, name });
     return { cupsJob: `ipp:${id}`, printer: (printers.active() || {}).name || QUEUE };
   }
   const args = [];
@@ -318,6 +317,15 @@ async function sendToPrinter(file, copies, jobId) {
   const out = await run('lp', args);
   const m = /request id is (\S+)/.exec(out);
   return { cupsJob: m ? m[1] : null, printer: s.activePrinter || '(Standard)' };
+}
+
+// Sucht eine Sendung beim Drucker über ihren Namen. Nur per IPP möglich, sonst gilt sie als nicht angekommen.
+async function findSent(name) {
+  if (cfg.dryRun || MODE !== 'ipp' || !name) return null;
+  const host = settings.get('printerHost');
+  if (!host) return null;
+  const id = await ipp.findJob(host, name);
+  return id == null ? null : `ipp:${id}`;
 }
 
 // Liefert 'fertig', 'aktiv' oder 'abgebrochen'
@@ -364,48 +372,47 @@ async function tick() {
   if (busy) return;
   busy = true;
   try {
-    // laufenden Auftrag prüfen
-    const cur = db.prepare("SELECT * FROM print_jobs WHERE status = 'druckt' ORDER BY started_at LIMIT 1").get();
-    if (cur) {
-      const st = await printerJobState(cur.cups_job);
-      const more = moreCopies.get(cur.id);
-      if (st === 'fertig' && more && more.left > 0) {
-        // nächster Abzug desselben Auftrags
-        const id = await ipp.printJob(settings.get('printerHost'), fs.readFileSync(more.file), { copies: 1, media: queueInfo.pageSize, scaling: queueInfo.scaling });
-        more.left -= 1;
-        db.prepare('UPDATE print_jobs SET cups_job = ? WHERE id = ?').run(`ipp:${id}`, cur.id);
-      } else if (st === 'fertig') {
-        moreCopies.delete(cur.id);
-        db.prepare("UPDATE print_jobs SET status = 'fertig', finished_at = ? WHERE id = ?").run(now(), cur.id);
-        countPrints(cur.copies);
-        logEvent({ actor: 'System', action: 'druck_fertig', photoId: cur.photo_id, deviceId: cur.device_id, detail: `${cur.copies}× gedruckt` });
-      } else if (st === 'abgebrochen') {
-        moreCopies.delete(cur.id);
-        db.prepare("UPDATE print_jobs SET status = 'fehler', error = ?, finished_at = ? WHERE id = ?").run('Der Drucker hat den Auftrag abgebrochen', now(), cur.id);
-        logEvent({ actor: 'System', action: 'druck_fehler', photoId: cur.photo_id, deviceId: cur.device_id, detail: 'Der Drucker hat den Auftrag abgebrochen' });
-      } else if (now() - cur.started_at > 10 * 60_000 && !printerStatus.problems.length) {
-        // Meldet der Drucker ein Problem (Papier leer usw.), wartet der Auftrag, bis es behoben ist.
-        db.prepare("UPDATE print_jobs SET status = 'fehler', error = ?, finished_at = ? WHERE id = ?").run('Zeitüberschreitung (Papier/Farbe prüfen)', now(), cur.id);
-      }
-      return;
+    // Erst den laufenden Auftrag weiterführen, sonst den nächsten wartenden beginnen
+    let job = db.prepare("SELECT * FROM print_jobs WHERE status = 'druckt' ORDER BY started_at LIMIT 1").get();
+    if (!job) {
+      if (settings.get('printingPaused')) return;
+      await ensureQueue();
+      if (waitingForPrinter()) return; // Aufträge bleiben stehen, bis der Drucker wieder da ist
+      job = db.prepare("SELECT * FROM print_jobs WHERE status = 'wartet' ORDER BY created_at LIMIT 1").get();
+      if (!job) return;
     }
-    if (settings.get('printingPaused')) return;
-    await ensureQueue();
-    if (waitingForPrinter()) return; // Aufträge bleiben stehen, bis der Drucker wieder da ist
-    const next = db.prepare("SELECT * FROM print_jobs WHERE status = 'wartet' ORDER BY created_at LIMIT 1").get();
-    if (!next) return;
+    const fail = (text) => {
+      printqueue.close(job.id, 'fehler');
+      db.prepare("UPDATE print_jobs SET status = 'fehler', error = ?, finished_at = ? WHERE id = ?").run(text.slice(0, 300), now(), job.id);
+      logEvent({ actor: 'System', action: 'druck_fehler', photoId: job.photo_id, deviceId: job.device_id, detail: text.slice(0, 200) });
+    };
+    let r;
     try {
-      const file = next.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(next.photo_id);
-      const r = await sendToPrinter(file, next.copies, next.id);
-      db.prepare("UPDATE print_jobs SET status = 'druckt', started_at = ?, cups_job = ?, printer = ? WHERE id = ?").run(now(), r.cupsJob, r.printer, next.id);
-    } catch (e) {
-      if (e.retry) {
-        // Drucker kurz nicht erreichbar oder beschäftigt: der Auftrag bleibt in der Warteschlange
-        queueInfo = { ...queueInfo, ok: false, error: e.message.slice(0, 200), checkedAt: now() - 10_000 };
-        return;
-      }
-      db.prepare("UPDATE print_jobs SET status = 'fehler', error = ?, finished_at = ? WHERE id = ?").run(e.message.slice(0, 300), now(), next.id);
-      logEvent({ actor: 'System', action: 'druck_fehler', photoId: next.photo_id, deviceId: next.device_id, detail: e.message.slice(0, 200) });
+      r = await printqueue.step(job, {
+        print: async (copies, name) => sendToPrinter(job.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(job.photo_id), copies, name),
+        find: findSent,
+        state: printerJobState,
+        atOnce: (n) => (cfg.dryRun || MODE !== 'ipp' || queueInfo.maxCopies >= n ? n : 1),
+        count: countPrints,
+        note: (text) => logEvent({ actor: 'System', action: 'drucker', photoId: job.photo_id, deviceId: job.device_id, detail: text.slice(0, 200) }),
+      });
+    } catch (e) { fail(e.message); return; }
+    if (r.started) {
+      // Der Drucker hat (mindestens) eine Sendung: Ab jetzt gilt der Auftrag als „druckt“
+      db.prepare("UPDATE print_jobs SET status = 'druckt', started_at = COALESCE(started_at, ?), cups_job = ?, printer = COALESCE(?, printer) WHERE id = ?").run(now(), r.cupsJob, r.printer || null, job.id);
+    }
+    if (r.state === 'fertig') {
+      db.prepare("UPDATE print_jobs SET status = 'fertig', finished_at = ? WHERE id = ?").run(now(), job.id);
+      logEvent({ actor: 'System', action: 'druck_fertig', photoId: job.photo_id, deviceId: job.device_id, detail: `${job.copies}× gedruckt` });
+      setImmediate(tick);
+    } else if (r.state === 'fehler') {
+      fail(r.error);
+    } else if (r.retry) {
+      // Drucker kurz nicht erreichbar oder beschäftigt: der Auftrag bleibt stehen und wird fortgesetzt
+      queueInfo = { ...queueInfo, ok: false, error: r.retry.message.slice(0, 200), checkedAt: now() - 10_000 };
+    } else if (r.since && now() - r.since > 10 * 60_000 && !printerStatus.problems.length) {
+      // Meldet der Drucker ein Problem (Papier leer usw.), wartet der Auftrag, bis es behoben ist.
+      fail('Zeitüberschreitung (Papier/Farbe prüfen)');
     }
   } catch (e) {
     console.error('Druckwarteschlange:', e.message);
@@ -418,7 +425,10 @@ setInterval(tick, 3000).unref();
 async function cancelJob(jobId) {
   const job = db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(jobId);
   if (!job || ['fertig', 'fehler', 'abgebrochen'].includes(job.status)) return false;
-  if (job.status === 'druckt') await cancelCupsJob(job.cups_job);
+  // Was schon beim Drucker liegt, dort abbrechen. Auch bei einem Auftrag, der nach einem Netzfehler noch als wartend gilt.
+  const sent = printqueue.rows(jobId).filter((r) => r.status === 'gesendet').map((r) => r.printer_job);
+  for (const c of new Set(job.status === 'druckt' ? [job.cups_job, ...sent] : sent)) await cancelCupsJob(c);
+  printqueue.close(jobId, 'abgebrochen');
   db.prepare("UPDATE print_jobs SET status = 'abgebrochen', finished_at = ? WHERE id = ?").run(now(), jobId);
   setImmediate(tick);
   return true;

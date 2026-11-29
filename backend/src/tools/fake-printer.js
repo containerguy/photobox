@@ -18,7 +18,7 @@ function a(tag, name, value) {
 const many = (tag, name, values) => values.map((v, i) => a(tag, i ? '' : name, v));
 const range = (min, max) => { const b = Buffer.alloc(8); b.writeInt32BE(min, 0); b.writeInt32BE(max, 4); return b; };
 
-function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], ready = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
+function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], ready = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
   const state = { jobs: new Map(), nextId: 1, errorText: '', reasons: [], received: [] };
   const handler = (req, res) => {
     if (req.method === 'GET') {
@@ -48,11 +48,16 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, media = ['jpn_hagaki
         else {
           const id = state.nextId++;
           const copies = readInt(body.subarray(0, end), 'copies') || 1;
-          state.jobs.set(id, { doneAt: Date.now() + printMs * copies });
+          state.jobs.set(id, { doneAt: Date.now() + printMs * copies, name: readStr(body.subarray(0, end), 'job-name') || '' });
           const sc = readStr(body.subarray(0, end), 'print-scaling');
           state.received.push({ id, copies, bytes: jpeg.length, media: readStr(body.subarray(0, end), 'media'), ...(sc ? { scaling: sc } : {}) });
           parts = [head(0), ...base, Buffer.from([0x02]), a(0x21, 'job-id', id), a(0x23, 'job-state', 5)];
         }
+      } else if (op === 0x000a && getJobs) {
+        // Get-Jobs: laufende oder erledigte Aufträge mit Nummer, Name und Zustand
+        const done = readStr(body.subarray(0, end), 'which-jobs') === 'completed';
+        const list = [...state.jobs.entries()].filter(([, j]) => (j.canceled || j.doneAt <= Date.now()) === done);
+        parts = [head(0), ...base, ...list.flatMap(([id, j]) => [Buffer.from([0x02]), a(0x21, 'job-id', id), a(0x42, 'job-name', j.name), a(0x23, 'job-state', j.canceled ? 7 : done ? 9 : 5)])];
       } else if (op === 0x0009) {
         const j = state.jobs.get(readInt(body.subarray(0, end), 'job-id'));
         if (!j) parts = [head(0x0406), ...base];
