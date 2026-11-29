@@ -1,6 +1,6 @@
 // Box-Ansicht fürs Tablet: Live-Bild, Countdown, danach Drucken, Mail, QR-Code aufs Handy.
 import { h, mount, icon, toast } from '../ui.js';
-import { get, post, setToken, apiUrl } from '../api.js';
+import { get, post, setToken, apiUrl, uploadPhoto } from '../api.js';
 import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const COUNTDOWN = 3;
@@ -127,10 +127,26 @@ export default async function box(root) {
   async function upload(blob) {
     screen = 'upload';
     frame.replaceChildren(h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'spinner' }), h('div', { style: { fontSize: '22px', fontWeight: 700 } }, 'Foto wird entwickelt …')));
+    clearTimeout(idleTimer);
     try {
-      const photo = await post('/photos', blob);
-      result(photo);
-    } catch (e) { toast(e.message, true); live(); }
+      const photo = await uploadPhoto(blob);
+      if (screen === 'upload') result(photo);
+    } catch (e) { if (screen === 'upload') uploadFailed(blob, e); }
+  }
+
+  // Upload fehlgeschlagen: Meldung bleibt stehen, das Foto geht nicht verloren.
+  function uploadFailed(blob, err) {
+    screen = 'uploadfehler';
+    keyHandler = null;
+    const big = { minHeight: '64px', borderRadius: '16px', fontSize: '18px', fontWeight: 700 };
+    frame.replaceChildren(h('div', { class: 'box-screen', role: 'alert', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
+      icon('again', 56, '#fff'),
+      h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Das Foto ist nicht angekommen'),
+      h('p', { class: 'muted', style: { maxWidth: '520px', fontSize: '18px' } }, err.message),
+      h('div', { class: 'row', style: { justifyContent: 'center' } },
+        h('button', { class: 'btn btn-primary btn-lg', onclick: () => upload(blob) }, 'Erneut versuchen'),
+        h('button', { class: 'btn btn-ghost', style: big, onclick: live }, icon('camera', 24), 'Neues Foto'))));
+    resetIdle();
   }
 
   // ---------- Ergebnis ----------
