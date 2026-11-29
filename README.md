@@ -44,7 +44,7 @@ Unter „Drucker“ lassen sich bis zu 8 Drucker anlegen, zum Beispiel zusätzli
 
 - Jeder Drucker hat seine eigene Adresse, sein Papierformat, seine Skalierung und seinen eigenen Zähler.
 - Genau einer ist der Fotobox-Drucker. Umschalten geht mit „Als Fotobox-Drucker wählen“, aber nicht, während gerade gedruckt wird.
-- Papierformat „Automatisch“ nimmt die Postkarte 100 × 148 mm oder 10 × 15 cm, wenn der Drucker sie anbietet, sonst sein Standardformat. Ist der Drucker aktiv, zeigt die Verwaltung alle Formate, die er meldet.
+- Papierformat „Automatisch“ nimmt, was der Drucker als eingelegt meldet. Sonst beim SELPHY die Postkarte 100 × 148 mm und bei anderen Druckern das Fotopapier 10 × 15 cm (4 × 6 Zoll, 101,6 × 152,4 mm). Bietet der Drucker keines davon an, gilt sein Standardformat. Ist der Drucker aktiv, zeigt die Verwaltung alle Formate, die er meldet.
 - Das Foto hat das Seitenverhältnis 3:2. Auf A4 passt es nicht randlos. Mit der Skalierung „Ganzes Foto einpassen“ bleibt ein Rand, mit „Blatt füllen“ wird beschnitten. Nicht jeder Drucker beachtet die Angabe.
 - Bei Tintendruckern die Zähler auf 0 lassen, dann wird nicht gezählt und nicht gewarnt.
 - `FOTOBOX_PRINTER_URI` legt beim Start einen Drucker mit dieser Adresse an. Aktiv wird er nur, solange in der Verwaltung noch kein Drucker gewählt ist.

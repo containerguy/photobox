@@ -62,6 +62,17 @@ test('Adresse prüfen', () => {
   assert.ok(!ipp.validHost(''));
 });
 test('Papiergröße wählen', () => {
-  assert.strictEqual(ipp.pickMedia(['na_index-4x6_4x6in', 'jpn_hagaki_100x148mm', 'oe_card_54x86mm']), 'jpn_hagaki_100x148mm');
+  assert.strictEqual(ipp.pickMedia(['na_index-4x6_4x6in', 'jpn_hagaki_100x148mm', 'oe_card_54x86mm'], { model: 'Canon SELPHY CP1500' }), 'jpn_hagaki_100x148mm');
+  assert.strictEqual(ipp.pickMedia(['iso_a4_210x297mm']), null);
+});
+
+test('Papierwahl: SELPHY nimmt die Postkarte, Tintendrucker das Fotopapier 4 x 6 Zoll, eingelegtes Papier geht vor', () => {
+  const both = ['iso_a4_210x297mm', 'jpn_hagaki_100x148mm', 'na_index-4x6_4x6in'];
+  assert.strictEqual(ipp.pickMedia(both, { model: 'Canon SELPHY CP1500' }), 'jpn_hagaki_100x148mm');
+  assert.strictEqual(ipp.pickMedia(both, { model: 'EPSON ET-2720 Series' }), 'na_index-4x6_4x6in');
+  assert.strictEqual(ipp.pickMedia(both), 'na_index-4x6_4x6in');
+  assert.strictEqual(ipp.pickMedia(both, { model: 'EPSON ET-2720 Series', ready: ['jpn_hagaki_100x148mm'] }), 'jpn_hagaki_100x148mm');
+  assert.strictEqual(ipp.pickMedia(both, { model: 'EPSON ET-2720 Series', ready: ['iso_a4_210x297mm'] }), 'na_index-4x6_4x6in');
+  assert.strictEqual(ipp.pickMedia(['jpn_hagaki_100x148mm'], { model: 'EPSON ET-2720 Series' }), 'jpn_hagaki_100x148mm');
   assert.strictEqual(ipp.pickMedia(['iso_a4_210x297mm']), null);
 });
