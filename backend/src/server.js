@@ -82,7 +82,7 @@ app.listen(cfg.port, cfg.host, () => {
   if (cfg.printerHost && !envUri) console.error(`  Druckeradresse ungültig: ${cfg.printerHost}`);
   // Die Adresse aus der Umgebung wird als Drucker angelegt. Aktiv wird sie nur, solange im Admin kein anderer gewählt ist.
   const printers = require('./printers');
-  try { if (envUri) printers.ensureFromEnv(envUri); } catch (e) { console.error(`  Drucker aus der Umgebung: ${e.message}`); }
+  try { if (envUri) printers.ensureFromEnv(envUri); } catch (e) { console.error('  Drucker aus der Umgebung:', e.message); }
   const act = printers.sync();
   if (act) settings.update({ activePrinter: printing.QUEUE });
   console.log(`  Drucker: ${act ? `${act.name} (${act.uri})` : 'noch nicht eingerichtet'}, ${printers.list().length} angelegt (Betriebsart ${printing.MODE})`);
