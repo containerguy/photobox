@@ -1,6 +1,6 @@
 // Gäste-Ansicht auf dem eigenen Handy: Foto machen/wählen, drucken, speichern, per Mail schicken.
 import { h, mount, icon, toast } from '../ui.js';
-import { get, post, setToken, getToken, apiUrl } from '../api.js';
+import { get, post, setToken, getToken, apiUrl, uploadPhoto } from '../api.js';
 import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const MAIL_KEY = 'fotobox-mail';
@@ -53,15 +53,32 @@ export default async function gast(root, { match, mode }) {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!f) return;
+    uploading();
+    let blob;
+    try { blob = await shrinkFile(f); } catch (ex) { toast(ex.message, true); startScreen(); return; }
+    upload(blob);
+  }
+
+  function uploading() {
     mount(root, h('div', { class: 'mobile' }, h('div', { class: 'center', style: { marginTop: '30vh' } }, h('div', { class: 'spinner' }), 'Foto wird hochgeladen …')));
+  }
+
+  async function upload(blob) {
+    uploading();
     try {
-      const blob = await shrinkFile(f);
-      const photo = await post('/photos', blob);
-      photoScreen(photo);
-    } catch (ex) {
-      toast(ex.message, true);
-      startScreen();
-    }
+      photoScreen(await uploadPhoto(blob));
+    } catch (ex) { uploadFailed(blob, ex); }
+  }
+
+  // Upload fehlgeschlagen: Meldung bleibt stehen, das Foto geht nicht verloren.
+  function uploadFailed(blob, err) {
+    mount(root, h('div', { class: 'mobile' },
+      h('div', { class: 'center', role: 'alert', style: { marginTop: '22vh' } },
+        h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Das Foto ist nicht angekommen'),
+        h('p', { class: 'muted' }, err.message)),
+      h('div', { class: 'grow' }),
+      h('button', { class: 'btn btn-primary btn-lg', onclick: () => upload(blob) }, icon('again', 24, '#fff'), 'Erneut versuchen'),
+      h('button', { class: 'btn btn-ghost btn-lg', style: { fontSize: '18px', fontWeight: 700 }, onclick: startScreen }, 'Anderes Foto wählen')));
   }
 
   // ---------- Foto: drucken, speichern, mailen ----------

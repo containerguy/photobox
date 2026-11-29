@@ -23,18 +23,40 @@ export async function api(method, path, body, opts = {}) {
   let payload;
   if (body instanceof Blob) { payload = body; headers['Content-Type'] = body.type || 'image/jpeg'; }
   else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
-  let res;
+  // Zeitlimit: ohne bleibt ein hängender Upload (z. B. am Reverse Proxy) für immer auf "wird hochgeladen" stehen.
+  const ctrl = opts.timeout && typeof AbortController === 'function' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = ctrl ? setTimeout(() => { timedOut = true; ctrl.abort(); }, opts.timeout) : null;
+  const hangs = () => new ApiError(opts.timeoutMessage || 'Die Fotobox antwortet nicht. Bitte erneut versuchen.', 0, 'timeout');
   try {
-    res = await fetch(apiUrl('/api/v1' + path), { method, headers, body: payload, credentials: 'include' });
-  } catch {
-    throw new ApiError('Keine Verbindung zur Fotobox. WLAN prüfen.', 0);
+    let res;
+    try {
+      res = await fetch(apiUrl('/api/v1' + path), { method, headers, body: payload, credentials: 'include', signal: ctrl ? ctrl.signal : undefined });
+    } catch {
+      if (timedOut) throw hangs();
+      throw new ApiError('Keine Verbindung zur Fotobox. WLAN prüfen.', 0, 'network');
+    }
+    if (opts.raw) return res;
+    let data = null;
+    try { data = await res.json(); } catch { /* kein JSON */ }
+    if (timedOut) throw hangs();
+    if (!res.ok) throw new ApiError((data && data.error) || httpMessage(res.status), res.status, data && data.code);
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
-  if (opts.raw) return res;
-  let data = null;
-  try { data = await res.json(); } catch { /* kein JSON */ }
-  if (!res.ok) throw new ApiError((data && data.error) || `Fehler ${res.status}`, res.status, data && data.code);
-  return data;
 }
+
+// Antworten ohne JSON kommen vom Reverse Proxy, nicht von der Fotobox.
+function httpMessage(status) {
+  if (status === 413) return 'Das Foto ist zu groß für die Verbindung zur Fotobox.';
+  if (status === 502 || status === 503 || status === 504) return 'Die Fotobox ist gerade nicht erreichbar. Bitte erneut versuchen.';
+  return `Fehler ${status}`;
+}
+
+export const UPLOAD_TIMEOUT_MS = 45_000;
+// Foto hochladen, mit Zeitlimit und eigener Meldung, falls der Upload hängt.
+export const uploadPhoto = (blob) => api('POST', '/photos', blob, { timeout: UPLOAD_TIMEOUT_MS, timeoutMessage: 'Upload hängt, bitte erneut versuchen.' });
 
 export const get = (p, o) => api('GET', p, undefined, o);
 export const post = (p, b, o) => api('POST', p, b === undefined ? {} : b, o);
