@@ -21,6 +21,7 @@ const r = express.Router();
 const staff = requireRole('admin', 'helfer');
 const admin = requireRole('admin');
 const who = (req) => req.user.name;
+const isAdmin = (req) => req.user.role === 'admin';
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
 
 const thumb = (id, v = 0) => `/api/v1/files/${id}/thumb?v=${v || 0}`;
@@ -55,7 +56,8 @@ r.get('/stats', staff, wrap(async (req, res) => {
   const devices = db.prepare("SELECT SUM(kind='box') AS box, SUM(kind='gast') AS gast FROM devices WHERE last_seen > ? AND (party_id = ? OR kind = 'box')").get(now() - 3600_000, pid);
   const rejected = db.prepare("SELECT COUNT(*) AS c FROM events WHERE action = 'abgewiesen' AND at > ?").get(p ? p.created_at : 0).c;
   const queue = db.prepare("SELECT * FROM print_jobs WHERE status IN ('freigabe','wartet','druckt') ORDER BY created_at").all().map(jobView);
-  const activity = db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 8').all();
+  // IP-Adressen sieht nur der Admin, nicht die Helfer
+  const activity = db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 8').all().map((e) => (isAdmin(req) ? e : { ...e, ip: null }));
   const latest = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY created_at DESC LIMIT 6').all(pid).map((x) => ({ ...x, thumbUrl: thumb(x.id) }));
   let plist = [];
   try { plist = await printing.listPrinters(); } catch { /* CUPS nicht erreichbar */ }
@@ -194,7 +196,7 @@ r.get('/photos/:id', staff, (req, res) => {
   const p = db.prepare('SELECT p.*, d.name AS device_name, d.nick AS device_nick, d.user_agent FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE p.id = ? AND p.deleted = 0').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
   res.json({
-    id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, userAgent: p.user_agent, ip: p.ip,
+    id: p.id, no: p.no, source: p.source, deviceName: p.device_nick ? `${p.device_nick} (${p.device_name})` : p.device_name, userAgent: isAdmin(req) ? p.user_agent : null, ip: isAdmin(req) ? p.ip : null,
     width: p.width, height: p.height, createdAt: p.created_at,
     printUrl: `/api/v1/files/${p.id}/print?v=${p.layout_v || 0}`,
     downloadUrl: `/api/v1/files/${p.id}/orig?dl=1`,

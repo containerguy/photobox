@@ -24,6 +24,7 @@ Diese Fotobox ist ein privates Angebot für die Gäste unserer Feiern und verfol
 function datenschutzTemplate(s = settings.getAll()) {
   const keep = Number(s.retentionDays) > 0 ? `Fotos werden nach ${s.retentionDays} Tagen automatisch gelöscht.` : 'Fotos bleiben gespeichert, bis der Gastgeber sie löscht.';
   const ip = Number(s.ipRetentionDays) > 0 ? `Nach ${s.ipRetentionDays} Tagen wird die IP-Adresse im Protokoll gekürzt.` : 'Die IP-Adresse bleibt im Protokoll, bis der Gastgeber es löscht.';
+  const log = Number(s.logRetentionDays) > 0 ? ` Nach ${s.logRetentionDays} Tagen werden die Einträge im Protokoll und die Kennung deines Geräts gelöscht.` : '';
   const cloud = s.nextcloud && s.nextcloud.enabled
     ? '\n\n# Sicherung der Fotos\n\nJedes Foto wird zusätzlich als Original ohne Banner in eine Nextcloud des Gastgebers kopiert. [Hier eintragen, wo diese Nextcloud betrieben wird, zum Beispiel beim Anbieter XY in Deutschland.] Wird ein Foto in der Fotobox gelöscht, bleibt die Kopie dort liegen, bis der Gastgeber sie entfernt.'
     : '';
@@ -37,7 +38,7 @@ Fotos: Fotos, die du mit der Fotobox oder mit deinem Handy aufnimmst oder hochl�
 
 Name: Du kannst freiwillig einen Namen angeben. Ihn sieht nur der Gastgeber in der Verwaltung. Du kannst ihn jederzeit ändern oder löschen.
 
-Gerät und IP-Adresse: Damit dein Handy seine Fotos wiederfindet und die Limits für Abzüge und Mails gelten, bekommt es eine zufällige Kennung. Im Protokoll stehen Zeitpunkt, Art des Geräts und IP-Adresse deiner Zugriffe, um Missbrauch erkennen zu können. ${ip}
+Gerät und IP-Adresse: Damit dein Handy seine Fotos wiederfindet und die Limits für Abzüge und Mails gelten, bekommt es eine zufällige Kennung. Im Protokoll stehen Zeitpunkt, Art des Geräts und IP-Adresse deiner Zugriffe, um Missbrauch erkennen zu können. ${ip}${log}
 
 Mailadresse: Wenn du dir ein Foto per Mail schicken lässt, wird die Adresse nur für diesen Versand verwendet und im Protokoll vermerkt. Der Versand läuft über den Mailserver des Gastgebers. Es gibt keinen Newsletter und keine Werbung.
 

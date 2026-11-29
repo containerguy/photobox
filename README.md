@@ -224,7 +224,10 @@ Nur wenn der Drucker nicht per WLAN angesprochen werden kann, gibt es den Weg ü
 - Limits pro Handy, pro IP und pro Party für Drucke und Mails. Optional werden Drucke von außerhalb des Heimnetzes erst nach Freigabe gedruckt.
 - Fotos sind nur über signierte, ablaufende Links erreichbar. Metadaten (EXIF, GPS, Gerätename) werden beim Hochladen entfernt.
 - Zu jedem Upload steht die IP-Adresse im internen Protokoll. Sie ist nur in der Verwaltung sichtbar, nie im Foto und nie für Gäste. Hinter dem Nginx Proxy Manager kommt die echte Adresse aus `X-Forwarded-For` (siehe `trustProxy` bzw. `FOTOBOX_TRUST_PROXY`).
-- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht (beides einstellbar).
+- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht Protokoll, erledigte Druck- und Mailaufträge und Gäste-Geräte, die sich so lange nicht gemeldet haben, nach 90 Tagen (alles einstellbar).
+- Das SMTP-Passwort und das Nextcloud-Passwort liegen verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel aus `data/secret.key`). Wer nur die Datenbank oder ein Backup davon hat, kann sie nicht lesen. `secret.key` gehört deshalb nicht ins selbe Backup wie die Datenbank, oder das Backup muss geschützt liegen.
+- Der Notfall-Admin gilt ausschließlich im Heimnetz. Von außen zählt seine Anmeldung gar nicht, auch nicht für Fotos und Dateien.
+- Helfer sehen keine IP-Adressen. Rate-Limits zählen bei IPv6 pro /64-Netz.
 - Admin-Sitzung als HttpOnly-Cookie, dazu Schutz gegen fremde Seitenaufrufe (CSRF) und eine strikte Content-Security-Policy.
 - `/api/v1/health` verrät nur, ob der Dienst läuft und ob der Drucker bereit ist, keine Adressen.
 

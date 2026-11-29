@@ -8,7 +8,7 @@ const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newId, activeParty, logEvent } = require('../db');
 const { requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel } = require('../auth');
-const { limit, hit, isLan, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
+const { limit, hit, ipKey, isLan, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
 const designs = require('../designs');
 const partydate = require('../partydate');
@@ -293,7 +293,7 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
     }
     const partyCount = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id JOIN devices dv ON dv.id = j.device_id WHERE ph.party_id = ? AND dv.kind = 'gast' AND j.status NOT IN ('abgebrochen','fehler')").get(p.party_id).c;
     if (partyCount + copies > s.partyPrintLimit) return fail(res, 429, 'Das Druckkontingent der Party ist aufgebraucht.', 'limit');
-    if (!hit(`print-ip|${req.ip}`, s.guestPrintLimit * 3, 3600_000)) return fail(res, 429, 'Zu viele Drucke von diesem Netz.', 'limit');
+    if (!hit(`print-ip|${ipKey(req.ip)}`, s.guestPrintLimit * 3, 3600_000)) return fail(res, 429, 'Zu viele Drucke von diesem Netz.', 'limit');
     needsApproval = s.approveExternalPrints && !isLan(req.ip);
     db.prepare('UPDATE devices SET prints_used = prints_used + ? WHERE id = ?').run(copies, d.id);
   }
@@ -336,7 +336,7 @@ r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req
 });
 
 // QR-Code zum Herunterladen aufs Handy (Box)
-r.post('/photos/:id/share', requireDevice(), async (req, res) => {
+r.post('/photos/:id/share', limit('qr', 120, 10 * 60_000), requireDevice(), async (req, res) => {
   const p = loadPhoto(req, res);
   if (!p) return;
   const t = signedShareToken(p.id);
