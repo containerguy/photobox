@@ -34,3 +34,13 @@ test('Rate-Limit', () => {
   for (let i = 0; i < 3; i++) assert.ok(sec.hit('t', 3, 60000));
   assert.ok(!sec.hit('t', 3, 60000));
 });
+
+test('Jede Antwort verbietet Suchmaschinen und Archiven das Aufnehmen und gibt keinen Referrer weiter', () => {
+  const { securityHeaders } = require('../src/security');
+  const headers = {};
+  securityHeaders({ secure: true }, { setHeader: (k, v) => { headers[k] = v; } }, () => {});
+  assert.match(headers['X-Robots-Tag'], /noindex/);
+  assert.match(headers['X-Robots-Tag'], /nofollow/);
+  assert.match(headers['X-Robots-Tag'], /noarchive/);
+  assert.strictEqual(headers['Referrer-Policy'], 'no-referrer');
+});
