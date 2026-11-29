@@ -54,3 +54,15 @@ test('Netzfehler beim Drucken gilt als vorübergehend', async () => {
 test('Ablehnung durch den Drucker ist endgültig', () => withPrinter({}, async (uri) => {
   await assert.rejects(ipp.printJob(uri, Buffer.from('kein Bild')), (e) => e.retry === false);
 }));
+
+test('Tintendrucker ohne Postkarte: Format bleibt dem Drucker überlassen, Liste und Skalierung werden gelesen', () =>
+  withPrinter({ media: ['iso_a4_210x297mm', 'iso_a5_148x210mm'], scaling: ['auto', 'fit', 'fill'], model: 'EPSON ET-2720 Series' }, async (uri, state) => {
+    const c = await ipp.getCapabilities(uri);
+    assert.strictEqual(c.media, null);
+    assert.deepStrictEqual(c.mediaList, ['iso_a4_210x297mm', 'iso_a5_148x210mm']);
+    assert.deepStrictEqual(c.scaling, ['auto', 'fit', 'fill']);
+    assert.strictEqual(c.model, 'EPSON ET-2720 Series');
+    await ipp.printJob(uri, await jpeg(), { media: 'iso_a4_210x297mm', scaling: 'fit' });
+    assert.strictEqual(state.received[0].media, 'iso_a4_210x297mm');
+    assert.strictEqual(state.received[0].scaling, 'fit');
+  }));

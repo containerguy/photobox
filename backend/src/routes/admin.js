@@ -11,6 +11,7 @@ const { requireRole, partyOpen } = require('../auth');
 const { validEmail } = require('../security');
 const images = require('../images');
 const printing = require('../printing');
+const printers = require('../printers');
 const mailer = require('../mailer');
 
 const r = express.Router();
@@ -53,10 +54,10 @@ r.get('/stats', staff, wrap(async (req, res) => {
   const queue = db.prepare("SELECT * FROM print_jobs WHERE status IN ('freigabe','wartet','druckt') ORDER BY created_at").all().map(jobView);
   const activity = db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 8').all();
   const latest = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY created_at DESC LIMIT 6').all(pid).map((x) => ({ ...x, thumbUrl: thumb(x.id) }));
-  let printers = [];
-  try { printers = await printing.listPrinters(); } catch { /* CUPS nicht erreichbar */ }
+  let plist = [];
+  try { plist = await printing.listPrinters(); } catch { /* CUPS nicht erreichbar */ }
   const s = settings.getAll();
-  const active = printers.find((x) => x.name === s.activePrinter) || printers.find((x) => x.isDefault) || null;
+  const active = (printing.MODE === 'ipp' ? null : plist.find((x) => x.name === s.activePrinter)) || plist.find((x) => x.isDefault) || null;
   res.json({
     party: partyView(p),
     counts: { photos: photos.total || 0, photosBox: photos.box || 0, photosGast: photos.gast || 0, prints, mailsSent: mails.sent || 0, mailsQueued: mails.queued || 0, mailsFailed: mails.failed || 0, devicesBox: devices.box || 0, devicesGast: devices.gast || 0, rejected },
@@ -270,7 +271,8 @@ r.post('/pairing-codes', admin, (req, res) => {
 r.get('/printers', admin, wrap(async (req, res) => {
   const s = settings.getAll();
   res.json({ printers: await printing.listPrinters(), activePrinter: s.activePrinter, paused: s.printingPaused, options: s.printOptions,
-    host: s.printerHost, status: printing.status(), supplies: printing.supplies() });
+    host: s.printerHost, status: printing.status(), supplies: printing.supplies(),
+    ippPrinters: printers.list().map((p) => ({ ...p, supplies: printers.supplies(p) })), activePrinterId: printers.activeId(), maxPrinters: printers.MAX });
 }));
 r.get('/printers/discover', admin, wrap(async (req, res) => res.json(await printing.discover())));
 r.post('/printers', admin, wrap(async (req, res) => {
@@ -284,20 +286,54 @@ r.delete('/printers/:name', admin, wrap(async (req, res) => {
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${req.params.name} entfernt` });
   res.json({ ok: true });
 }));
-// SELPHY im WLAN: Warteschlange "selphy" über IPP anlegen (ohne Treiber)
+// Drucker im WLAN, direkt über IPP (ohne Treiber). Mehrere möglich, einer ist aktiv.
 r.post('/printers/ipp', admin, wrap(async (req, res) => {
-  const info = await printing.setupIppPrinter(req.body && req.body.host);
-  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `SELPHY über WLAN eingerichtet (${String(req.body.host).slice(0, 60)}, Papier: ${info.pageSize || 'Standard'})` });
-  res.json({ ok: true, pageSize: info.pageSize });
+  const body = req.body || {};
+  const uri = require('../ipp').normalizeUri(body.host);
+  if (!uri) return res.status(400).json({ error: 'Bitte die IP-Adresse des Druckers eingeben, zum Beispiel 192.168.1.50' });
+  await printing.checkPrinter(uri);
+  const p = printers.add(body);
+  let activated = false;
+  if (!printers.activeId()) { await printing.switchTo(p.id); activated = true; }
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} angelegt (${p.uri})`.slice(0, 200) });
+  res.json({ ok: true, printer: p, activated, pageSize: printing.status().queue.pageSize });
 }));
-// Zähler für Papier und Farbband nach dem Wechsel zurücksetzen
-r.post('/supplies/reset', admin, (req, res) => {
+r.put('/printers/ipp/:id', admin, wrap(async (req, res) => {
+  const body = req.body || {};
+  const before = printers.get(req.params.id);
+  if (!before) return res.status(404).json({ error: 'Drucker nicht gefunden' });
+  const isActive = printers.activeId() === before.id;
+  if (body.host !== undefined && isActive && db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) {
+    return res.status(409).json({ error: 'Gerade wird gedruckt. Bitte warten, bis der Auftrag fertig ist.' });
+  }
+  const p = printers.update(before.id, body);
+  if (isActive) { printers.sync(); printing.invalidate(); await printing.ensureQueue().catch(() => {}); await printing.pollPrinter().catch(() => {}); }
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} geändert`.slice(0, 200) });
+  res.json({ ok: true, printer: p });
+}));
+r.delete('/printers/ipp/:id', admin, wrap(async (req, res) => {
+  const p = printers.get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Drucker nicht gefunden' });
+  printers.remove(p.id);
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${p.name} entfernt`.slice(0, 200) });
+  res.json({ ok: true });
+}));
+r.post('/printers/ipp/:id/activate', admin, wrap(async (req, res) => {
+  if (!printers.get(req.params.id)) return res.status(404).json({ error: 'Drucker nicht gefunden' });
+  const p = await printing.switchTo(req.params.id);
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `${p.name} ist jetzt der Fotobox-Drucker`.slice(0, 200) });
+  res.json({ ok: true, status: printing.status() });
+}));
+// Zähler für Papier und Farbe nach dem Wechsel zurücksetzen
+r.post('/supplies/reset', admin, wrap(async (req, res) => {
   const what = String((req.body && req.body.what) || '');
   if (!['set', 'kassette'].includes(what)) return res.status(400).json({ error: 'Unbekannter Zähler' });
-  const sup = printing.resetSupplies(what);
+  const id = String((req.body && req.body.id) || printers.activeId());
+  if (!printers.get(id)) return res.status(404).json({ error: 'Drucker nicht gefunden' });
+  const sup = printing.resetSupplies(what, id);
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: what === 'set' ? 'Neues Set eingelegt, Zähler zurückgesetzt' : 'Farbkassette gewechselt, Zähler zurückgesetzt' });
   res.json(sup);
-});
+}));
 r.post('/printers/:name/activate', admin, (req, res) => {
   settings.update({ activePrinter: req.params.name });
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `${req.params.name} ist jetzt der Fotobox-Drucker` });
@@ -340,7 +376,7 @@ r.get('/settings', admin, (req, res) => res.json(settings.publicView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

@@ -14,7 +14,9 @@ const DEFAULTS = {
   overlay: true,             // Leiste mit Partyname + Datum auf dem Abzug
   printingPaused: false,
   activePrinter: '',         // leer = CUPS-Standarddrucker
-  printerHost: '',           // IP-Adresse des SELPHY im WLAN (Druck über IPP, ohne Treiber)
+  printerHost: '',           // Adresse des aktiven Druckers (Druck über IPP, ohne Treiber)
+  printers: [],              // alle angelegten Drucker, siehe printers.js
+  activePrinterId: '',
   // Zusätzliche Optionen für "lp". Papiergröße und randlos sind an der Druckerwarteschlange hinterlegt.
   printOptions: ['-o', 'print-scaling=fill'],
   // Eigener Zähler für das Verbrauchsmaterial (der Drucker meldet keinen Füllstand)
@@ -54,12 +56,19 @@ function get(key) {
   return getAll()[key];
 }
 
+// Schlüssel mit eigener Prüfung (printers.js). Sie lassen sich nicht über update() setzen.
+const INTERNAL = new Set(['printers', 'activePrinterId']);
+function setInternal(key, value) {
+  if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
+  db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+}
+
 // Nur bekannte Schlüssel mit passendem Typ übernehmen
 function update(patch) {
   const cur = getAll();
   const stmt = db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   for (const [k, v] of Object.entries(patch || {})) {
-    if (!(k in DEFAULTS)) continue;
+    if (!(k in DEFAULTS) || INTERNAL.has(k)) continue;
     const def = DEFAULTS[k];
     let val = v;
     if (typeof def === 'number') {
@@ -94,4 +103,4 @@ function publicView() {
   return s;
 }
 
-module.exports = { getAll, get, update, publicView, DEFAULTS };
+module.exports = { getAll, get, update, setInternal, publicView, DEFAULTS };
