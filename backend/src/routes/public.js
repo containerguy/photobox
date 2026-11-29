@@ -8,7 +8,7 @@ const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newId, activeParty, logEvent } = require('../db');
 const { requireDevice, createDevice, partyOpen, cleanNick, deviceLabel } = require('../auth');
-const { limit, hit, isLan, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
+const { limit, hit, isLan, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
 const designs = require('../designs');
 const partydate = require('../partydate');
@@ -116,10 +116,17 @@ r.get('/legal', (req, res) => res.json(legal.view()));
 r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   let code = String((req.body && req.body.code) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 6) return fail(res, 400, 'Der Party-Code hat 6 Zeichen.');
+  const s = settings.getAll();
   // Obergrenze über alle Adressen hinweg, gegen verteiltes Durchprobieren
   if (!hit('join-global', 400, 10 * 60_000)) return fail(res, 429, 'Gerade melden sich sehr viele an. Bitte kurz warten.');
   code = code.slice(0, 3) + '-' + code.slice(3);
-  const p = db.prepare('SELECT * FROM parties WHERE code = ?').get(code);
+  let p = db.prepare('SELECT * FROM parties WHERE code = ?').get(code);
+  // Fester Code: führt immer zur gerade aktiven Party
+  const fixed = !p && s.fixedCodeEnabled && s.fixedCode && safeEqual(code, s.fixedCode);
+  if (fixed) {
+    p = activeParty();
+    if (!p || !partyOpen(p)) return fail(res, 403, 'Gerade läuft keine Party. Schau später noch einmal vorbei.', 'party_closed');
+  }
   if (!p) {
     logEvent({ actor: 'Unbekannt', ip: req.ip, action: 'abgewiesen', detail: 'Ungültiger Party-Code' });
     return fail(res, 404, 'Diesen Party-Code gibt es nicht.', 'bad_code');
@@ -130,7 +137,7 @@ r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   }
   // Das Handy schickt den Namen mit, den der Gast früher einmal eingegeben hat (freiwillig)
   const d = createDevice('gast', req, p.id, req.body && req.body.name);
-  logEvent({ partyId: p.id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'beigetreten', detail: 'über Party-Code' });
+  logEvent({ partyId: p.id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'beigetreten', detail: fixed ? 'über festen Code' : 'über Party-Code' });
   res.json({ token: d.token, device: { name: d.name, nick: d.nick || '' } });
 });
 

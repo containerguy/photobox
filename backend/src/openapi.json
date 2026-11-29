@@ -1073,6 +1073,36 @@
           }
         }
       }
+    },
+    "/admin/fixed-code": {
+      "put": {
+        "summary": "Festen Code ein- oder ausschalten (Body: enabled). Er führt immer zur aktiven Party",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK: enabled, code, joinUrl, qr"
+          }
+        }
+      }
+    },
+    "/admin/fixed-code/rotate": {
+      "post": {
+        "summary": "Neuen festen Code erzeugen, der alte wird ungültig",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK: enabled, code, joinUrl, qr"
+          }
+        }
+      }
     }
   }
 }

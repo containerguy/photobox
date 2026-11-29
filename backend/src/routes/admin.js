@@ -122,6 +122,32 @@ r.post('/parties/:id/rotate-code', admin, (req, res) => {
   res.json(partyView(db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id)));
 });
 
+// Fester Code: gilt dauerhaft und führt immer zur aktiven Party. Der Code entsteht beim ersten Einschalten.
+function newFixedCode() {
+  for (;;) {
+    const code = newPartyCode();
+    if (!db.prepare('SELECT 1 FROM parties WHERE code = ?').get(code)) { settings.setInternal('fixedCode', code); return code; }
+  }
+}
+async function fixedView(withQr) {
+  const s = settings.getAll();
+  if (!s.fixedCodeEnabled) return { enabled: false };
+  const code = s.fixedCode || newFixedCode();
+  const joinUrl = `${cfg.publicUrl}/#/p/${code.replace('-', '')}`;
+  return { enabled: true, code, joinUrl, qr: withQr ? await QRCode.toDataURL(joinUrl, { width: 600, margin: 1 }) : undefined };
+}
+r.put('/fixed-code', admin, wrap(async (req, res) => {
+  const enabled = !!req.body.enabled;
+  settings.update({ fixedCodeEnabled: enabled });
+  logEvent({ actor: who(req), ip: req.ip, action: 'party', detail: enabled ? 'Fester Code eingeschaltet' : 'Fester Code ausgeschaltet' });
+  res.json(await fixedView(true));
+}));
+r.post('/fixed-code/rotate', admin, wrap(async (req, res) => {
+  newFixedCode();
+  logEvent({ actor: who(req), ip: req.ip, action: 'party', detail: 'Neuer fester Code erzeugt' });
+  res.json(await fixedView(true));
+}));
+
 // QR-Aushang
 r.get('/parties/:id/poster', admin, wrap(async (req, res) => {
   const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
@@ -134,6 +160,7 @@ r.get('/parties/:id/poster', admin, wrap(async (req, res) => {
     ssid: w.ssid,
     wifiQr: w.ssid ? await QRCode.toDataURL(`WIFI:T:${w.security || 'WPA'};S:${esc(w.ssid)};P:${esc(w.password)};;`, { width: 600, margin: 1 }) : null,
     appQr: await QRCode.toDataURL(view.joinUrl, { width: 600, margin: 1 }),
+    fixed: await fixedView(true),
   });
 }));
 
@@ -445,7 +472,7 @@ r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

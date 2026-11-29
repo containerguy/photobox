@@ -153,6 +153,10 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 - **Banner gespeicherter Fotos:** Unter „Fotos“ kann der Admin bei jedem Foto „Banner ändern“ (anderes Design, Format, Text, Ausschnitt) oder „Banner entfernen“. Das Original liegt immer ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung. Das Original ohne Banner lässt sich getrennt herunterladen.
 - **Speicherplatz:** Die Fotobox prüft alle 10 Minuten den freien Platz im Datenordner. Unter 15 % frei kommt eine Mail an den Admin, unter 5 % eine zweite, dringende (Schwellen und Empfänger unter „Einstellungen“). Pro Stufe gibt es eine Mail, die nächste erst nach einer Entwarnung. In der Übersicht steht solange ein Hinweis. Voraussetzung ist ein eingerichteter Mailversand.
 
+## Fester Code für einen Aushang, der hängen bleibt
+
+Unter „Party & Aushang“ lässt sich ein fester Code einschalten. Er gilt dauerhaft und führt immer zur gerade aktiven Party, der Aushang muss also nicht für jede Party neu gedruckt werden. Läuft keine Party oder ist der Gäste-Zugang gesperrt, sehen Gäste „Gerade läuft keine Party“. Oben auf der Seite wählst du, ob der Aushang den festen Code oder den Code der einen Party zeigt. Mit festem Code steht kein Partyname und kein Datum auf dem Aushang. „Neuen festen Code erzeugen“ macht den alten ungültig, zum Beispiel wenn ein Foto vom Aushang im Netz gelandet ist. Der Party-Code gilt daneben weiter.
+
 ## Impressum und Datenschutz
 
 Im Fuß der Startseite, der Gästeseite, der Anmeldung und der Verwaltung stehen Links zu `/#/impressum` und `/#/datenschutz`. Die Texte pflegst du unter „Einstellungen“ im Bereich „Rechtliches“ als einfachen Text: Zeilen mit `# ` am Anfang werden Überschriften, eine Leerzeile trennt Absätze. Für das Impressum gibt es eine Vorlage mit Platzhaltern in eckigen Klammern. Bleibt die Datenschutzerklärung leer, zeigt die Fotobox eine Vorlage, die zu den aktuellen Einstellungen passt (Löschfristen, Nextcloud-Sicherung). Im Repo stehen keine persönlichen Angaben. Die Vorlagen sind eine Starthilfe und keine Rechtsberatung.
