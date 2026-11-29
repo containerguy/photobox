@@ -407,3 +407,12 @@ body.ui-terminal {
 .ui-terminal .nav.active { box-shadow: inset 2px 0 0 var(--accent); }
 .ui-terminal .box-screen, .ui-terminal .box-mail { background: var(--bg); }
 .ui-terminal .input:focus-visible { outline-width: 1px; box-shadow: 0 0 18px var(--accent-soft); }
+
+/* ---------- Verwaltung: Banner eines gespeicherten Fotos ändern ---------- */
+.edit-overlay { position: fixed; inset: 0; z-index: 85; background: var(--bg); padding: 24px 32px; display: flex; }
+@media (max-width: 860px) {
+  .edit-overlay { padding: 16px; overflow: auto; }
+  .edit-overlay .editor { flex-direction: column; height: auto; }
+  .edit-overlay .editor-main { flex: 0 0 auto; height: 45vh; }
+  .edit-overlay .editor-side { flex: 0 0 auto; }
+}

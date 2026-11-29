@@ -511,6 +511,27 @@
         }
       }
     },
+    "/admin/photos/{id}/layout": {
+      "patch": {
+        "summary": "Banner eines gespeicherten Fotos ändern oder entfernen (Admin)",
+        "description": "design (auch \"ohne\"), orientation (quer|hoch), text (party|datum), cx, cy, zoom. Der Abzug wird aus dem Original neu erzeugt.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
     "/admin/photos/{id}/reprint": {
       "post": {
         "summary": "Nachdruck (Admin, Helfer)",

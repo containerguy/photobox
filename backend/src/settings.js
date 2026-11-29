@@ -21,6 +21,10 @@ const DEFAULTS = {
   orientation: 'wahl',       // wahl = Gäste wählen Quer- oder Hochformat, sonst fest 'quer' oder 'hoch'
   defaultOrientation: 'quer',
   dateRollHour: 5,           // automatisches Party-Datum: bis zu dieser Uhrzeit zählt noch der Vortag
+  diskWarnFreePct: 15,       // Speicherwarnung per Mail, wenn weniger als so viel Prozent frei sind (0 = aus)
+  diskCritFreePct: 5,        // zweite, dringende Warnung
+  diskWarnMail: '',          // Empfänger der Warnung (leer = Absenderadresse der Fotobox)
+  diskLevel: 0,              // zuletzt gemeldete Stufe (intern)
   uiTheme: 'standard',       // Aussehen der Oberfläche, siehe UI_THEMES
   uiAccent: '',              // eigene Akzentfarbe als #RRGGBB (leer = Farbe des gewählten Aussehens)
   ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
@@ -56,6 +60,9 @@ const UI_THEMES = ['standard', 'terminal', 'nacht', 'hell'];
 // Schlüssel mit festen erlaubten Werten: alles andere wird beim Speichern verworfen
 const CHECKS = {
   dateRollHour: (v) => v <= 23,
+  diskWarnFreePct: (v) => v <= 90,
+  diskCritFreePct: (v) => v <= 90,
+  diskWarnMail: (v) => v === '' || (v.length <= 120 && !/[\s<>,;]/.test(v) && v.indexOf('@') > 0 && v.indexOf('@') === v.lastIndexOf('@') && v.slice(v.indexOf('@') + 2).includes('.')),
   uiTheme: (v) => UI_THEMES.includes(v),
   uiAccent: (v) => v === '' || /^#[0-9a-f]{6}$/i.test(v),
 };
@@ -78,7 +85,7 @@ function get(key) {
 }
 
 // Schlüssel mit eigener Prüfung (printers.js). Sie lassen sich nicht über update() setzen.
-const INTERNAL = new Set(['printers', 'activePrinterId']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
