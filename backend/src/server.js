@@ -60,16 +60,10 @@ function cleanup() {
 // Sauber beenden, wenn der Container gestoppt wird
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { db.close(); } catch { /* egal */ } process.exit(0); });
 
-function shortenIps() {
-  const cutoff = now() - 7 * 86400_000;
-  const rows = db.prepare("SELECT id, ip FROM events WHERE at < ? AND ip IS NOT NULL AND ip NOT LIKE '%.x' AND ip <> 'gekürzt'").all(cutoff);
-  const upd = db.prepare('UPDATE events SET ip = ? WHERE id = ?');
-  for (const r of rows) {
-    const m = /^(\d+\.\d+\.\d+)\.\d+$/.exec(r.ip);
-    upd.run(m ? `${m[1]}.x` : 'gekürzt', r.id);
-  }
-}
-setInterval(() => { try { cleanup(); shortenIps(); } catch (e) { console.error('Aufräumen:', e.message); } }, 6 * 3600_000).unref();
+const { shortenIps } = require('./retention');
+const tidy = () => { cleanup(); shortenIps(settings.get('ipRetentionDays')); };
+try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); }
+setInterval(() => { try { tidy(); } catch (e) { console.error('Aufräumen:', e.message); } }, 6 * 3600_000).unref();
 
 app.listen(cfg.port, cfg.host, () => {
   console.log(`Fotobox läuft auf Port ${cfg.port}${cfg.dryRun ? ' (TESTMODUS: kein echter Druck/Mailversand)' : ''}`);

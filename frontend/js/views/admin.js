@@ -451,19 +451,36 @@ export default async function admin(root, { match }) {
     const f = {
       maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
       partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
-      approve: chk(s.approveExternalPrints), overlay: chk(s.overlay),
+      approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays),
+      bannerText: txt(s.bannerText, { maxlength: 80 }),
+      orientation: h('select', { class: 'input' }, [['wahl', 'Gäste wählen selbst'], ['quer', 'Immer Querformat'], ['hoch', 'Immer Hochformat']].map(([v, t]) => h('option', { value: v, selected: s.orientation === v }, t))),
+      defaultOrientation: h('select', { class: 'input' }, [['quer', 'Querformat'], ['hoch', 'Hochformat']].map(([v, t]) => h('option', { value: v, selected: s.defaultOrientation === v }, t))),
       supplyWarnAt: num(s.supplyWarnAt), printOptions: txt((s.printOptions || []).join(' '), { autocomplete: 'off', spellcheck: 'false' }),
       ssid: txt(s.wifi.ssid), wpass: txt(s.wifi.password, { autocomplete: 'off' }),
       from: txt(s.mail.from, { type: 'email', placeholder: 'foto@example.org' }), subject: txt(s.mail.subject), text: h('textarea', { class: 'input', rows: 5 }, s.mail.text),
       host: txt(s.mail.host, { placeholder: 'smtp.example.org' }), port: num(s.mail.port, 1), secure: chk(s.mail.secure), user: txt(s.mail.user, { autocomplete: 'off' }),
       pass: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: s.mail.passSet ? 'gespeichert, leer lassen = unverändert' : '' }),
     };
+    // Designs: leere Liste in den Einstellungen bedeutet "alle erlaubt"
+    const allowed = new Set(s.designs && s.designs.length ? s.designs : s.allDesigns.map((d) => d.id));
+    const designBoxes = s.allDesigns.map((d) => ({ d, box: chk(allowed.has(d.id)) }));
+    const fallback = s.overlay === false ? 'ohne' : 'klassisch';
+    const defaultDesign = h('select', { class: 'input' }, s.allDesigns.map((d) => h('option', { value: d.id, selected: (s.defaultDesign || fallback) === d.id }, `${d.name} (${d.group})`)));
+    const designCard = ({ d, box }) => h('label', { class: 'design-card' },
+      h('span', { class: 'design-thumb' },
+        h('span', { class: 'design-sample', style: { left: `${d.rect.quer.x * 100}%`, top: `${d.rect.quer.y * 100}%`, width: `${d.rect.quer.w * 100}%`, height: `${d.rect.quer.h * 100}%` } }),
+        d.id === 'ohne' ? null : h('img', { src: apiUrl(`/api/v1/designs/${d.id}/overlay.svg?o=quer&t=${Date.now()}`), alt: '', loading: 'lazy' })),
+      h('span', { class: 'check' }, box, h('span', null, d.name)),
+      h('span', { class: 'small muted' }, d.group));
     const testTo = h('input', { class: 'input', type: 'email', placeholder: 'deine@adresse.de', 'aria-label': 'Testmail an', style: { maxWidth: '280px' } });
     async function save() {
       return run(() => put('/admin/settings', {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
-        approveExternalPrints: f.approve.checked, overlay: f.overlay.checked,
+        approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value,
+        designs: designBoxes.every((x) => x.box.checked) ? [] : designBoxes.filter((x) => x.box.checked).map((x) => x.d.id),
+        defaultDesign: defaultDesign.value, bannerText: f.bannerText.value,
+        orientation: f.orientation.value, defaultOrientation: f.defaultOrientation.value,
         supplyWarnAt: f.supplyWarnAt.value, printOptions: f.printOptions.value.trim().split(/\s+/).filter(Boolean),
         wifi: { ssid: f.ssid.value, password: f.wpass.value, security: 'WPA' },
         mail: { from: f.from.value, subject: f.subject.value, text: f.text.value, host: f.host.value, port: f.port.value, secure: f.secure.checked, user: f.user.value, pass: f.pass.value },
@@ -477,9 +494,16 @@ export default async function admin(root, { match }) {
             field('Abzüge pro Party (Gäste gesamt)', f.partyPrintLimit), field('Mails pro Party gesamt', f.partyMailLimit), field('Empfänger pro Mail', f.maxRecipients)),
           h('label', { class: 'check' }, f.approve, h('span', null, 'Drucke von Gäste-Handys außerhalb des Heimnetzes erst nach meiner Freigabe drucken')),
           h('p', { class: 'small muted' }, 'Die Box am Tablet hat kein Drucklimit. Ein SELPHY-Set reicht je nach Größe für 36, 54 oder 108 Abzüge.')),
-        panel('Abzug und Aufbewahrung',
-          h('label', { class: 'check' }, f.overlay, h('span', null, 'Leiste mit Partyname und Datum auf den Abzug drucken')),
-          field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays)),
+        panel('Abzug: Banner, Designs und Format',
+          field('Text auf dem Banner ({party} = Name der Party, {datum} = Datum)', f.bannerText),
+          h('div', { class: 'form-grid' }, field('Voreingestelltes Design', defaultDesign), field('Format', f.orientation), field('Voreingestelltes Format', f.defaultOrientation)),
+          h('div', { class: 'small muted' }, 'Diese Designs dürfen Gäste an der Box und am Handy wählen. Die Vorschau zeigt den gespeicherten Bannertext.'),
+          h('div', { class: 'design-grid' }, designBoxes.map(designCard))),
+        panel('Aufbewahrung und Protokoll',
+          h('div', { class: 'form-grid' },
+            field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays),
+            field('IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)', f.ipRetentionDays)),
+          h('p', { class: 'small muted' }, 'Zu jedem Upload steht die IP-Adresse im Protokoll. Sie ist nur hier in der Verwaltung sichtbar, steht nicht im Foto und wird Gästen nie angezeigt. Aufnahmedaten wie Ort und Gerät (EXIF) werden beim Hochladen entfernt.')),
         panel('Drucker und Verbrauchsmaterial',
           h('div', { class: 'form-grid' }, field('Warnen ab so vielen verbleibenden Abzügen', f.supplyWarnAt)),
           field('Zusätzliche Druckoptionen für „lp“ (nur ändern, wenn der Ausschnitt nicht passt)', f.printOptions),

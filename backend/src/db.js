@@ -108,6 +108,18 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `);
 
+// Spalten, die später dazugekommen sind (bestehende Datenbanken behalten ihre Daten)
+const photoCols = db.prepare("SELECT name FROM pragma_table_info('photos')").all().map((c) => c.name);
+const MIGRATIONS = {
+  design: 'ALTER TABLE photos ADD COLUMN design TEXT',
+  orientation: 'ALTER TABLE photos ADD COLUMN orientation TEXT',
+  crop_cx: 'ALTER TABLE photos ADD COLUMN crop_cx REAL',
+  crop_cy: 'ALTER TABLE photos ADD COLUMN crop_cy REAL',
+  crop_zoom: 'ALTER TABLE photos ADD COLUMN crop_zoom REAL',
+  layout_v: 'ALTER TABLE photos ADD COLUMN layout_v INTEGER NOT NULL DEFAULT 0',
+};
+for (const [col, sql] of Object.entries(MIGRATIONS)) if (!photoCols.includes(col)) db.exec(sql);
+
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');

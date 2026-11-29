@@ -70,7 +70,7 @@
     },
     "/photos": {
       "post": {
-        "summary": "Foto hochladen (JPEG/PNG/WebP, max. 15 MB). Metadaten werden entfernt.",
+        "summary": "Foto hochladen (JPEG/PNG/WebP, max. 15 MB). Metadaten werden entfernt. Design und Format des Abzugs optional.",
         "security": [
           {
             "device": []
@@ -85,7 +85,29 @@
           "content": {
             "image/jpeg": {}
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "design",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Design des Abzugs, siehe layout.designs in /info"
+          },
+          {
+            "name": "o",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "quer",
+                "hoch"
+              ]
+            },
+            "description": "Format. Fehlt es, entscheidet das Seitenverhältnis des Fotos."
+          }
+        ]
       }
     },
     "/photos/{id}": {
@@ -99,6 +121,74 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/photos/{id}/layout": {
+      "patch": {
+        "summary": "Design, Format und Ausschnitt des Abzugs ändern. cx/cy = Mitte des Ausschnitts (0 bis 1), zoom = 1 bis 4.",
+        "security": [
+          {
+            "device": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "design": {
+                    "type": "string"
+                  },
+                  "orientation": {
+                    "type": "string",
+                    "enum": [
+                      "quer",
+                      "hoch"
+                    ]
+                  },
+                  "cx": {
+                    "type": "number"
+                  },
+                  "cy": {
+                    "type": "number"
+                  },
+                  "zoom": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Foto mit neuen signierten Links"
+          }
+        }
+      }
+    },
+    "/designs/{id}/overlay.svg": {
+      "get": {
+        "summary": "Banner oder Rahmen eines Designs als SVG (durchsichtig, wo das Foto liegt)",
+        "parameters": [
+          {
+            "name": "o",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "quer",
+                "hoch"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG"
           }
         }
       }

@@ -8,7 +8,7 @@ const { execFile } = require('child_process');
 const cfg = require('./config');
 const settings = require('./settings');
 const { db, now, newId, logEvent } = require('./db');
-const { filePath, testImage } = require('./images');
+const { printFile, testImage } = require('./images');
 const ipp = require('./ipp');
 const printers = require('./printers');
 
@@ -395,7 +395,7 @@ async function tick() {
     const next = db.prepare("SELECT * FROM print_jobs WHERE status = 'wartet' ORDER BY created_at LIMIT 1").get();
     if (!next) return;
     try {
-      const file = next.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : filePath(next.photo_id, 'print');
+      const file = next.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(next.photo_id);
       const r = await sendToPrinter(file, next.copies, next.id);
       db.prepare("UPDATE print_jobs SET status = 'druckt', started_at = ?, cups_job = ?, printer = ? WHERE id = ?").run(now(), r.cupsJob, r.printer, next.id);
     } catch (e) {

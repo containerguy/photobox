@@ -1,6 +1,7 @@
 // Box-Ansicht fürs Tablet: Live-Bild, Countdown, danach Drucken, Mail, QR-Code aufs Handy.
 import { h, mount, icon, toast } from '../ui.js';
-import { get, post, setToken, apiUrl, uploadPhoto } from '../api.js';
+import { get, post, patch, setToken, apiUrl, uploadPhoto } from '../api.js';
+import { createStage, fitStage, createChooser, createEditor, findDesign } from '../layout.js';
 import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const COUNTDOWN = 3;
@@ -26,6 +27,41 @@ export default async function box(root) {
   const flash = h('div', { class: 'flash' });
   const frame = h('div', { class: 'box' });
   mount(root, frame);
+
+  // Gewähltes Design und Format. Das Live-Bild zeigt genau den Ausschnitt, der später auf dem Abzug landet.
+  const look = { design: info.layout.defaultDesign, orientation: info.layout.defaultOrientation };
+  const liveStage = createStage(info, look);
+  liveStage.photo.appendChild(video);
+  const liveWrap = h('div', { class: 'stage-wrap' }, liveStage.el);
+  const liveSide = h('div', { class: 'live-side' });
+  const liveEl = h('div', { class: 'box-live' }, liveWrap, liveSide);
+  const fitter = fitStage(liveStage, liveWrap);
+  const chooser = createChooser(info, look, () => { liveStage.apply(); fitter.fit(); });
+  const chooserPanel = h('div', { class: 'box-chooser', hidden: true },
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('b', null, 'Design und Format'),
+      h('button', { class: 'btn btn-ghost', onclick: () => showChooser(false) }, 'Fertig')),
+    chooser.el);
+  // Die Auswahl schiebt das Live-Bild nach oben, damit das Banner beim Wählen sichtbar bleibt
+  function showChooser(on) {
+    chooserPanel.hidden = !on;
+    liveEl.classList.toggle('choosing', on);
+    fitter.fit();
+  }
+  let editor = null;
+  const canChoose = () => info.layout.designs.length > 1 || info.layout.orientation === 'wahl';
+
+  // Hat der Admin Designs oder Format geändert, übernimmt die Box das beim nächsten Live-Bild
+  function refreshLayout() {
+    get('/info').then((i) => {
+      info.party = i.party; info.mail = i.mail;
+      if (JSON.stringify(i.layout) === JSON.stringify(info.layout)) return;
+      info.layout = i.layout;
+      look.design = findDesign(info, look.design).id;
+      if (info.layout.orientation !== 'wahl') look.orientation = info.layout.orientation;
+      liveStage.apply(); fitter.fit(); chooser.render();
+      if (screen === 'live') renderSide();
+    }).catch(() => {});
+  }
 
   async function keepAwake() {
     try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch { /* nicht unterstützt */ }
@@ -85,14 +121,23 @@ export default async function box(root) {
     busy = false;
     keyHandler = null;
     clearTimeout(idleTimer); clearTimeout(pollTimer); clearInterval(countTimer);
+    if (editor) { editor.stop(); editor = null; }
     if (!stream) { startCamera(); return; }
-    frame.replaceChildren(video,
-      h('div', { class: 'top' }, h('div', { class: 'pill' }, info.party ? `${info.party.name} · ${info.party.dateLabel}` : 'Fotobox')),
-      h('div', { class: 'bottom' },
-        h('button', { class: 'btn btn-primary btn-xl', onclick: shoot }, icon('camera', 34, '#fff'), 'Foto machen'),
-        h('div', { class: 'hint' }, `Lächeln! Nach dem Tippen läuft ein Countdown von ${COUNTDOWN} Sekunden.`)),
-      flash);
+    showChooser(false);
+    liveEl.classList.remove('shooting');
+    renderSide();
+    frame.replaceChildren(liveEl, chooserPanel, flash);
+    fitter.fit();
     video.play().catch(() => {});
+    refreshLayout();
+  }
+
+  function renderSide() {
+    liveSide.replaceChildren(
+      h('div', { class: 'pill' }, info.party ? `${info.party.name} · ${info.party.dateLabel}` : 'Fotobox'),
+      h('button', { class: 'btn btn-primary btn-xl', onclick: shoot }, icon('camera', 34, '#fff'), 'Foto machen'),
+      canChoose() ? h('button', { class: 'btn btn-ghost btn-lg', onclick: () => showChooser(chooserPanel.hidden) }, icon('image', 24), 'Design und Format') : null,
+      h('div', { class: 'hint' }, `So kommt das Foto auf den Abzug. Nach dem Tippen läuft ein Countdown von ${COUNTDOWN} Sekunden.`));
   }
 
   function shoot() {
@@ -100,7 +145,9 @@ export default async function box(root) {
     busy = true;
     let n = COUNTDOWN;
     const count = h('div', { class: 'count', 'aria-live': 'assertive' }, String(n));
-    frame.replaceChildren(video, count, flash);
+    showChooser(false);
+    liveEl.classList.add('shooting');
+    frame.replaceChildren(liveEl, count, flash);
     countTimer = setInterval(() => {
       n -= 1;
       if (n > 0) { count.textContent = String(n); return; }
@@ -129,7 +176,7 @@ export default async function box(root) {
     frame.replaceChildren(h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'spinner' }), h('div', { style: { fontSize: '22px', fontWeight: 700 } }, 'Foto wird entwickelt …')));
     clearTimeout(idleTimer);
     try {
-      const photo = await uploadPhoto(blob);
+      const photo = await uploadPhoto(blob, look);
       if (screen === 'upload') result(photo);
     } catch (e) { if (screen === 'upload') uploadFailed(blob, e); }
   }
@@ -152,6 +199,7 @@ export default async function box(root) {
   // ---------- Ergebnis ----------
   function result(photo, note) {
     screen = 'result';
+    if (editor) { editor.stop(); editor = null; }
     keyHandler = null;
     clearTimeout(pollTimer);
     let copies = 1;
@@ -183,9 +231,31 @@ export default async function box(root) {
         seg, printBtn,
         h('button', { class: 'btn btn-ghost', style: big, disabled: !info.mail, onclick: () => mailScreen(photo) }, icon('mail', 24), 'Per Mail schicken'),
         h('button', { class: 'btn btn-ghost', style: big, onclick: () => qrScreen(photo) }, icon('qr', 24), 'Aufs Handy laden'),
+        h('button', { class: 'btn btn-ghost', style: big, onclick: () => editScreen(photo) }, icon('image', 24), 'Design und Ausschnitt'),
         status,
         h('button', { class: 'btn btn-ghost', style: { ...big, background: 'transparent', border: '2px solid var(--border)' }, onclick: live }, icon('again', 24), 'Neues Foto'))));
     if (note) showStatus(status, note);
+    resetIdle();
+  }
+
+  // ---------- Design, Format und Ausschnitt nach der Aufnahme ----------
+  function editScreen(photo) {
+    screen = 'edit';
+    keyHandler = null;
+    clearTimeout(pollTimer);
+    if (editor) editor.stop();
+    editor = createEditor(info, photo, {
+      onSave: async (l) => {
+        try {
+          const fresh = await patch(`/photos/${photo.id}/layout`, l);
+          look.design = fresh.layout.design; look.orientation = fresh.layout.orientation;
+          liveStage.apply(); chooser.render();
+          if (screen === 'edit') result(fresh);
+        } catch (e) { toast(e.message, true); }
+      },
+      onCancel: () => result(photo),
+    });
+    frame.replaceChildren(h('div', { class: 'box-screen box-edit' }, editor.el));
     resetIdle();
   }
 

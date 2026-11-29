@@ -1,6 +1,7 @@
 // Gäste-Ansicht auf dem eigenen Handy: Foto machen/wählen, drucken, speichern, per Mail schicken.
 import { h, mount, icon, toast } from '../ui.js';
-import { get, post, setToken, getToken, apiUrl, uploadPhoto } from '../api.js';
+import { get, post, patch, setToken, getToken, apiUrl, uploadPhoto } from '../api.js';
+import { createEditor } from '../layout.js';
 import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo.js';
 
 const MAIL_KEY = 'fotobox-mail';
@@ -81,6 +82,22 @@ export default async function gast(root, { match, mode }) {
       h('button', { class: 'btn btn-ghost btn-lg', style: { fontSize: '18px', fontWeight: 700 }, onclick: startScreen }, 'Anderes Foto wählen')));
   }
 
+  // ---------- Design, Format und Ausschnitt ----------
+  function editScreen(photo) {
+    clearTimeout(pollTimer);
+    const editor = createEditor(info, photo, {
+      onSave: async (l) => {
+        try {
+          const fresh = await patch(`/photos/${photo.id}/layout`, l);
+          editor.stop();
+          photoScreen(fresh);
+        } catch (e) { toast(e.message, true); }
+      },
+      onCancel: () => { editor.stop(); photoScreen(photo); },
+    });
+    mount(root, h('div', { class: 'mobile mobile-edit' }, editor.el));
+  }
+
   // ---------- Foto: drucken, speichern, mailen ----------
   function photoScreen(photo, statusText) {
     let copies = 1;
@@ -109,6 +126,7 @@ export default async function gast(root, { match, mode }) {
       h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '12px' } },
         h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '16px', fontWeight: 700 }, onclick: () => save(photo) }, icon('download', 20), 'Speichern'),
         h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '16px', fontWeight: 700 }, disabled: !info.mail, onclick: () => mailSheet(photo) }, icon('mail', 20), 'Per Mail')),
+      h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '16px', fontWeight: 700 }, onclick: () => editScreen(photo) }, icon('image', 20), 'Design und Ausschnitt anpassen'),
       status,
       h('div', { class: 'grow' }),
       h('button', { class: 'btn btn-ghost', onclick: () => { clearTimeout(pollTimer); startScreen(); } }, icon('camera', 20), 'Noch ein Foto'),

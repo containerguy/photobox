@@ -373,7 +373,9 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 }));
 
 // ---------- Einstellungen ----------
-r.get('/settings', admin, (req, res) => res.json(settings.publicView()));
+const designs = require('../designs');
+const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe) });
+r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
@@ -381,7 +383,7 @@ r.put('/settings', admin, (req, res) => {
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);
-  res.json(settings.publicView());
+  res.json(settingsView());
 });
 r.post('/mail/test', admin, wrap(async (req, res) => {
   const to = String(req.body.to || '').trim();
