@@ -18,6 +18,8 @@ export default async function gast(root, { match, mode }) {
       history.replaceState(null, '', '#/gast');
       return gast(root, {});
     } catch (e) {
+      // Der Code soll auch nach einem Fehlversuch nicht in Adresszeile und Verlauf stehen bleiben
+      history.replaceState(null, '', '#/');
       return mount(root, closed(e.message));
     }
   }
