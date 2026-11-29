@@ -255,7 +255,9 @@ async function sendToPrinter(file, copies, jobId) {
   }
   const args = [];
   if (s.activePrinter) args.push('-d', s.activePrinter);
-  args.push('-n', String(copies), ...(s.printOptions || []), file);
+  // Nur harmlose Optionen an lp durchreichen (keine Dateipfade, keine weiteren Schalter)
+  const extra = (s.printOptions || []).filter((o) => o === '-o' || /^[A-Za-z0-9][\w.:=,+-]*$/.test(o));
+  args.push('-n', String(copies), ...extra, '--', file);
   const out = await run('lp', args);
   const m = /request id is (\S+)/.exec(out);
   return { cupsJob: m ? m[1] : null, printer: s.activePrinter || '(Standard)' };
@@ -340,6 +342,11 @@ async function tick() {
       const r = await sendToPrinter(file, next.copies, next.id);
       db.prepare("UPDATE print_jobs SET status = 'druckt', started_at = ?, cups_job = ?, printer = ? WHERE id = ?").run(now(), r.cupsJob, r.printer, next.id);
     } catch (e) {
+      if (e.retry) {
+        // Drucker kurz nicht erreichbar oder beschäftigt: der Auftrag bleibt in der Warteschlange
+        queueInfo = { ...queueInfo, ok: false, error: e.message.slice(0, 200), checkedAt: now() - 10_000 };
+        return;
+      }
       db.prepare("UPDATE print_jobs SET status = 'fehler', error = ?, finished_at = ? WHERE id = ?").run(e.message.slice(0, 300), now(), next.id);
       logEvent({ actor: 'System', action: 'druck_fehler', photoId: next.photo_id, deviceId: next.device_id, detail: e.message.slice(0, 200) });
     }

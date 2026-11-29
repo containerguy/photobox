@@ -5,7 +5,7 @@
 const http = require('http');
 
 // Adresse des Druckers: IP, IP:Port oder vollständige URI (ipp://192.168.1.50:631/ipp/print)
-const URI_RE = /^ipp:\/\/([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::(\d{2,5}))?(\/[A-Za-z0-9._\/-]{0,100})?$/;
+const URI_RE = /^ipp:\/\/([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::(\d{1,5}))?(\/[A-Za-z0-9._\/-]{0,100})?$/;
 function normalizeUri(input) {
   let v = String(input || '').trim();
   if (!v) return null;
@@ -141,8 +141,13 @@ async function printJob(input, jpeg, { copies = 1, media = null, name = 'Fotobox
   const job = [];
   if (copies > 1) job.push(attr(TAG.int, 'copies', copies));
   if (media) job.push(attr(TAG.keyword, 'media', media));
-  const r = await send(input, buildRequest(OP.printJob, t.uri, op, job, jpeg), 60000);
-  if (r.statusCode >= 0x0100) throw new Error(`Drucker lehnt den Auftrag ab: ${IPP_ERRORS[r.statusCode] || 'Fehler 0x' + r.statusCode.toString(16)}`);
+  let r;
+  try { r = await send(input, buildRequest(OP.printJob, t.uri, op, job, jpeg), 60000); } catch (e) { e.retry = true; throw e; } // Netzproblem: später noch einmal
+  if (r.statusCode >= 0x0100) {
+    const err = new Error(`Drucker lehnt den Auftrag ab: ${IPP_ERRORS[r.statusCode] || 'Fehler 0x' + r.statusCode.toString(16)}`);
+    err.retry = r.statusCode >= 0x0500; // Drucker beschäftigt oder nimmt gerade nichts an
+    throw err;
+  }
   const id = (r.attrs['job-id'] || [])[0];
   if (typeof id !== 'number') throw new Error('Drucker hat keine Auftragsnummer geliefert');
   return id;

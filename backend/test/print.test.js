@@ -47,3 +47,10 @@ test('Adressen', () => {
   assert.strictEqual(ipp.normalizeUri('http://boese.example/'), null);
   assert.strictEqual(ipp.normalizeUri('192.168.1.50/../x y'), null);
 });
+
+test('Netzfehler beim Drucken gilt als vorübergehend', async () => {
+  await assert.rejects(ipp.printJob('127.0.0.1:9', Buffer.from([0xff, 0xd8])), (e) => e.retry === true);
+});
+test('Ablehnung durch den Drucker ist endgültig', () => withPrinter({}, async (uri) => {
+  await assert.rejects(ipp.printJob(uri, Buffer.from('kein Bild')), (e) => e.retry === false);
+}));

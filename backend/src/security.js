@@ -15,7 +15,8 @@ const blockList = new net.BlockList();
 for (const cidr of cfg.lanNetworks) {
   const [addr, bits] = cidr.split('/');
   const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
-  blockList.addSubnet(addr, parseInt(bits, 10), type);
+  // Ein Tippfehler in FOTOBOX_LAN_NETWORKS soll den Start nicht verhindern. Der Eintrag zählt dann einfach nicht als Heimnetz.
+  try { blockList.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Ungültiges Netz in lanNetworks übersprungen: ${cidr}`); }
 }
 
 function isLan(ip) {

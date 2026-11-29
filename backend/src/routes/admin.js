@@ -339,7 +339,10 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 // ---------- Einstellungen ----------
 r.get('/settings', admin, (req, res) => res.json(settings.publicView()));
 r.put('/settings', admin, (req, res) => {
-  settings.update(req.body || {});
+  // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)
+  const body = { ...(req.body || {}) };
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed']) delete body[k];
+  settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);
   res.json(settings.publicView());
