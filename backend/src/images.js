@@ -15,6 +15,8 @@ const BAND_H = 136;
 const VARIANTS = ['orig', 'print', 'thumb'];
 
 function filePath(id, variant) {
+  // Feste Länge, verankert: läuft in linearer Zeit.
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
   if (!/^[a-f0-9]{24}$/.test(id) || !VARIANTS.includes(variant)) throw new Error('ungültig');
   return path.join(PHOTO_DIR, `${id}.${variant}.jpg`);
 }

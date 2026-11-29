@@ -227,6 +227,8 @@ r.get('/files/:id/:variant', (req, res) => {
   if (!p || p.deleted) return fail(res, 404, 'Nicht gefunden');
   res.setHeader('Cache-Control', 'private, max-age=600');
   if (req.query.dl) res.attachment(`fotobox-${String(p.no).padStart(4, '0')}.jpg`);
+  // Der Pfad entsteht in images.filePath nur aus einer geprüften 24-stelligen Hex-ID und einer festen Variantenliste.
+  // nosemgrep: javascript.express.security.audit.express-res-sendfile.express-res-sendfile
   res.sendFile(file);
 });
 

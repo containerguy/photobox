@@ -88,6 +88,8 @@ const secretFile = path.join(cfg.dataDir, 'secret.key');
 if (!fs.existsSync(secretFile)) {
   fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
 }
+// Kein fester Wert: der Schlüssel wird zufällig erzeugt und aus dem Datenverzeichnis gelesen.
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
 cfg.secret = fs.readFileSync(secretFile, 'utf8').trim();
 
 module.exports = cfg;
