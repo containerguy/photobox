@@ -156,6 +156,7 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 ## Fester Code für einen Aushang, der hängen bleibt
 
 Unter „Party & Aushang“ lässt sich ein fester Code einschalten. Er gilt dauerhaft und führt immer zur gerade aktiven Party, der Aushang muss also nicht für jede Party neu gedruckt werden. Läuft keine Party oder ist der Gäste-Zugang gesperrt, sehen Gäste „Gerade läuft keine Party“. Oben auf der Seite wählst du, ob der Aushang den festen Code oder den Code der einen Party zeigt. Mit festem Code steht kein Partyname und kein Datum auf dem Aushang. „Neuen festen Code erzeugen“ macht den alten ungültig, zum Beispiel wenn ein Foto vom Aushang im Netz gelandet ist. Der Party-Code gilt daneben weiter.
+
 ## Druck übersteht Neustarts
 
 Jeder Abzug eines Druckauftrags steht einzeln in der Datenbank (Tabelle `print_copies`). Startet der Container mitten im Druck neu, macht die Fotobox dort weiter, wo sie war: Fertige Abzüge werden nicht wiederholt, fehlende werden nachgedruckt. Jede Sendung an den Drucker trägt einen eigenen Namen. War beim Absturz unklar, ob der Drucker eine Sendung noch bekommen hat, fragt die Fotobox ihn per IPP nach diesem Namen und druckt nur dann neu, wenn er sie nicht kennt. Ist der Drucker in dem Moment nicht erreichbar, wartet der Auftrag. Drucker, die keine Auftragsliste führen, bekommen eine unklare Sendung noch einmal. Dabei kann im ungünstigsten Fall ein Abzug doppelt herauskommen, es fehlt aber keiner.
