@@ -10,6 +10,7 @@ const { db, now, newPartyCode, newId, activeParty, logEvent } = require('../db')
 const { requireRole, partyOpen, cleanNick } = require('../auth');
 const { validEmail, signedFileUrl } = require('../security');
 const disk = require('../disk');
+const nextcloud = require('../nextcloud');
 const images = require('../images');
 const printing = require('../printing');
 const printers = require('../printers');
@@ -63,7 +64,7 @@ r.get('/stats', staff, wrap(async (req, res) => {
     party: partyView(p),
     counts: { photos: photos.total || 0, photosBox: photos.box || 0, photosGast: photos.gast || 0, prints, mailsSent: mails.sent || 0, mailsQueued: mails.queued || 0, mailsFailed: mails.failed || 0, devicesBox: devices.box || 0, devicesGast: devices.gast || 0, rejected },
     printer: active ? { ...active, paused: s.printingPaused } : { name: null, paused: s.printingPaused },
-    printerStatus: printing.status(), supplies: printing.supplies(), disk: disk.status(),
+    printerStatus: printing.status(), supplies: printing.supplies(), disk: disk.status(), nextcloud: nextcloud.status(),
     queue, activity, latest,
   });
 }));
@@ -415,12 +416,35 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 // ---------- Einstellungen ----------
 const designs = require('../designs');
 const partydate = require('../partydate');
+// ---------- Nextcloud ----------
+const cloudView = () => ({ config: nextcloud.view(), status: nextcloud.status() });
+r.get('/nextcloud', admin, (req, res) => res.json(cloudView()));
+r.put('/nextcloud', admin, wrap(async (req, res) => {
+  nextcloud.save(req.body || {});
+  // Im Protokoll stehen nur die Namen der geänderten Felder, nie Werte
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Nextcloud geändert: ${Object.keys(req.body || {}).filter((k) => /^[A-Za-z]{1,20}$/.test(k)).join(', ')}`.slice(0, 200) });
+  setImmediate(nextcloud.tick);
+  res.json(cloudView());
+}));
+r.post('/nextcloud/test', admin, wrap(async (req, res) => {
+  const out = await nextcloud.test();
+  logEvent({ actor: who(req), ip: req.ip, action: 'nextcloud', detail: 'Anmeldung getestet: erfolgreich' });
+  res.json(out);
+}));
+r.get('/nextcloud/folders', admin, wrap(async (req, res) => res.json(await nextcloud.folders(typeof req.query.path === 'string' ? req.query.path : ''))));
+r.post('/nextcloud/retry', admin, (req, res) => res.json({ count: nextcloud.retry() }));
+r.post('/nextcloud/backfill', admin, (req, res) => {
+  const count = nextcloud.backfill();
+  logEvent({ actor: who(req), ip: req.ip, action: 'nextcloud', detail: `${count} vorhandene Fotos zum Hochladen eingereiht` });
+  res.json({ count });
+});
+
 const settingsView = () => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status() });
 r.get('/settings', admin, (req, res) => res.json(settingsView()));
 r.put('/settings', admin, (req, res) => {
   // Druckeradresse und Zähler haben eigene, geprüfte Wege (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

@@ -24,6 +24,12 @@ function autoDate(at = Date.now(), rollHour = 5, tz = zone()) {
   return `${pad(day.getUTCDate())}.${pad(day.getUTCMonth() + 1)}.${day.getUTCFullYear()}`;
 }
 
+// Derselbe Tag als JJJJ-MM-TT, für Ordner- und Dateinamen
+function autoIso(at = Date.now(), rollHour = 5, tz = zone()) {
+  const [d, m, y] = autoDate(at, rollHour, tz).split('.');
+  return `${y}-${m}-${d}`;
+}
+
 const isAuto = (party) => !String((party && party.date_label) || '').trim();
 
 function dateLabel(party, at = Date.now()) {
@@ -36,4 +42,4 @@ function withDate(party, at = Date.now()) {
   return party ? { ...party, date_label: dateLabel(party, at) } : null;
 }
 
-module.exports = { autoDate, dateLabel, withDate, isAuto, zone };
+module.exports = { autoDate, autoIso, dateLabel, withDate, isAuto, zone };

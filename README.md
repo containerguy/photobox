@@ -82,6 +82,7 @@ Einstellungen über Umgebungsvariablen:
 | --- | --- |
 | `FOTOBOX_PUBLIC_URL` | Öffentliche Adresse, zum Beispiel `https://fotobox.example.org` |
 | `FOTOBOX_TZ` | Zeitzone für das automatische Party-Datum, Standard `Europe/Berlin` |
+| `FOTOBOX_NEXTCLOUD_PASS` | Optional: App-Passwort für die Nextcloud-Sicherung. Ohne diese Variable wird das in der Verwaltung eingegebene Passwort verschlüsselt in der Datenbank abgelegt |
 | `FOTOBOX_PORT`, `FOTOBOX_HOST` | Port und Adresse, auf der das Backend lauscht (Standard `3000`, `0.0.0.0`) |
 | `FOTOBOX_TRUST_PROXY` | Welche Proxys die echte Besucher-IP melden dürfen, am besten nur die IP des Nginx Proxy Manager |
 | `FOTOBOX_LAN_NETWORKS` | Netze, die als Heimnetz gelten, mit Komma getrennt. Standard: alle privaten Netze. In einer DMZ einschränken |
@@ -149,6 +150,17 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 
 - **Banner gespeicherter Fotos:** Unter „Fotos“ kann der Admin bei jedem Foto „Banner ändern“ (anderes Design, Format, Text, Ausschnitt) oder „Banner entfernen“. Das Original liegt immer ohne Banner vor, der Abzug wird daraus neu erzeugt. Nachdruck, Mail und Download nutzen danach die neue Fassung. Das Original ohne Banner lässt sich getrennt herunterladen.
 - **Speicherplatz:** Die Fotobox prüft alle 10 Minuten den freien Platz im Datenordner. Unter 15 % frei kommt eine Mail an den Admin, unter 5 % eine zweite, dringende (Schwellen und Empfänger unter „Einstellungen“). Pro Stufe gibt es eine Mail, die nächste erst nach einer Entwarnung. In der Übersicht steht solange ein Hinweis. Voraussetzung ist ein eingerichteter Mailversand.
+
+## Fotos in die Nextcloud sichern
+
+Unter „Einstellungen“ gibt es den Bereich „Nextcloud: Fotos ohne Banner sichern“. Hochgeladen wird immer das Original ohne Banner und ohne Aufnahmedaten.
+
+- **Mit Benutzer (empfohlen):** Adresse der Nextcloud, Benutzer und ein App-Passwort eintragen, „Anmeldung testen“ drücken, dann über „Ordner auswählen“ den Zielordner anklicken. Auch Ordner, die mit dem Benutzer geteilt wurden, erscheinen dort. Auf Wunsch entsteht je Party-Tag ein Unterordner wie `2026-12-03 Party` (bis zum Tageswechsel am Morgen zählt der Vortag).
+- **Mit Freigabelink:** Link einer Freigabe mit Upload-Recht eintragen. Alle Fotos landen direkt im freigegebenen Ordner, Datum und Party stehen im Dateinamen.
+- **Warteschlange:** Der Upload läuft im Hintergrund. Ist die Nextcloud nicht erreichbar, bleibt das Foto in der Warteschlange und wird mit wachsendem Abstand erneut versucht. Stand und letzter Fehler stehen in den Einstellungen, in der Übersicht erscheint ein Hinweis. „Bisherige Fotos nachholen“ reiht alle vorhandenen Fotos ein.
+- **Passwort:** Es wird mit AES-256-GCM verschlüsselt gespeichert (Schlüssel aus `secret.key` im Datenordner) und nie wieder angezeigt oder zurückgegeben. Alternativ kommt es aus `FOTOBOX_NEXTCLOUD_PASS`. Am besten einen eigenen Benutzer nur für die Fotobox anlegen.
+- **Netz:** Die Fotobox braucht ausgehend HTTPS zur Nextcloud. Umleitungen werden nicht verfolgt, damit das Passwort nie an eine andere Adresse geht.
+- Wird ein Foto in der Fotobox gelöscht, bleibt die Kopie in der Nextcloud liegen.
 
 ## Abzug: Designs, Format und Ausschnitt
 

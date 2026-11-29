@@ -14,7 +14,7 @@ const PAGES = [
   ['einstellungen', 'Einstellungen', true],
 ];
 const ACTIONS = { hochgeladen: ['Hochgeladen', ''], druck: ['Druck', 'accent'], mail: ['Mail', 'info'], download: ['Download', 'ok'], qr: ['QR-Code', 'ok'], abgewiesen: ['Abgewiesen', 'danger'],
-  anmeldung: ['Anmeldung', 'warn'], beigetreten: ['Beigetreten', ''], gekoppelt: ['Gekoppelt', ''], geloescht: ['Gelöscht', 'danger'], party: ['Party', 'warn'], geraet: ['Gerät', ''], drucker: ['Drucker', ''], einstellungen: ['Einstellungen', ''], abzug: ['Abzug', 'info'], speicher: ['Speicher', 'warn'], mail_gesendet: ['Mail gesendet', 'info'], mail_fehler: ['Mail-Fehler', 'danger'], druck_fertig: ['Gedruckt', 'ok'], druck_fehler: ['Druckfehler', 'danger'] };
+  anmeldung: ['Anmeldung', 'warn'], beigetreten: ['Beigetreten', ''], gekoppelt: ['Gekoppelt', ''], geloescht: ['Gelöscht', 'danger'], party: ['Party', 'warn'], geraet: ['Gerät', ''], drucker: ['Drucker', ''], einstellungen: ['Einstellungen', ''], abzug: ['Abzug', 'info'], speicher: ['Speicher', 'warn'], nextcloud: ['Nextcloud', 'info'], mail_gesendet: ['Mail gesendet', 'info'], mail_fehler: ['Mail-Fehler', 'danger'], druck_fertig: ['Gedruckt', 'ok'], druck_fehler: ['Druckfehler', 'danger'] };
 const JOB = { freigabe: ['Wartet auf Freigabe', 'warn'], wartet: ['Wartet', ''], druckt: ['Druckt', 'accent'], fertig: ['Fertig', 'ok'], fehler: ['Fehler', 'danger'], abgebrochen: ['Abgebrochen', ''] };
 
 const badge = (map, key) => h('span', { class: 'badge ' + ((map[key] || [])[1] || '') }, (map[key] || [key])[0]);
@@ -95,6 +95,7 @@ export default async function admin(root, { match }) {
         isAdmin ? h('a', { class: 'btn btn-ghost', href: '#/admin/party' }, 'QR-Aushang') : null),
       p && !p.open ? h('div', { class: 'panel note-warn' }, h('b', null, 'Der Gäste-Zugang ist gerade geschlossen.'), h('span', { class: 'small muted' }, 'Gesperrt oder außerhalb des Zeitfensters. Die Box am Tablet funktioniert weiter.')) : null,
       diskAlert(s.disk),
+      s.nextcloud && s.nextcloud.enabled && (s.nextcloud.failed || s.nextcloud.lastError) ? h('div', { class: 'panel note-warn', role: 'alert' }, h('b', null, 'Die Sicherung in die Nextcloud hängt'), h('span', { class: 'small' }, `${s.nextcloud.lastError || 'Einige Fotos konnten nicht hochgeladen werden.'} ${s.nextcloud.waiting + s.nextcloud.failed} Fotos warten. Die Fotobox versucht es von selbst erneut, Details unter „Einstellungen“.`)) : null,
       printerAlerts(s.printerStatus, s.supplies),
       h('div', { class: 'kpis' },
         kpi('Fotos', c.photos, `${c.photosBox} Box · ${c.photosGast} Gäste`),
@@ -568,6 +569,8 @@ export default async function admin(root, { match }) {
         mail: { from: f.from.value, subject: f.subject.value, text: f.text.value, host: f.host.value, port: f.port.value, secure: f.secure.checked, user: f.user.value, pass: f.pass.value },
       }), 'Einstellungen gespeichert.');
     }
+    const cloudPanel = h('section', { class: 'panel' });
+    renderCloud(cloudPanel, await get('/admin/nextcloud'));
     show(
       head('Einstellungen', 'Limits, Abzug, WLAN für den Aushang und Mailversand.', h('button', { class: 'btn btn-primary', onclick: save }, 'Speichern')),
       h('div', { class: 'cols' },
@@ -618,7 +621,98 @@ export default async function admin(root, { match }) {
           h('div', { class: 'row' }, testTo, h('button', { class: 'btn btn-ghost', onclick: async () => {
             if (!(await save())) return;
             await run(() => post('/admin/mail/test', { to: testTo.value.trim() }), 'Testmail verschickt.');
-          } }, icon('mail', 18), 'Speichern und Testmail senden')))));
+          } }, icon('mail', 18), 'Speichern und Testmail senden'))),
+        cloudPanel));
+  }
+
+  // ---------- Nextcloud: Fotos ohne Banner sichern ----------
+  function renderCloud(el, data) {
+    const c = data.config;
+    const st = data.status;
+    const txt = (v, extra = {}) => h('input', { class: 'input', value: v || '', autocomplete: 'off', spellcheck: 'false', ...extra });
+    let mode = c.mode;
+    const f = {
+      enabled: h('input', { type: 'checkbox', checked: c.enabled }),
+      url: txt(c.url, { type: 'url', placeholder: 'https://cloud.example.org', inputmode: 'url' }),
+      user: txt(c.user, { placeholder: 'Benutzername' }),
+      pass: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', disabled: c.passFromEnv, placeholder: c.passFromEnv ? 'kommt aus FOTOBOX_NEXTCLOUD_PASS' : c.passSet ? 'gespeichert, leer lassen = unverändert' : 'App-Passwort' }),
+      folder: txt(c.folder, { placeholder: 'noch kein Ordner gewählt' }),
+      dayFolders: h('input', { type: 'checkbox', checked: c.dayFolders }),
+      shareUrl: txt(c.shareUrl, { type: 'url', placeholder: 'https://cloud.example.org/s/…' }),
+      sharePass: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: c.sharePassSet ? 'gespeichert, leer lassen = unverändert' : 'nur wenn die Freigabe ein Passwort hat' }),
+    };
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    const browser = h('div', { class: 'folder-browser', hidden: true });
+    const say = (text, bad) => { note.textContent = text; note.style.color = bad ? 'var(--danger)' : 'var(--ok)'; };
+    const values = () => ({ enabled: f.enabled.checked, mode, url: f.url.value, user: f.user.value, pass: f.pass.value, folder: f.folder.value, dayFolders: f.dayFolders.checked, shareUrl: f.shareUrl.value, sharePass: f.sharePass.value });
+    async function saveCloud(quiet) {
+      try {
+        const r = await put('/admin/nextcloud', values());
+        f.pass.value = ''; f.sharePass.value = '';
+        // Hinweis im leeren Feld: Es ist etwas gespeichert, angezeigt wird es nie
+        const kept = 'gespeichert, leer lassen = unverändert';
+        if (r.config.passSet && !r.config.passFromEnv) f.pass.setAttribute('placeholder', kept);
+        if (r.config.sharePassSet) f.sharePass.setAttribute('placeholder', kept);
+        if (!quiet) toast('Nextcloud gespeichert.');
+        return r;
+      } catch (e) { say(e.message, true); return null; }
+    }
+    async function testLogin() {
+      say('Prüfe die Anmeldung …');
+      if (!(await saveCloud(true))) return false;
+      try { const r = await post('/admin/nextcloud/test'); say(r.text); return true; } catch (e) { say(e.message, true); return false; }
+    }
+    async function browse(p) {
+      browser.hidden = false;
+      mount(browser, h('div', { class: 'small muted' }, 'Lade Ordner …'));
+      let r;
+      try { r = await get(`/admin/nextcloud/folders?path=${encodeURIComponent(p)}`); } catch (e) { mount(browser, h('div', { class: 'err' }, e.message)); return; }
+      mount(browser,
+        h('div', { class: 'row', style: { justifyContent: 'space-between' } },
+          h('b', { style: { wordBreak: 'break-all' } }, r.path ? `/${r.path}` : 'Alle Ordner'),
+          h('div', { class: 'row' },
+            r.parent !== null ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => browse(r.parent) }, icon('back', 16), 'Eine Ebene hoch') : null,
+            r.path ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => { f.folder.value = r.path; browser.hidden = true; say(`Ordner „${r.path}“ gewählt. Jetzt noch speichern.`); } }, 'Diesen Ordner nehmen') : null,
+            h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => { browser.hidden = true; } }, 'Schließen'))),
+        r.folders.length ? h('div', { class: 'folder-list' }, r.folders.map((d) => h('button', { type: 'button', class: 'folder-row', onclick: () => browse(d.path) },
+          h('span', { class: 'folder-name' }, d.name),
+          d.shared ? h('span', { class: 'badge info' }, 'mit dir geteilt') : null,
+          d.writable ? null : h('span', { class: 'badge warn' }, 'nur lesen'))))
+          : h('div', { class: 'small muted' }, 'Hier gibt es keine Unterordner.'));
+    }
+    const modeBtn = (id, label) => h('button', { type: 'button', class: mode === id ? 'on' : '', 'aria-pressed': String(mode === id), onclick: () => { mode = id; draw(); } }, label);
+    const waiting = st.waiting + st.failed;
+    function draw() {
+      mount(el,
+        h('h2', null, 'Nextcloud: Fotos ohne Banner sichern'),
+        h('p', { class: 'small muted' }, 'Jedes neue Foto wird im Hintergrund als Original ohne Banner in deine Nextcloud geladen. Fällt das Internet aus, wartet die Fotobox und holt es nach. Löschst du hier ein Foto, bleibt die Kopie in der Nextcloud liegen.'),
+        h('label', { class: 'check' }, f.enabled, h('span', null, 'Fotos in die Nextcloud hochladen')),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Art der Anmeldung' }, modeBtn('user', 'Mit Benutzer'), modeBtn('share', 'Mit Freigabelink')),
+        mode === 'user' ? [
+          h('div', { class: 'form-grid' }, field('Adresse der Nextcloud', f.url), field('Benutzer', f.user), field('App-Passwort', f.pass)),
+          h('p', { class: 'small muted' }, 'Am besten ein eigener Benutzer nur für die Fotobox. Das App-Passwort erzeugst du in der Nextcloud unter Einstellungen, Sicherheit, „Geräte & Sitzungen“. Es wird verschlüsselt gespeichert und nie wieder angezeigt.'),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'btn btn-ghost', onclick: testLogin }, 'Anmeldung testen'),
+            h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { if (await testLogin()) browse(''); } }, 'Ordner auswählen')),
+          note, browser,
+          h('div', { class: 'form-grid' }, field('Zielordner', f.folder)),
+          h('label', { class: 'check' }, f.dayFolders, h('span', null, 'Je Party-Tag einen Unterordner anlegen, zum Beispiel „2026-12-03 Party“ (bis zum Tageswechsel am Morgen zählt der Vortag)')),
+        ] : [
+          h('div', { class: 'form-grid' }, field('Freigabelink (mit Recht zum Hochladen)', f.shareUrl), field('Passwort der Freigabe', f.sharePass)),
+          h('p', { class: 'small muted' }, 'In der Nextcloud den Ordner teilen, „Link teilen“ wählen und „Hochladen erlauben“ oder „Dateiablage“ einstellen. Alle Fotos landen direkt in diesem Ordner, Datum und Party stehen im Dateinamen.'),
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: testLogin }, 'Freigabelink testen')),
+          note,
+        ],
+        h('div', { class: 'small' }, c.enabled
+          ? `Stand: ${st.done} von ${st.photos} Fotos hochgeladen${waiting ? `, ${waiting} warten` : ''}${st.lastDone ? `, zuletzt ${fmtDateTime(st.lastDone)}` : ''}.`
+          : 'Die Sicherung ist ausgeschaltet.'),
+        st.lastError ? h('div', { class: 'err' }, `Letzter Fehler: ${st.lastError}`) : null,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveCloud()) renderCloud(el, await get('/admin/nextcloud')); } }, 'Nextcloud speichern'),
+          c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/nextcloud/retry'), 'Wird erneut versucht.'); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud')), 1500); } }, 'Jetzt erneut versuchen') : null,
+          c.enabled && st.done + waiting < st.photos ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { const r = await run(() => post('/admin/nextcloud/backfill')); if (r) { toast(`${r.count} Fotos eingereiht.`); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud')), 1500); } } }, 'Bisherige Fotos nachholen') : null));
+    }
+    draw();
   }
 
   const views = { uebersicht, fotos, protokoll, geraete, drucker, party, einstellungen };
