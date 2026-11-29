@@ -1,0 +1,8 @@
+# Bekannte Falschmeldungen der Geheimnis-Prüfung. Jede Zeile gilt für genau eine Stelle in genau einem Commit.
+#
+# Erfundener Freigabe-Code "AbCd…" in einem Test (backend/test/nextcloud.test.js) im alten Branch "nextcloud".
+# Kein echtes Geheimnis: Der Code gehört zu keiner Nextcloud und wurde im gemergten Stand ersetzt.
+# Die Prüfung liest alle Branches, deshalb schlägt sie auf den alten Commit an.
+# Sobald der Branch "nextcloud" gelöscht ist, können diese beiden Zeilen wieder weg.
+08bac7d69ea71c57f88d6fcb6102818629deb0ea:backend/test/nextcloud.test.js:generic-api-key:95
+08bac7d69ea71c57f88d6fcb6102818629deb0ea:backend/test/nextcloud.test.js:generic-api-key:96

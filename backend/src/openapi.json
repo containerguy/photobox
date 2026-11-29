@@ -968,6 +968,100 @@
           }
         }
       }
+    },
+    "/admin/nextcloud": {
+      "get": {
+        "summary": "Nextcloud-Sicherung: Einstellungen (ohne Passwörter) und Stand",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "summary": "Nextcloud-Sicherung einstellen",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "enabled, mode (user|share), url, user, pass, folder, dayFolders, shareUrl, sharePass. Leeres Passwort = unverändert.",
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
+    "/admin/nextcloud/test": {
+      "post": {
+        "summary": "Anmeldung bzw. Freigabelink testen",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/nextcloud/folders": {
+      "get": {
+        "summary": "Ordner in der Nextcloud auflisten (Parameter path)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/nextcloud/retry": {
+      "post": {
+        "summary": "Wartende und fehlgeschlagene Uploads sofort erneut versuchen",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/nextcloud/backfill": {
+      "post": {
+        "summary": "Alle vorhandenen Fotos zum Hochladen einreihen",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }

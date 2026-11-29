@@ -25,6 +25,7 @@ const DEFAULTS = {
   diskCritFreePct: 5,        // zweite, dringende Warnung
   diskWarnMail: '',          // Empfänger der Warnung (leer = Absenderadresse der Fotobox)
   diskLevel: 0,              // zuletzt gemeldete Stufe (intern)
+  nextcloud: {},             // Sicherung in die Nextcloud, siehe nextcloud.js (eigene Prüfung, Passwort verschlüsselt)
   uiTheme: 'standard',       // Aussehen der Oberfläche, siehe UI_THEMES
   uiAccent: '',              // eigene Akzentfarbe als #RRGGBB (leer = Farbe des gewählten Aussehens)
   ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
@@ -85,7 +86,7 @@ function get(key) {
 }
 
 // Schlüssel mit eigener Prüfung (printers.js). Sie lassen sich nicht über update() setzen.
-const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
@@ -138,6 +139,7 @@ function uiView(s = getAll()) {
 function publicView() {
   const s = getAll();
   s.mail = { ...s.mail, pass: '', passSet: !!s.mail.pass };
+  delete s.nextcloud; // hat eine eigene Ansicht ohne Passwörter (nextcloud.view)
   return s;
 }
 
