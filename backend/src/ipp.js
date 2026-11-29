@@ -40,6 +40,9 @@ const setPinLookup = (fn) => { pinLookup = fn; };
 function tlsConnect(t, timeout) {
   return new Promise((resolve, reject) => {
     // Die Kette lässt sich bei einem selbst ausgestellten Zertifikat nicht prüfen. Geprüft wird der gemerkte Fingerabdruck.
+    // Die Prüfung gegen Zertifizierungsstellen ist hier bewusst aus. An ihre Stelle tritt gleich darunter der Vergleich
+    // mit dem gemerkten Fingerabdruck. Ungeschützt ist nur der allererste Kontakt, wie bei SSH.
+    // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
     const sock = tls.connect({ host: t.hostname, port: t.port, servername: net.isIP(t.hostname) ? undefined : t.hostname, rejectUnauthorized: false });
     const timer = setTimeout(() => sock.destroy(new Error('Drucker antwortet nicht')), timeout);
     sock.once('error', (e) => { clearTimeout(timer); reject(e); });
