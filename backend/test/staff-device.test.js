@@ -115,3 +115,45 @@ test('Keine Bremse für Angemeldete beim Fotografieren, Drucken und Verschicken,
   assert.strictEqual(run('emergency', admin, 6), 2, 'Notfall-Zugang bleibt für alle begrenzt');
   assert.strictEqual(run('join', admin, 6), 2);
 });
+
+test('Angemeldet mit einem Gerät, das früher per Code beigetreten ist: keine Limits, keine Anzeige, auch bei gesperrtem Zugang', async () => {
+  const party = activeParty();
+  const j = await call('POST', '/devices/join', { body: { code: party.code } });
+  assert.strictEqual(j.status, 200);
+  const id = j.body.token.split('.')[0];
+  db.prepare('UPDATE devices SET prints_used = 99, mails_used = 99 WHERE id = ?').run(id);
+  // Ohne Anmeldung: ganz normaler Gast mit verbrauchtem Limit
+  let info = await call('GET', '/info', { token: j.body.token });
+  assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed], [false, 99]);
+  const s = login('Zoë');
+  db.prepare('UPDATE sessions SET given = ? WHERE name = ?').run('Zoë', 'Zoë');
+  info = await call('GET', '/info', { cookie: s.cookie, token: j.body.token });
+  assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed, info.body.device.mailsUsed, info.body.user.given], [true, 0, 0, 'Zoë']);
+  db.prepare('UPDATE parties SET guest_open = 0').run();
+  try {
+    info = await call('GET', '/info', { cookie: s.cookie, token: j.body.token });
+    assert.strictEqual(info.body.party.open, true);
+    assert.strictEqual((await call('PUT', '/devices/me/name', { cookie: s.cookie, token: j.body.token, body: { name: 'Zoë' } })).status, 200);
+    assert.strictEqual((await call('PUT', '/devices/me/name', { token: j.body.token, body: { name: 'x' } })).status, 403, 'ohne Anmeldung bleibt der Zugang zu');
+  } finally { db.prepare('UPDATE parties SET guest_open = 1').run(); }
+  s.end();
+  info = await call('GET', '/info', { token: j.body.token });
+  assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed], [false, 99], 'nach der Abmeldung gelten die Limits wieder');
+});
+
+test('Der gemerkte Name wandert beim Beitritt ohne Code mit', async () => {
+  const s = login('Grace');
+  const j = await call('POST', '/devices/join', { cookie: s.cookie, body: { name: 'Grace <b>' } });
+  assert.strictEqual(j.body.device.nick, 'Grace b');
+  s.end();
+});
+
+test('Vorname aus der Anmeldung', () => {
+  const { firstName } = require('../src/auth');
+  assert.strictEqual(firstName({ given_name: ' Zoë ', name: 'Doe, Zoë' }), 'Zoë');
+  assert.strictEqual(firstName({ name: 'Zoë Doe' }), 'Zoë');
+  assert.strictEqual(firstName({ name: 'Doe, Zoë Maria' }), 'Zoë');
+  assert.strictEqual(firstName({ name: 'zoe@example.org' }), '');
+  assert.strictEqual(firstName({ name: '<script>' }), 'script');
+  assert.strictEqual(firstName({}), '');
+});

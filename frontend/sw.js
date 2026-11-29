@@ -1,6 +1,6 @@
 // Service Worker: hält nur die App-Hülle bereit, damit die Fotobox als App startet.
 // API-Aufrufe und Fotos gehen immer direkt ans Backend und werden nie zwischengespeichert.
-const CACHE = 'fotobox-v16';
+const CACHE = 'fotobox-v17';
 const SHELL = ['/', '/css/app.css', '/config.js', '/js/app.js', '/js/ui.js', '/js/api.js', '/js/photo.js', '/js/layout.js', '/js/theme.js',
   '/js/views/start.js', '/js/views/gast.js', '/js/views/box.js', '/js/views/anmelden.js', '/js/views/foto.js', '/js/views/admin.js', '/js/views/recht.js',
   '/icons/icon-192.png'];
