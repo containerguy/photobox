@@ -95,6 +95,7 @@ r.get('/info', (req, res) => {
     party: p ? { name: p.name, dateLabel: p.date_label, open: partyOpen(p) } : null,
     limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
     mail: mailer.mailReady(),
+    box: s.boxEnabled !== false,
     layout: layoutInfo(s),
     login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
     device: req.device ? { kind: req.device.kind, name: req.device.name, printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
@@ -126,6 +127,7 @@ r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
 
 // Box-Tablet mit Kopplungscode aus dem Admin koppeln
 r.post('/devices/pair', limit('pair', 10, 10 * 60_000), (req, res) => {
+  if (settings.get('boxEnabled') === false) return fail(res, 403, 'Die Box-Ansicht ist gerade ausgeschaltet.', 'box_off');
   const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
   // Der Kopplungscode hat nur 6 Ziffern. Deshalb zusätzlich eine Obergrenze über alle Adressen hinweg.
   if (!hit('pair-global', 40, 10 * 60_000)) return fail(res, 429, 'Zu viele Kopplungsversuche. Bitte in ein paar Minuten erneut versuchen.');

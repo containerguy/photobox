@@ -6,6 +6,7 @@
 
 const crypto = require('crypto');
 const cfg = require('./config');
+const settings = require('./settings');
 const { db, now, newId, sha256, activeParty } = require('./db');
 const { sign, safeEqual, isLan } = require('./security');
 
@@ -79,6 +80,7 @@ function readDevice(req, res, next) {
 }
 
 // Middleware: Gerät oder Admin nötig. Prüft Sperre und (für Gäste) ob die Party offen ist.
+const BOX_OFF = 'Die Box-Ansicht ist gerade ausgeschaltet.';
 function requireDevice(kinds = ['gast', 'box']) {
   return (req, res, next) => {
     if (!req.device && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) {
@@ -89,6 +91,8 @@ function requireDevice(kinds = ['gast', 'box']) {
     if (!d) return res.status(401).json({ error: 'Gerät nicht angemeldet', code: 'no_device' });
     if (d.blocked) return res.status(403).json({ error: 'Dieses Gerät wurde gesperrt.', code: 'blocked' });
     if (!kinds.includes(d.kind)) return res.status(403).json({ error: 'Nicht erlaubt' });
+    // Der Admin kann die Box-Ansicht abschalten. Gekoppelte Tablets bleiben gekoppelt, dürfen aber nichts mehr auslösen.
+    if (d.kind === 'box' && settings.get('boxEnabled') === false) return res.status(403).json({ error: BOX_OFF, code: 'box_off' });
     if (d.kind === 'gast') {
       const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
       if (!partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });

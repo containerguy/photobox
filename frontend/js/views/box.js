@@ -10,6 +10,7 @@ const IDLE_MS = 90_000; // ohne Eingabe zurück zum Live-Bild
 export default async function box(root) {
   let info;
   try { info = await get('/info'); } catch (e) { mount(root, message(e.message)); return; }
+  if (info.box === false) { mount(root, message(BOX_OFF)); return; }
   if (!info.device || info.device.kind !== 'box') { pairScreen(root); return; }
   if (info.device.blocked) { mount(root, message('Dieses Tablet wurde gesperrt.')); return; }
 
@@ -50,9 +51,24 @@ export default async function box(root) {
   let editor = null;
   const canChoose = () => info.layout.designs.length > 1 || info.layout.orientation === 'wahl' || info.layout.text.choice;
 
+  // Der Admin hat die Box-Ansicht abgeschaltet: Kamera aus, neutraler Hinweis. Beim Einschalten genügt Neuladen.
+  let off = false;
+  function switchOff() {
+    if (off) return;
+    off = true;
+    screen = 'aus';
+    keyHandler = null;
+    clearTimeout(idleTimer); clearTimeout(pollTimer); clearInterval(countTimer); clearInterval(watchTimer);
+    if (editor) { editor.stop(); editor = null; }
+    stopCamera();
+    mount(root, message(BOX_OFF, () => location.reload()));
+  }
+  const watchTimer = setInterval(() => { if (document.visibilityState === 'visible') refreshLayout(); }, 60_000);
+
   // Hat der Admin Designs oder Format geändert, übernimmt die Box das beim nächsten Live-Bild
   function refreshLayout() {
     get('/info').then((i) => {
+      if (i.box === false) { switchOff(); return; }
       info.party = i.party; info.mail = i.mail;
       if (JSON.stringify(i.layout) === JSON.stringify(info.layout)) return;
       info.layout = i.layout;
@@ -179,7 +195,7 @@ export default async function box(root) {
     try {
       const photo = await uploadPhoto(blob, look);
       if (screen === 'upload') result(photo);
-    } catch (e) { if (screen === 'upload') uploadFailed(blob, e); }
+    } catch (e) { if (e.code === 'box_off') switchOff(); else if (screen === 'upload') uploadFailed(blob, e); }
   }
 
   // Upload fehlgeschlagen: Meldung bleibt stehen, das Foto geht nicht verloren.
@@ -386,22 +402,25 @@ export default async function box(root) {
 
   return () => {
     stopCamera();
-    clearTimeout(idleTimer); clearTimeout(pollTimer); clearInterval(countTimer);
+    clearTimeout(idleTimer); clearTimeout(pollTimer); clearInterval(countTimer); clearInterval(watchTimer);
     window.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVisible);
     try { if (wakeLock) wakeLock.release(); } catch { /* egal */ }
   };
 }
 
-function message(text) {
+const BOX_OFF = 'Die Box-Ansicht ist gerade ausgeschaltet. Fotos gehen weiter mit dem eigenen Handy über den QR-Code.';
+
+function message(text, onRetry) {
   return h('div', { class: 'box' }, h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
     icon('camera', 56, '#fff'),
     h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Fotobox'),
     h('p', { class: 'muted', style: { fontSize: '18px', maxWidth: '520px' } }, text),
-    h('a', { class: 'btn btn-ghost', href: '#/' }, 'Zur Startseite')));
+    h('div', { class: 'row', style: { justifyContent: 'center' } },
+      onRetry ? h('button', { class: 'btn btn-primary', onclick: onRetry }, 'Erneut prüfen') : null,
+      h('a', { class: 'btn btn-ghost', href: '#/' }, 'Zur Startseite'))));
 }
 
-// Tablet einmalig koppeln
 function pairScreen(root) {
   const err = h('div', { class: 'err', role: 'alert' });
   const code = h('input', { class: 'input', inputmode: 'numeric', maxlength: 7, autocomplete: 'one-time-code', placeholder: '6 Ziffern', 'aria-label': 'Kopplungscode',

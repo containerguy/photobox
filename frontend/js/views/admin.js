@@ -451,6 +451,7 @@ export default async function admin(root, { match }) {
     const f = {
       maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
       partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
+      boxEnabled: chk(s.boxEnabled !== false),
       approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays),
       bannerText: txt(s.bannerText, { maxlength: 80 }),
       bannerMode: h('select', { class: 'input' }, [['party', 'Name und Datum (Vorlage oben)'], ['datum', 'Nur Datum']].map(([v, t]) => h('option', { value: v, selected: s.bannerMode === v }, t))),
@@ -479,6 +480,7 @@ export default async function admin(root, { match }) {
       return run(() => put('/admin/settings', {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
+        boxEnabled: f.boxEnabled.checked,
         approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value,
         designs: designBoxes.every((x) => x.box.checked) ? [] : designBoxes.filter((x) => x.box.checked).map((x) => x.d.id),
         defaultDesign: defaultDesign.value, bannerText: f.bannerText.value, bannerMode: f.bannerMode.value, bannerChoice: f.bannerChoice.checked,
@@ -496,6 +498,9 @@ export default async function admin(root, { match }) {
             field('Abzüge pro Party (Gäste gesamt)', f.partyPrintLimit), field('Mails pro Party gesamt', f.partyMailLimit), field('Empfänger pro Mail', f.maxRecipients)),
           h('label', { class: 'check' }, f.approve, h('span', null, 'Drucke von Gäste-Handys außerhalb des Heimnetzes erst nach meiner Freigabe drucken')),
           h('p', { class: 'small muted' }, 'Die Box am Tablet hat kein Drucklimit. Ein SELPHY-Set reicht je nach Größe für 36, 54 oder 108 Abzüge.')),
+        panel('Box-Ansicht fürs Tablet',
+          h('label', { class: 'check' }, f.boxEnabled, h('span', null, 'Box-Ansicht aktiv')),
+          h('p', { class: 'small muted' }, 'Ausgeschaltet verschwindet die Box-Ansicht von der Startseite. Gekoppelte Tablets zeigen nur noch einen Hinweis und können keine Fotos aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten. Die Gästeseite auf den Handys läuft unverändert weiter.')),
         panel('Abzug: Banner, Designs und Format',
           h('div', { class: 'form-grid' }, field('Text auf dem Banner ({party} = Name der Party, {datum} = Datum)', f.bannerText), field('Voreingestellter Text', f.bannerMode)),
           h('label', { class: 'check' }, f.bannerChoice, h('span', null, 'Gäste dürfen zwischen „Name und Datum“ und „Nur Datum“ wählen')),
