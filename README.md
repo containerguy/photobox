@@ -195,12 +195,12 @@ Unter „Einstellungen“ gibt es den Bereich „Nextcloud: Fotos ohne Banner si
 
 ## Am PC ausprobieren und testen
 
-Braucht nur Node.js 20 oder neuer. Im Testmodus wird nichts gedruckt und keine Mail verschickt.
+Braucht nur Node.js 22 oder neuer. Im Testmodus wird nichts gedruckt und keine Mail verschickt.
 
 ```
 cd backend
 npm install
-npm test          # Tests für den Druck per IPP gegen einen nachgebauten Drucker
+npm test          # alle Tests: Druck gegen einen nachgebauten Drucker, Anmeldung, Angriffstests gegen den laufenden Server
 npm run dev       # Testmodus auf http://localhost:3000
 ```
 
@@ -224,7 +224,7 @@ Nur wenn der Drucker nicht per WLAN angesprochen werden kann, gibt es den Weg ü
 - Limits pro Handy, pro IP und pro Party für Drucke und Mails. Optional werden Drucke von außerhalb des Heimnetzes erst nach Freigabe gedruckt.
 - Fotos sind nur über signierte, ablaufende Links erreichbar. Metadaten (EXIF, GPS, Gerätename) werden beim Hochladen entfernt.
 - Zu jedem Upload steht die IP-Adresse im internen Protokoll. Sie ist nur in der Verwaltung sichtbar, nie im Foto und nie für Gäste. Hinter dem Nginx Proxy Manager kommt die echte Adresse aus `X-Forwarded-For` (siehe `trustProxy` bzw. `FOTOBOX_TRUST_PROXY`).
-- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht Protokoll, erledigte Druck- und Mailaufträge und Gäste-Geräte, die sich so lange nicht gemeldet haben, nach 90 Tagen (alles einstellbar).
+- Mailadressen werden nach dem Versand gelöscht und stehen im Protokoll nur gekürzt. IP-Adressen werden nach 7 Tagen gekürzt, Fotos nach 30 Tagen gelöscht, Protokoll, erledigte Druck- und Mailaufträge und Gäste-Geräte, die sich so lange nicht gemeldet haben, nach 90 Tagen (alles einstellbar).
 - Das SMTP-Passwort und das Nextcloud-Passwort liegen verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel aus `data/secret.key`). Wer nur die Datenbank oder ein Backup davon hat, kann sie nicht lesen. `secret.key` gehört deshalb nicht ins selbe Backup wie die Datenbank, oder das Backup muss geschützt liegen.
 - Der Notfall-Admin gilt ausschließlich im Heimnetz. Von außen zählt seine Anmeldung gar nicht, auch nicht für Fotos und Dateien.
 - Helfer sehen keine IP-Adressen. Rate-Limits zählen bei IPv6 pro /64-Netz.
@@ -237,7 +237,7 @@ Bei jedem Push auf `main`, in jedem Pull Request und zusätzlich jeden Montag la
 
 | Prüfung | Werkzeug | Scheitert bei |
 | --- | --- | --- |
-| Tests, Syntax der Web-UI | `npm test` | fehlgeschlagenem Test |
+| Tests, Syntax der Web-UI, Angriffstests gegen den laufenden Server | `npm test` | fehlgeschlagenem Test |
 | Container bauen und starten | Docker | Image baut nicht, wird nicht `healthy` oder läuft als root |
 | Geheimnisse im Repo, ganze Historie | gitleaks | jedem Fund |
 | Bekannte Lücken in Node-Paketen | `npm audit`, Signaturprüfung | Stufe „high“ oder höher |
@@ -247,8 +247,14 @@ Bei jedem Push auf `main`, in jedem Pull Request und zusätzlich jeden Montag la
 
 Die Stückliste (SBOM) wird in jedem Lauf im Format CycloneDX erzeugt, einmal für die Node-Pakete und einmal für das ganze Image. Sie hängt als Artefakt `sbom` am Lauf „Sicherheit“. Dependabot schlägt wöchentlich Updates für Node-Pakete, das Basis-Image und die Actions vor.
 
+Die Angriffstests (`backend/test/angriff.test.js`) starten die Fotobox als eigenen Prozess und versuchen, was nicht gehen darf: Verwaltung ohne Anmeldung oder als Helfer, fremde Seitenaufrufe (CSRF, CORS), Notfall-Zugang von außen, fremde Fotos, präparierte Uploads (falscher Typ, Bildbombe, Aufnahmedaten), Ausbruch aus dem Fotoordner, umgebaute Links, Skripte, SQL, Mail-Kopfzeilen und das Raten von Codes.
+
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern direkt an den Betreiber.
 
 ## Noch nicht am echten Gerät geprüft
 
-Der Druck per IPP ist gegen einen nachgebauten Drucker getestet, noch nicht gegen einen echten SELPHY CP1500. Beim ersten Test am Gerät bitte auf zwei Dinge achten: ob der Abzug randlos und vollständig ist, und ob die Fehlermeldungen des Druckers richtig erkannt werden. Unbekannte Meldungen zeigt die Verwaltung im Wortlaut an.
+- **SELPHY CP1500:** Der Druck per IPP ist gegen einen nachgebauten Drucker getestet, noch nicht gegen das echte Gerät. Beim ersten Test darauf achten, ob der Abzug randlos und vollständig ist, ob die Fehlermeldungen des Druckers richtig erkannt werden (unbekannte zeigt die Verwaltung im Wortlaut) und ob der Drucker nach einem Neustart mitten im Druck seine Auftragsliste nennt (siehe „Druck übersteht Neustarts“).
+- **Epson ET-2720:** Testdruck über `ipps://` steht aus.
+- **Entra ID:** Die Anmeldung lief einmal echt. Nach dem Umstieg auf openid-client 6 und für „Angemeldet ohne Code“ ist sie nur gegen einen nachgebauten Anmeldedienst getestet.
+- **Mailversand und Nextcloud:** Nur im Testmodus und gegen nachgebaute Gegenstellen geprüft, noch nicht gegen den echten Mailserver und die echte Nextcloud.
+- **Hinter dem Nginx Proxy Manager:** Die Angriffstests laufen direkt gegen die App. Ob der Proxy die Besucher-IP richtig weiterreicht (`FOTOBOX_TRUST_PROXY`), zeigt das Protokoll in der Verwaltung: Dort muss bei Zugriffen von außen die öffentliche Adresse stehen, nicht die des Proxys.
