@@ -156,6 +156,7 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 ## Nicht in Suchmaschinen
 
 Der Party-Code steht in der Adresse hinter dem `#` (`/#/p/CODE`). Diesen Teil schickt der Browser nie an einen Server, und er wird nach dem Beitritt sofort aus Adresszeile und Verlauf entfernt. Jede Antwort der Fotobox trägt `X-Robots-Tag: noindex, nofollow, noarchive` und `Referrer-Policy: no-referrer`, die Seite zusätzlich das passende `meta`-Tag. Die `robots.txt` sperrt nur `/api/`. Die Startseite bleibt bewusst abrufbar, weil Suchmaschinen ein `noindex` nur sehen, wenn sie die Seite laden dürfen. Der Code gilt nur für eine Party und endet mit „Gäste-Zugang bis“.
+
 ## Druck übersteht Neustarts
 
 Jeder Abzug eines Druckauftrags steht einzeln in der Datenbank (Tabelle `print_copies`). Startet der Container mitten im Druck neu, macht die Fotobox dort weiter, wo sie war: Fertige Abzüge werden nicht wiederholt, fehlende werden nachgedruckt. Jede Sendung an den Drucker trägt einen eigenen Namen. War beim Absturz unklar, ob der Drucker eine Sendung noch bekommen hat, fragt die Fotobox ihn per IPP nach diesem Namen und druckt nur dann neu, wenn er sie nicht kennt. Ist der Drucker in dem Moment nicht erreichbar, wartet der Auftrag. Drucker, die keine Auftragsliste führen, bekommen eine unklare Sendung noch einmal. Dabei kann im ungünstigsten Fall ein Abzug doppelt herauskommen, es fehlt aber keiner.
