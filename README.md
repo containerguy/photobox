@@ -167,7 +167,7 @@ Jeder Abzug eines Druckauftrags steht einzeln in der Datenbank (Tabelle `print_c
 
 ## Angemeldet ohne Code
 
-Wer als Admin oder Helfer angemeldet ist, braucht auf diesem Gerät keinen Party-Code und keinen Kopplungscode: Gästeseite und Box-Ansicht öffnen sich direkt. Das gilt genau so lange wie die Anmeldung (12 Stunden oder bis zum Abmelden) und nur in diesem Browser. Danach fragt das Gerät wieder nach dem Code. Für Angemeldete gelten keine Limits: nicht für Fotos, Abzüge und Mails pro Gerät, nicht für das Mail-Kontingent der Party und keine Bremse bei vielen Aufnahmen hintereinander. Sie kommen auch bei gesperrtem Gäste-Zugang hinein. Gäste behalten ihre Limits. Ein Tablet, das dauerhaft als Fotobox laufen soll, wird weiter mit dem Kopplungscode gekoppelt.
+Wer als Admin oder Helfer angemeldet ist, braucht auf diesem Gerät keinen Party-Code und keinen Kopplungscode: Gästeseite und Box-Ansicht öffnen sich direkt. Das gilt genau so lange wie die Anmeldung (12 Stunden oder bis zum Abmelden) und nur in diesem Browser. Danach fragt das Gerät wieder nach dem Code. Für Angemeldete gelten keine Limits: nicht für Fotos, Abzüge und Mails pro Gerät, nicht für das Mail-Kontingent der Party und keine Bremse bei vielen Aufnahmen hintereinander. Sie kommen auch bei gesperrtem Gäste-Zugang hinein. Gäste behalten ihre Limits. Ein Tablet, das dauerhaft als Fotobox laufen soll, wird weiter mit dem Kopplungscode gekoppelt. Das gilt auch auf einem Handy, das vorher schon mit dem Party-Code beigetreten ist. Ist noch kein Name eingetragen, steht auf der Gästeseite der Vorname aus der Anmeldung. Er lässt sich ändern oder löschen.
 
 ## Impressum und Datenschutz
 

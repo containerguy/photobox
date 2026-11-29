@@ -94,7 +94,8 @@ r.get('/health', (req, res) => {
 // ---------- Info ----------
 r.get('/info', (req, res) => {
   const s = settings.getAll();
-  const staffDev = !!(req.device && req.device.staff_sid);
+  // Wer angemeldet ist, hat auf jedem seiner Geräte keine Limits, auch auf einem, das früher mit Code beigetreten ist
+  const staffDev = !!(req.device && (req.device.staff_sid || isStaff(req)));
   const p = req.device && req.device.kind === 'gast' && !staffDev ? db.prepare('SELECT * FROM parties WHERE id = ?').get(req.device.party_id) : activeParty();
   res.json({
     party: p ? { name: p.name, dateLabel: partydate.dateLabel(p), open: partyOpen(p) || staffDev } : null,
@@ -105,7 +106,7 @@ r.get('/info', (req, res) => {
     layout: layoutInfo(s),
     login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
     device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: staffDev ? 0 : req.device.prints_used, mailsUsed: staffDev ? 0 : req.device.mails_used, blocked: !!req.device.blocked, staff: staffDev } : null,
-    user: req.user ? { name: req.user.name, role: req.user.role } : null,
+    user: req.user ? { name: req.user.name, given: req.user.given || '', role: req.user.role } : null,
   });
 });
 
@@ -120,7 +121,7 @@ r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   if (!code && isStaff(req)) {
     const party = activeParty();
     if (!party) return fail(res, 403, 'Gerade läuft keine Party.', 'party_closed');
-    const sd = staffDevice('gast', req, party.id);
+    const sd = staffDevice('gast', req, party.id, req.body && req.body.name);
     if (sd.created) logEvent({ partyId: party.id, deviceId: sd.id, actor: req.user.name, ip: req.ip, action: 'beigetreten', detail: 'ohne Code, über die Anmeldung' });
     return res.json({ token: sd.token, device: { name: sd.name, nick: sd.nick || '' } });
   }
@@ -194,7 +195,7 @@ r.post(
   express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '15mb' }),
   async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, 'Kein Bild empfangen (JPEG, PNG oder WebP).');
-    if (req.device && !hit(`upload-dev|${req.device.id}`, 20, 5 * 60_000)) return fail(res, 429, 'Zu viele Fotos in kurzer Zeit. Kurz warten.');
+    if (req.device && !isStaff(req) && !hit(`upload-dev|${req.device.id}`, 20, 5 * 60_000)) return fail(res, 429, 'Zu viele Fotos in kurzer Zeit. Kurz warten.');
     const party = req.party;
     if (!party) return fail(res, 409, 'Es ist keine Party aktiv.');
     const id = newId(12);
@@ -224,7 +225,7 @@ r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(),
   const p = loadPhoto(req, res);
   if (!p) return;
   // Jeder Aufruf rechnet ein Bild neu: pro Gerät begrenzen (viele Gäste teilen sich oft eine Adresse)
-  if (req.device && !hit(`layout-dev|${req.device.id}`, 40, 5 * 60_000)) return fail(res, 429, 'Zu viele Änderungen in kurzer Zeit. Kurz warten.');
+  if (req.device && !isStaff(req) && !hit(`layout-dev|${req.device.id}`, 40, 5 * 60_000)) return fail(res, 429, 'Zu viele Änderungen in kurzer Zeit. Kurz warten.');
   if (rendering.has(p.id)) return fail(res, 409, 'Der Abzug wird gerade neu erzeugt. Bitte kurz warten.');
   const b = req.body || {};
   const s = settings.getAll();
@@ -286,7 +287,7 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
   const d = req.device;
   let needsApproval = false;
   // Limits gelten für Gäste, nicht für angemeldete Admins und Helfer
-  if (d && d.kind === 'gast' && !d.staff_sid) {
+  if (d && d.kind === 'gast' && !isStaff(req)) {
     if (d.prints_used + copies > s.guestPrintLimit) {
       logEvent({ partyId: p.party_id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'abgewiesen', photoId: p.id, detail: `Drucklimit erreicht (${d.prints_used}/${s.guestPrintLimit})` });
       return fail(res, 429, `Pro Handy sind ${s.guestPrintLimit} Abzüge möglich. Frag den Gastgeber, wenn du mehr willst.`, 'limit');
@@ -323,10 +324,10 @@ r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req
   const bad = list.find((x) => !validEmail(x));
   if (bad) return fail(res, 400, `„${bad}“ sieht nicht wie eine Mailadresse aus.`);
   const d = req.device;
-  if (d && d.kind === 'gast' && !d.staff_sid && d.mails_used + 1 > s.guestMailLimit) {
+  if (d && d.kind === 'gast' && !isStaff(req) && d.mails_used + 1 > s.guestMailLimit) {
     return fail(res, 429, `Pro Handy sind ${s.guestMailLimit} Mails möglich.`, 'limit');
   }
-  if (d && d.kind === 'box' && !d.staff_sid && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');
+  if (d && d.kind === 'box' && !isStaff(req) && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');
   const partyMails = db.prepare('SELECT COUNT(*) AS c FROM mails m JOIN photos ph ON ph.id = m.photo_id WHERE ph.party_id = ?').get(p.party_id).c;
   if (!isStaff(req) && partyMails + 1 > s.partyMailLimit) return fail(res, 429, 'Das Mail-Kontingent der Party ist aufgebraucht.');
   if (d) db.prepare('UPDATE devices SET mails_used = mails_used + 1 WHERE id = ?').run(d.id);

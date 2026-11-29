@@ -146,6 +146,10 @@ if (!deviceCols.includes('nick')) db.exec('ALTER TABLE devices ADD COLUMN nick T
 // Gerät, das ein angemeldeter Admin oder Helfer ohne Code bekommen hat. Es gilt nur zusammen mit genau dieser Anmeldung.
 if (!deviceCols.includes('staff_sid')) db.exec('ALTER TABLE devices ADD COLUMN staff_sid TEXT');
 
+// Vorname aus der Anmeldung, für die Gästeseite der Angemeldeten
+const sessionCols = db.prepare("SELECT name FROM pragma_table_info('sessions')").all().map((c) => c.name);
+if (!sessionCols.includes('given')) db.exec('ALTER TABLE sessions ADD COLUMN given TEXT');
+
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');

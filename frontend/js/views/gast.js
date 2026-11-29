@@ -8,6 +8,9 @@ import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo
 const MAIL_KEY = 'fotobox-mail';
 const NAME_MAX = 30;
 
+const AUTO_KEY = 'fotobox-name-auto';
+const autoName = () => { try { return localStorage.getItem(AUTO_KEY) || ''; } catch { return ''; } };
+const setAutoName = (v) => { try { localStorage.setItem(AUTO_KEY, v); } catch { /* privater Modus */ } };
 let staffTried = false; // höchstens ein Versuch pro Aufruf der Seite, damit nichts im Kreis läuft
 
 export default async function gast(root, { match, mode }) {
@@ -32,7 +35,7 @@ export default async function gast(root, { match, mode }) {
     // Angemeldet (Admin oder Helfer): dieses Gerät braucht keinen Code, solange die Anmeldung gilt
     staffTried = true;
     try {
-      const r = await post('/devices/join', {}, { noDevice: true });
+      const r = await post('/devices/join', { name: savedName() }, { noDevice: true });
       if (r.token) setToken(r.token);
       return gast(root, {});
     } catch (e) { return mount(root, closed(e.message)); }
@@ -43,6 +46,12 @@ export default async function gast(root, { match, mode }) {
   if (!info.party || !info.party.open) return mount(root, closed('Der Gäste-Zugang ist gerade geschlossen.'));
   if (info.ui) applyUi(info.ui);
   let nick = info.device.nick || '';
+  // Angemeldet und noch kein Name: einmal den Vornamen aus der Anmeldung eintragen. Wer ihn löscht, bekommt ihn nicht wieder.
+  const given = (info.user && info.user.given) || '';
+  if (given && autoName() !== given) {
+    if (!nick && !savedName()) { try { nick = (await put('/devices/me/name', { name: given })).nick || ''; } catch { /* dann eben ohne Namen */ } }
+    setAutoName(given);
+  }
   rememberName(nick || savedName());
 
   let printsUsed = info.device.printsUsed;

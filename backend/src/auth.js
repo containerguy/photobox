@@ -69,7 +69,7 @@ function createDevice(kind, req, partyId, nick = '') {
 
 // Gerät für einen angemeldeten Admin oder Helfer, ohne Code. Pro Anmeldung und Art gibt es genau eines:
 // Beim erneuten Öffnen bekommt es nur einen neuen Schlüssel. Ohne die Anmeldung ist es wertlos (siehe readDevice).
-function staffDevice(kind, req, partyId) {
+function staffDevice(kind, req, partyId, nick = '') {
   const sid = req.user.sidHash;
   const old = db.prepare('SELECT * FROM devices WHERE staff_sid = ? AND kind = ?').get(sid, kind);
   if (old) {
@@ -77,7 +77,7 @@ function staffDevice(kind, req, partyId) {
     db.prepare('UPDATE devices SET token_hash = ?, party_id = ?, last_seen = ?, last_ip = ? WHERE id = ?').run(sha256(secret), partyId, now(), req.ip, old.id);
     return { id: old.id, token: `${old.id}.${secret}`, name: old.name, nick: old.nick, created: false };
   }
-  const d = createDevice(kind, req, partyId);
+  const d = createDevice(kind, req, partyId, nick);
   const name = `${d.name} · ${String(req.user.name || req.user.user).slice(0, 40)}`;
   db.prepare('UPDATE devices SET staff_sid = ?, name = ? WHERE id = ?').run(sid, name, d.id);
   return { ...d, name, created: true };
@@ -129,8 +129,10 @@ function requireDevice(kinds = ['gast', 'box']) {
     if (d.kind === 'box' && settings.get('boxEnabled') === false) return res.status(403).json({ error: BOX_OFF, code: 'box_off' });
     if (d.kind === 'gast') {
       // Angemeldete Admins und Helfer folgen der aktiven Party und kommen auch bei gesperrtem Gäste-Zugang hinein
-      const p = d.staff_sid ? activeParty() : db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
-      if (d.staff_sid ? !p : !partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
+      // Das gilt auch, wenn das Gerät früher einmal mit einem Code beigetreten ist.
+      const staff = !!d.staff_sid || isStaff(req);
+      const p = staff ? activeParty() : db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
+      if (staff ? !p : !partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
       req.party = p;
     } else {
       req.party = activeParty();
@@ -140,10 +142,10 @@ function requireDevice(kinds = ['gast', 'box']) {
 }
 
 // ---------- Admin-Sitzungen ----------
-function createSession(res, req, { user, name, role }) {
+function createSession(res, req, { user, name, role, given = '' }) {
   const sid = crypto.randomBytes(32).toString('base64url');
-  db.prepare('INSERT INTO sessions (id_hash,user,name,role,created_at,expires_at) VALUES (?,?,?,?,?,?)')
-    .run(sha256(sid), user, name, role, now(), now() + SESSION_TTL);
+  db.prepare('INSERT INTO sessions (id_hash,user,name,role,given,created_at,expires_at) VALUES (?,?,?,?,?,?,?)')
+    .run(sha256(sid), user, name, role, cleanNick(given) || null, now(), now() + SESSION_TTL);
   setCookie(res, req, SESSION_COOKIE, sid, SESSION_TTL);
 }
 
@@ -153,7 +155,7 @@ function readSession(req, res, next) {
     const s = db.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?').get(sha256(sid), now());
     // Der Notfall-Admin gilt nur im Heimnetz. Von außen zählt seine Anmeldung überhaupt nicht,
     // auch nicht für Fotos, Dateien oder das Fotografieren ohne Code.
-    if (s && !(s.user === 'notfall' && !isLan(req.ip))) req.user = { user: s.user, name: s.name, role: s.role, sidHash: s.id_hash };
+    if (s && !(s.user === 'notfall' && !isLan(req.ip))) req.user = { user: s.user, name: s.name, role: s.role, given: s.given || '', sidHash: s.id_hash };
   }
   next();
 }
@@ -210,6 +212,15 @@ function oidcClient() {
   return oidcPromise;
 }
 
+// Vorname aus der Anmeldung: der Anspruch given_name, sonst aus dem Anzeigenamen ("Zoë Doe" oder "Doe, Zoë")
+function firstName(c) {
+  if (typeof c.given_name === 'string' && c.given_name.trim()) return cleanNick(c.given_name);
+  const n = typeof c.name === 'string' ? c.name.trim() : '';
+  if (!n || n.includes('@')) return '';
+  const part = n.includes(',') ? n.split(',')[1] : n;
+  return cleanNick(part.trim().split(/\s+/)[0] || '');
+}
+
 // Fehler, deren Text der Benutzer sehen darf. Alles andere wird nur im Server-Log ausgegeben.
 function publicError(msg) { const e = new Error(msg); e.public = true; return e; }
 
@@ -260,7 +271,7 @@ async function oidcCallback(req, res) {
     err.user = user;
     throw err;
   }
-  createSession(res, req, { user, name: c.name || user, role });
+  createSession(res, req, { user, name: c.name || user, role, given: firstName(c) });
   return { user, role };
 }
 
@@ -282,5 +293,5 @@ function verifyPassword(pw, stored) {
 module.exports = {
   readDevice, requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel, NICK_MAX,
   readSession, requireRole, createSession, destroySession, purgeSessions,
-  oidcStart, oidcCallback, hashPassword, verifyPassword,
+  oidcStart, oidcCallback, firstName, hashPassword, verifyPassword,
 };
