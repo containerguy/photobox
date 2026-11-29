@@ -7,16 +7,17 @@ const QRCode = require('qrcode');
 const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newId, activeParty, logEvent } = require('../db');
-const { requireDevice, createDevice, partyOpen } = require('../auth');
+const { requireDevice, createDevice, partyOpen, cleanNick, deviceLabel } = require('../auth');
 const { limit, hit, isLan, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
 const designs = require('../designs');
+const partydate = require('../partydate');
 const printing = require('../printing');
 const mailer = require('../mailer');
 
 const r = express.Router();
 
-const actorOf = (req) => (req.device ? req.device.name : req.user ? req.user.name : 'Unbekannt');
+const actorOf = (req) => (req.device ? deviceLabel(req.device) : req.user ? req.user.name : 'Unbekannt');
 const fail = (res, status, error, code) => res.status(status).json({ error, code });
 
 function photoView(p) {
@@ -60,7 +61,8 @@ function allowedLayout(s, want) {
   return out;
 }
 
-const textFor = (s, partyId, mode) => designs.bannerText(s.bannerText, partyId ? db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId) : null, mode);
+// Bannertext eines Fotos. Bei automatischem Datum zählt der Tag der Aufnahme, auch wenn der Abzug später neu erzeugt wird.
+const textFor = (s, partyId, mode, at) => designs.bannerText(s.bannerText, partydate.withDate(partyId ? db.prepare('SELECT * FROM parties WHERE id = ?').get(partyId) : null, at), mode);
 
 // Darf der Anfragende dieses Foto benutzen?
 function loadPhoto(req, res) {
@@ -92,13 +94,14 @@ r.get('/info', (req, res) => {
   const s = settings.getAll();
   const p = req.device && req.device.kind === 'gast' ? db.prepare('SELECT * FROM parties WHERE id = ?').get(req.device.party_id) : activeParty();
   res.json({
-    party: p ? { name: p.name, dateLabel: p.date_label, open: partyOpen(p) } : null,
+    party: p ? { name: p.name, dateLabel: partydate.dateLabel(p), open: partyOpen(p) } : null,
     limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
     mail: mailer.mailReady(),
     box: s.boxEnabled !== false,
+    ui: settings.uiView(s),
     layout: layoutInfo(s),
     login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
-    device: req.device ? { kind: req.device.kind, name: req.device.name, printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
+    device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
     user: req.user ? { name: req.user.name, role: req.user.role } : null,
   });
 });
@@ -118,11 +121,25 @@ r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
   }
   if (!partyOpen(p)) return fail(res, 403, 'Der Gäste-Zugang ist gerade geschlossen.', 'party_closed');
   if (req.device && req.device.kind === 'gast' && req.device.party_id === p.id && !req.device.blocked) {
-    return res.json({ token: null, device: { name: req.device.name } });
+    return res.json({ token: null, device: { name: req.device.name, nick: req.device.nick || '' } });
   }
-  const d = createDevice('gast', req, p.id);
-  logEvent({ partyId: p.id, deviceId: d.id, actor: d.name, ip: req.ip, action: 'beigetreten', detail: 'über Party-Code' });
-  res.json({ token: d.token, device: { name: d.name } });
+  // Das Handy schickt den Namen mit, den der Gast früher einmal eingegeben hat (freiwillig)
+  const d = createDevice('gast', req, p.id, req.body && req.body.name);
+  logEvent({ partyId: p.id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'beigetreten', detail: 'über Party-Code' });
+  res.json({ token: d.token, device: { name: d.name, nick: d.nick || '' } });
+});
+
+// Gast gibt sich selbst einen Namen (freiwillig). Leer = Name wieder entfernen.
+// Der Name ist nur in der Verwaltung und im Protokoll sichtbar, nie für andere Gäste und nie auf dem Abzug.
+r.put('/devices/me/name', limit('nick', 120, 10 * 60_000), requireDevice(['gast']), (req, res) => {
+  const d = req.device;
+  if (!d) return fail(res, 403, 'Nur für Gäste-Handys.');
+  const nick = cleanNick(req.body && req.body.name);
+  if ((d.nick || '') !== nick) {
+    db.prepare('UPDATE devices SET nick = ? WHERE id = ?').run(nick || null, d.id);
+    logEvent({ partyId: d.party_id, deviceId: d.id, actor: deviceLabel({ name: d.name, nick }), ip: req.ip, action: 'geraet', detail: nick ? (d.nick ? `Name geändert (vorher „${d.nick}“)` : 'Name eingetragen') : `Name entfernt (vorher „${d.nick}“)` });
+  }
+  res.json({ name: d.name, nick });
 });
 
 // Box-Tablet mit Kopplungscode aus dem Admin koppeln
@@ -157,7 +174,7 @@ r.post(
     try {
       const s = settings.getAll();
       const want = allowedLayout(s, { design: String(req.query.design || ''), orientation: String(req.query.o || ''), text: String(req.query.t || '') });
-      const dims = await images.processUpload(id, req.body, want, designs.bannerText(s.bannerText, party, want.text));
+      const dims = await images.processUpload(id, req.body, want, designs.bannerText(s.bannerText, partydate.withDate(party), want.text));
       const l = dims.layout;
       const no = db.prepare('SELECT COALESCE(MAX(no),0)+1 AS n FROM photos WHERE party_id = ?').get(party.id).n;
       const source = req.device ? req.device.kind : 'admin';
@@ -193,7 +210,7 @@ r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(),
   if (!want.orientation) want.orientation = cur.orientation;
   rendering.add(p.id);
   try {
-    const l = await images.renderPrint(p.id, want, textFor(s, p.party_id, want.text));
+    const l = await images.renderPrint(p.id, want, textFor(s, p.party_id, want.text, p.created_at));
     db.prepare('UPDATE photos SET design = ?, orientation = ?, crop_cx = ?, crop_cy = ?, crop_zoom = ?, banner_mode = ?, layout_v = layout_v + 1 WHERE id = ?')
       .run(l.design, l.orientation, l.cx, l.cy, l.zoom, l.text, p.id);
     res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(p.id)));
@@ -218,7 +235,7 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
   const mode = designs.TEXT_MODES.find((x) => x === req.query.t) || 'party';
   if (!d) return fail(res, 404, 'Unbekanntes Design');
   try {
-    const png = await images.overlayPng(d.id, o, designs.bannerText(settings.get('bannerText'), activeParty(), mode));
+    const png = await images.overlayPng(d.id, o, designs.bannerText(settings.get('bannerText'), partydate.withDate(activeParty()), mode));
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'private, max-age=60');
     res.send(png);
@@ -242,7 +259,7 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
   let needsApproval = false;
   if (d && d.kind === 'gast') {
     if (d.prints_used + copies > s.guestPrintLimit) {
-      logEvent({ partyId: p.party_id, deviceId: d.id, actor: d.name, ip: req.ip, action: 'abgewiesen', photoId: p.id, detail: `Drucklimit erreicht (${d.prints_used}/${s.guestPrintLimit})` });
+      logEvent({ partyId: p.party_id, deviceId: d.id, actor: deviceLabel(d), ip: req.ip, action: 'abgewiesen', photoId: p.id, detail: `Drucklimit erreicht (${d.prints_used}/${s.guestPrintLimit})` });
       return fail(res, 429, `Pro Handy sind ${s.guestPrintLimit} Abzüge möglich. Frag den Gastgeber, wenn du mehr willst.`, 'limit');
     }
     const partyCount = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id JOIN devices dv ON dv.id = j.device_id WHERE ph.party_id = ? AND dv.kind = 'gast' AND j.status NOT IN ('abgebrochen','fehler')").get(p.party_id).c;
@@ -251,7 +268,7 @@ r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (r
     needsApproval = s.approveExternalPrints && !isLan(req.ip);
     db.prepare('UPDATE devices SET prints_used = prints_used + ? WHERE id = ?').run(copies, d.id);
   }
-  const jobId = printing.enqueue({ photoId: p.id, deviceId: d && d.id, requestedBy: d ? d.name : `Admin ${req.user.name}`, copies, needsApproval });
+  const jobId = printing.enqueue({ photoId: p.id, deviceId: d && d.id, requestedBy: d ? deviceLabel(d) : `Admin ${req.user.name}`, copies, needsApproval });
   logEvent({ partyId: p.party_id, deviceId: d && d.id, actor: actorOf(req), ip: req.ip, action: 'druck', photoId: p.id, detail: `${copies}× angefordert${needsApproval ? ', wartet auf Freigabe' : ''}` });
   res.json({ jobId, status: needsApproval ? 'freigabe' : 'wartet', position: printing.position(jobId) });
 });

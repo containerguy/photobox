@@ -70,3 +70,8 @@ export const post = (p, b, o) => api('POST', p, b === undefined ? {} : b, o);
 export const patch = (p, b) => api('PATCH', p, b);
 export const put = (p, b) => api('PUT', p, b);
 export const del = (p) => api('DELETE', p);
+
+// Der freiwillige Name eines Gastes bleibt auf dem Handy gemerkt, auch für die nächste Party
+const NAME_KEY = 'fotobox-name';
+export const savedName = () => { try { return (localStorage.getItem(NAME_KEY) || '').slice(0, 30); } catch { return ''; } };
+export const rememberName = (v) => { try { if (v) localStorage.setItem(NAME_KEY, v); else localStorage.removeItem(NAME_KEY); } catch { /* privater Modus */ } };

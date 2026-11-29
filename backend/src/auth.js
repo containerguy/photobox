@@ -42,14 +42,29 @@ function deviceName(kind, ua) {
   return `${type} von Gast ${n}`;
 }
 
-function createDevice(kind, req, partyId) {
+// Name, den ein Gast sich selbst gibt: freiwillig, kurz, ohne Steuerzeichen. Leer = kein Name.
+const NICK_MAX = 30;
+function cleanNick(v) {
+  if (typeof v !== 'string') return '';
+  const t = v.normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(t).slice(0, NICK_MAX).join('').trim();
+}
+
+// So steht ein Gerät im Protokoll und in der Verwaltung: "Anna (iPhone von Gast 3)"
+function deviceLabel(d) {
+  if (!d) return 'Unbekannt';
+  return d.nick ? `${d.nick} (${d.name})` : d.name;
+}
+
+function createDevice(kind, req, partyId, nick = '') {
   const id = newId(9);
   const secret = crypto.randomBytes(24).toString('base64url');
   const t = now();
   const name = deviceName(kind, req.get('user-agent'));
-  db.prepare('INSERT INTO devices (id,token_hash,kind,name,user_agent,party_id,created_at,last_seen,last_ip) VALUES (?,?,?,?,?,?,?,?,?)')
-    .run(id, sha256(secret), kind, name, String(req.get('user-agent') || '').slice(0, 300), partyId, t, t, req.ip);
-  return { id, token: `${id}.${secret}`, name };
+  const n = kind === 'gast' ? cleanNick(nick) || null : null;
+  db.prepare('INSERT INTO devices (id,token_hash,kind,name,nick,user_agent,party_id,created_at,last_seen,last_ip) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(id, sha256(secret), kind, name, n, String(req.get('user-agent') || '').slice(0, 300), partyId, t, t, req.ip);
+  return { id, token: `${id}.${secret}`, name, nick: n };
 }
 
 // Ist der Gäste-Zugang für diese Party gerade offen?
@@ -226,7 +241,7 @@ function verifyPassword(pw, stored) {
 }
 
 module.exports = {
-  readDevice, requireDevice, createDevice, partyOpen,
+  readDevice, requireDevice, createDevice, partyOpen, cleanNick, deviceLabel, NICK_MAX,
   readSession, requireRole, createSession, destroySession,
   oidcStart, oidcCallback, hashPassword, verifyPassword,
 };

@@ -61,7 +61,7 @@ export default async function anmelden(root, { params }) {
           h('p', { class: 'muted' }, 'Den Kopplungscode erzeugt ein Admin unter „Geräte“. Er gilt 10 Minuten und nur einmal.'),
           h('form', { onsubmit: pair, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
             h('label', { class: 'field', for: 'pair' }, 'Kopplungscode'), pairCode,
-            h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, icon('camera', 20, '#fff'), 'Tablet koppeln'), pairErr)),
+            h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, icon('camera', 20), 'Tablet koppeln'), pairErr)),
         login.emergency ? h('section', { class: 'card' },
           h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Nur im Heimnetz'),
           h('h2', null, 'Notfall-Zugang'),
