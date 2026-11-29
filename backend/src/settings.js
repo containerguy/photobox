@@ -14,7 +14,15 @@ const DEFAULTS = {
   overlay: true,             // Leiste mit Partyname + Datum auf dem Abzug
   printingPaused: false,
   activePrinter: '',         // leer = CUPS-Standarddrucker
-  printOptions: ['-o', 'media=Postcard', '-o', 'fit-to-page'],
+  printerHost: '',           // IP-Adresse des SELPHY im WLAN (Druck über IPP, ohne Treiber)
+  // Zusätzliche Optionen für "lp". Papiergröße und randlos sind an der Druckerwarteschlange hinterlegt.
+  printOptions: ['-o', 'print-scaling=fill'],
+  // Eigener Zähler für das Verbrauchsmaterial (der Drucker meldet keinen Füllstand)
+  setCapacity: 108,          // Abzüge pro Set (z. B. RP-108)
+  cassetteCapacity: 54,      // Abzüge pro Farbkassette
+  supplyWarnAt: 10,          // ab so wenigen verbleibenden Abzügen warnen
+  setUsed: 0,
+  cassetteUsed: 0,
   retentionDays: 30,         // Fotos so viele Tage nach dem Upload löschen (0 = nie)
   wifi: { ssid: '', password: '', security: 'WPA' },
   mail: {

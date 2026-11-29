@@ -183,7 +183,7 @@ export default async function box(root) {
       if (j.status === 'fertig') return showStatus(el, 'Fertig! Der Abzug liegt im Drucker.');
       if (j.status === 'fehler') return el.replaceChildren(h('div', { class: 'status-card' }, 'Beim Drucken ist etwas schiefgegangen. Sag dem Gastgeber Bescheid.'));
       if (j.status === 'abgebrochen') return el.replaceChildren(h('div', { class: 'status-card' }, 'Der Druck wurde abgebrochen.'));
-      showStatus(el, j.position > 0 ? `Warteschlange: Platz ${j.position + 1}` : 'Wird gedruckt, das dauert etwa eine Minute …', true);
+      showStatus(el, j.problem ? 'Der Drucker braucht kurz Hilfe (Papier oder Farbband). Sag dem Gastgeber Bescheid, der Abzug kommt danach.' : j.position > 0 ? `Warteschlange: Platz ${j.position + 1}` : 'Wird gedruckt, das dauert etwa eine Minute …', true);
       resetIdle();
       pollTimer = setTimeout(() => poll(jobId, el), 3000);
     }).catch(() => { pollTimer = setTimeout(() => poll(jobId, el), 6000); });

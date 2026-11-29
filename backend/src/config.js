@@ -34,6 +34,10 @@ const defaults = {
     // Hash erzeugen mit: npm run hash-password
     passwordHash: '',
   },
+  // IP-Adresse des SELPHY im WLAN. Kann auch in der Admin-Oberfläche unter „Drucker“ gesetzt werden.
+  printerHost: '',
+  // 'ipp' = Fotos direkt per IPP an den Drucker (kein CUPS nötig). 'cups' = über CUPS, z. B. für einen USB-Drucker.
+  printMode: 'ipp',
   dryRun: false,
 };
 
@@ -63,6 +67,12 @@ if (env.FOTOBOX_TRUST_PROXY) cfg.trustProxy = env.FOTOBOX_TRUST_PROXY;
 if (env.FOTOBOX_DATA_DIR) cfg.dataDir = env.FOTOBOX_DATA_DIR;
 if (env.FOTOBOX_OIDC_TENANT) cfg.oidc.tenantId = env.FOTOBOX_OIDC_TENANT;
 if (env.FOTOBOX_OIDC_CLIENT_ID) cfg.oidc.clientId = env.FOTOBOX_OIDC_CLIENT_ID;
+if (env.FOTOBOX_PRINTER_HOST) cfg.printerHost = env.FOTOBOX_PRINTER_HOST;
+if (env.FOTOBOX_PRINTER_URI) cfg.printerHost = env.FOTOBOX_PRINTER_URI;
+if (env.FOTOBOX_PRINT_MODE) cfg.printMode = env.FOTOBOX_PRINT_MODE;
+if (env.FOTOBOX_LAN_NETWORKS) cfg.lanNetworks = env.FOTOBOX_LAN_NETWORKS.split(',').map((x) => x.trim()).filter(Boolean);
+if (env.FOTOBOX_HOST) cfg.host = env.FOTOBOX_HOST;
+if (env.FOTOBOX_OIDC_ENABLED === '0') cfg.oidc.enabled = false;
 if (env.FOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergencyAdmin.passwordHash = env.FOTOBOX_EMERGENCY_HASH; }
 if (env.FOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
 

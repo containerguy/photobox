@@ -1,0 +1,26 @@
+# Fotobox starten:
+#   cp .env.example .env      (Werte prüfen)
+#   docker compose up -d --build      (oder: podman compose up -d --build)
+services:
+  fotobox:
+    build: .
+    image: fotobox:latest
+    container_name: fotobox
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports:
+      - "3000:3000"
+    volumes:
+      # Datenbank, Fotos und Schlüssel. Dieses Volume sichern.
+      - fotobox-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  fotobox-data:

@@ -47,4 +47,4 @@ IP="$(hostname -I | awk '{print $1}')"
 echo
 echo "Fertig. Die Fotobox läuft auf http://$IP:3000"
 echo "Nächste Schritte stehen in der README.md (Nginx Proxy Manager, Drucker, Mail)."
-echo "Gutenprint-Version: $(dpkg-query -W -f='${Version}' printer-driver-gutenprint 2>/dev/null || echo unbekannt) (SELPHY CP1500 braucht 5.3.5 oder neuer)"
+echo "Der SELPHY wird über WLAN angesprochen: in der Verwaltung unter „Drucker“ die IP-Adresse eintragen."

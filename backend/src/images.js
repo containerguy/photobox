@@ -7,9 +7,10 @@ const sharp = require('sharp');
 const cfg = require('./config');
 
 const PHOTO_DIR = path.join(cfg.dataDir, 'photos');
-const PRINT_W = 1800; // 10x15 cm (Postkarte) bei 300 dpi
-const PRINT_H = 1200;
-const BAND_H = 130;
+// Postkarte 100 x 148 mm bei 300 dpi. Genau diese Größe erwartet der SELPHY für randlosen Druck.
+const PRINT_W = 1872;
+const PRINT_H = 1248;
+const BAND_H = 136;
 
 const VARIANTS = ['orig', 'print', 'thumb'];
 
@@ -31,7 +32,7 @@ async function renderPrint(origFile, dstFile, { overlay, text }) {
       `<svg width="${PRINT_W}" height="${BAND_H}" xmlns="http://www.w3.org/2000/svg">
         <rect width="100%" height="100%" fill="#ffffff"/>
         <text x="50%" y="58%" text-anchor="middle" dominant-baseline="middle"
-              font-family="DejaVu Sans, Arial, sans-serif" font-size="64" font-weight="bold" fill="#222">${escapeXml(text)}</text>
+              font-family="DejaVu Sans, Arial, sans-serif" font-size="66" font-weight="bold" fill="#222">${escapeXml(text)}</text>
       </svg>`
     );
     layers.push({ input: band, top: photoH, left: 0 });

@@ -1,0 +1,8 @@
+.git
+**/node_modules
+backend/data
+backend/config.json
+backend/test
+data
+.env
+*.md
