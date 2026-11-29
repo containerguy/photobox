@@ -57,7 +57,8 @@ export default async function gast(root, { match, mode }) {
 
   // Freiwilliger Name: ein Feld, kein eigener Schritt. Gespeichert wird beim Verlassen des Feldes oder mit „Fertig“.
   function nameField() {
-    const note = h('div', { class: 'nick-note', 'aria-live': 'polite' }, nick ? 'Nur der Gastgeber sieht deinen Namen.' : `Freiwillig. Ohne Namen bist du „${info.device.name}“.`);
+    // Ohne Erklärtext: Die Zeile unter dem Feld erscheint nur kurz als Rückmeldung nach dem Speichern
+    const note = h('div', { class: 'nick-note', 'aria-live': 'polite' });
     const input = h('input', { class: 'input', id: 'nick', value: nick, maxlength: NAME_MAX, placeholder: 'Dein Name (freiwillig)', 'aria-label': 'Dein Name (freiwillig)',
       autocomplete: 'given-name', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false' });
     let busy = false;
@@ -70,7 +71,7 @@ export default async function gast(root, { match, mode }) {
         nick = r.nick || '';
         input.value = nick;
         rememberName(nick);
-        note.textContent = nick ? `Gespeichert. Hallo ${nick}!` : 'Name entfernt.';
+        note.textContent = nick ? 'Gespeichert.' : 'Name entfernt.';
       } catch (e) { note.textContent = e.message; }
       busy = false;
     }

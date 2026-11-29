@@ -142,7 +142,7 @@ Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. 
 
 ## Gäste-Name, Aussehen und automatisches Datum
 
-- **Name für Gäste:** Auf dem Handy steht unter den Knöpfen ein Feld „Dein Name (freiwillig)“. Es ist nie Pflicht und kein eigener Schritt. Der Name bleibt auf dem Handy gemerkt (auch für die nächste Party) und ist nur in der Verwaltung unter „Geräte“ und im Protokoll sichtbar, nie für andere Gäste und nie auf dem Abzug. Dort lässt er sich auch wieder entfernen.
+- **Name für Gäste:** Auf dem Handy steht unter den Knöpfen ein Feld „Dein Name (freiwillig)“, ohne weiteren Erklärtext. Es ist nie Pflicht und kein eigener Schritt. Der Name bleibt auf dem Handy gemerkt (auch für die nächste Party) und ist nur in der Verwaltung unter „Geräte“ und im Protokoll sichtbar, nie für andere Gäste und nie auf dem Abzug. Dort lässt er sich auch wieder entfernen.
 - **Aussehen der Oberfläche:** Unter „Einstellungen“ gibt es vier Vorlagen (Standard, Terminal, Nacht, Hell) und eine frei wählbare Akzentfarbe. Das gilt für Gästeseite, Box und Verwaltung, nicht für den Abzug. Schriftfarben werden automatisch so berechnet, dass sie lesbar bleiben. Es werden keine Schriften oder Dateien von außen geladen.
 - **Automatisches Datum:** Hat eine Party kein festes Datum (Feld unter „Party & Aushang“ leer), steht auf Aushang, Banner und in der Mail das aktuelle Datum. Bis 5 Uhr morgens zählt noch der Vortag: Beginnt die Party am 03.12. um 20 Uhr, tragen Fotos von 23 Uhr und von 4 Uhr nachts beide den 03.12. Die Uhrzeit ist unter „Einstellungen“ änderbar, gerechnet wird in deutscher Zeit (`FOTOBOX_TZ`). Ein Abzug behält das Datum seiner Aufnahme, auch wenn er später neu erzeugt wird.
 
