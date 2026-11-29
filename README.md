@@ -130,13 +130,15 @@ Wer keine der beiden Rollen hat, wird abgewiesen. Admin darf alles. Helfer sieht
 
 ## Erste Party
 
-1. Anmelden, unter „Einstellungen“ den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken.
+1. Anmelden, unter „Einstellungen“ (Bereich „Mail“) den Mailversand eintragen (SMTP-Server, Absender, Benutzer) und eine Testmail schicken.
 2. Unter „Drucker“ die Adresse des SELPHY eintragen, Testdruck machen und die Zähler für Papier und Farbband zurücksetzen.
 3. Unter „Party & Aushang“ Name und Datum setzen. Optional das Gäste-WLAN in den Einstellungen eintragen, dann zeigt der Aushang zwei QR-Codes. Mit „Mit WLAN“ und „Ohne WLAN“ oben auf der Seite lässt sich der WLAN-Teil für Vorschau und Druck ein- und ausblenden. Aushang drucken.
 4. Unter „Geräte“ einen Kopplungscode erzeugen. Am Tablet `/#/box` öffnen, Code eintippen, Kamera erlauben. Über „Zum Home-Bildschirm“ läuft die Box im Vollbild.
 5. Am iPad „Geführter Zugriff“ einschalten, damit niemand die App verlässt, und die automatische Sperre abschalten.
 
 ## Box-Ansicht abschalten
+
+Die Einstellungen sind in Bereiche gegliedert: Gäste & Box, Abzug & Druck, Aussehen, Mail, Speicher & Daten und Nextcloud. „Speichern“ sichert immer alle Bereiche zusammen.
 
 Unter „Einstellungen“ lässt sich die Box-Ansicht fürs Tablet ausschalten. Dann verschwindet sie von der Startseite, gekoppelte Tablets zeigen innerhalb einer Minute nur noch einen Hinweis und können nichts mehr aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten, die Gästeseite auf den Handys läuft weiter.
 

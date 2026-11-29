@@ -592,21 +592,20 @@ export default async function admin(root, { match }) {
     }
     const cloudPanel = h('section', { class: 'panel' });
     renderCloud(cloudPanel, await get('/admin/nextcloud'));
-    show(
-      head('Einstellungen', 'Limits, Abzug, WLAN für den Aushang und Mailversand.', h('button', { class: 'btn btn-primary', onclick: save }, 'Speichern')),
-      h('div', { class: 'cols' },
+    // Untermenü: ein Bereich auf einmal. Alle Felder bleiben geladen, „Speichern“ sichert immer alles.
+    const sections = [
+      ['gaeste', 'Gäste & Box', [
         panel('Limits',
           h('div', { class: 'form-grid' }, field('Abzüge pro Druckauftrag', f.maxCopies), field('Abzüge pro Gäste-Handy', f.guestPrintLimit), field('Mails pro Gäste-Handy', f.guestMailLimit),
             field('Abzüge pro Party (Gäste gesamt)', f.partyPrintLimit), field('Mails pro Party gesamt', f.partyMailLimit), field('Empfänger pro Mail', f.maxRecipients)),
           h('label', { class: 'check' }, f.approve, h('span', null, 'Drucke von Gäste-Handys außerhalb des Heimnetzes erst nach meiner Freigabe drucken')),
           h('p', { class: 'small muted' }, 'Die Box am Tablet hat kein Drucklimit. Ein SELPHY-Set reicht je nach Größe für 36, 54 oder 108 Abzüge.')),
-        panel('Aussehen der Oberfläche',
-          h('p', { class: 'small muted' }, 'Gilt für die Gästeseite auf den Handys, die Box am Tablet und die Verwaltung. Die Auswahl siehst du hier sofort als Vorschau, für alle gilt sie erst nach „Speichern“. Der Abzug selbst (Banner und Designs) ändert sich dadurch nicht.'),
-          themeGrid,
-          h('div', { class: 'field' }, 'Akzentfarbe für Knöpfe und Hervorhebungen'), swatches),
         panel('Box-Ansicht fürs Tablet',
           h('label', { class: 'check' }, f.boxEnabled, h('span', null, 'Box-Ansicht aktiv')),
           h('p', { class: 'small muted' }, 'Ausgeschaltet verschwindet die Box-Ansicht von der Startseite. Gekoppelte Tablets zeigen nur noch einen Hinweis und können keine Fotos aufnehmen, drucken oder verschicken. Die Kopplung bleibt erhalten. Die Gästeseite auf den Handys läuft unverändert weiter.')),
+        panel('Gäste-WLAN (für den QR-Aushang)',
+          h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass)))]],
+      ['abzug', 'Abzug & Druck', [
         panel('Abzug: Banner, Designs und Format',
           h('div', { class: 'form-grid' }, field('Text auf dem Banner ({party} = Name der Party, {datum} = Datum)', f.bannerText), field('Voreingestellter Text', f.bannerMode)),
           h('label', { class: 'check' }, f.bannerChoice, h('span', null, 'Gäste dürfen zwischen „Name und Datum“ und „Nur Datum“ wählen')),
@@ -615,24 +614,16 @@ export default async function admin(root, { match }) {
           h('div', { class: 'design-grid' }, designBoxes.map(designCard)),
           h('div', { class: 'form-grid' }, field('Tageswechsel für das automatische Datum (Uhr, 0 bis 23)', f.dateRollHour)),
           h('p', { class: 'small muted' }, 'Hat eine Party kein festes Datum, steht auf Aushang und Abzug automatisch das aktuelle Datum. Bis zu dieser Uhrzeit zählt noch der Vortag: Bei 5 bekommt ein Foto um 4 Uhr nachts noch das Datum vom Abend davor. Das feste Datum einer Party stellst du unter „Party & Aushang“ ein.')),
-        panel('Aufbewahrung und Protokoll',
-          h('div', { class: 'form-grid' },
-            field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays),
-            field('IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)', f.ipRetentionDays)),
-          h('p', { class: 'small muted' }, 'Zu jedem Upload steht die IP-Adresse im Protokoll. Sie ist nur hier in der Verwaltung sichtbar, steht nicht im Foto und wird Gästen nie angezeigt. Aufnahmedaten wie Ort und Gerät (EXIF) werden beim Hochladen entfernt.')),
-        panel('Speicherplatz',
-          h('div', { class: 'small' }, s.disk && s.disk.known ? `Gerade frei: ${s.disk.freeText} von ${s.disk.totalText} (${String(s.disk.freePct).replace('.', ',')} %).` : 'Der freie Speicher lässt sich auf diesem System nicht abfragen.'),
-          h('div', { class: 'form-grid' },
-            field('Warnen, wenn weniger frei ist als (Prozent, 0 = aus)', f.diskWarn),
-            field('Dringend warnen, wenn weniger frei ist als (Prozent)', f.diskCrit),
-            field('Warnung per Mail an', f.diskMail)),
-          h('p', { class: 'small muted' }, 'Die Fotobox prüft alle 10 Minuten. Pro Stufe kommt genau eine Mail, die nächste erst, wenn zwischendurch wieder Platz war. In der Übersicht steht der Hinweis, solange der Speicher knapp ist. Dafür muss unten der Mailversand eingerichtet sein.')),
         panel('Drucker und Verbrauchsmaterial',
           h('div', { class: 'form-grid' }, field('Warnen ab so vielen verbleibenden Abzügen', f.supplyWarnAt)),
           field('Zusätzliche Druckoptionen für „lp“ (nur ändern, wenn der Ausschnitt nicht passt)', f.printOptions),
-          h('p', { class: 'small muted' }, 'Wie viele Abzüge ein Set oder eine Farbkassette schafft, stellst du unter „Drucker“ für jeden Drucker einzeln ein.')),
-        panel('Gäste-WLAN (für den QR-Aushang)',
-          h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass))),
+          h('p', { class: 'small muted' }, 'Wie viele Abzüge ein Set oder eine Farbkassette schafft, stellst du unter „Drucker“ für jeden Drucker einzeln ein.'))]],
+      ['aussehen', 'Aussehen', [
+        panel('Aussehen der Oberfläche',
+          h('p', { class: 'small muted' }, 'Gilt für die Gästeseite auf den Handys, die Box am Tablet und die Verwaltung. Die Auswahl siehst du hier sofort als Vorschau, für alle gilt sie erst nach „Speichern“. Der Abzug selbst (Banner und Designs) ändert sich dadurch nicht.'),
+          themeGrid,
+          h('div', { class: 'field' }, 'Akzentfarbe für Knöpfe und Hervorhebungen'), swatches)]],
+      ['mail', 'Mail', [
         panel('Mailversand',
           h('div', { class: 'form-grid' }, field('Absender', f.from), field('Betreff', f.subject)),
           field('Text der Mail (Partyname und Datum werden automatisch ergänzt)', f.text),
@@ -641,8 +632,42 @@ export default async function admin(root, { match }) {
           h('div', { class: 'row' }, testTo, h('button', { class: 'btn btn-ghost', onclick: async () => {
             if (!(await save())) return;
             await run(() => post('/admin/mail/test', { to: testTo.value.trim() }), 'Testmail verschickt.');
-          } }, icon('mail', 18), 'Speichern und Testmail senden'))),
-        cloudPanel));
+          } }, icon('mail', 18), 'Speichern und Testmail senden')))]],
+      ['speicher', 'Speicher & Daten', [
+        panel('Speicherplatz',
+          h('div', { class: 'small' }, s.disk && s.disk.known ? `Gerade frei: ${s.disk.freeText} von ${s.disk.totalText} (${String(s.disk.freePct).replace('.', ',')} %).` : 'Der freie Speicher lässt sich auf diesem System nicht abfragen.'),
+          h('div', { class: 'form-grid' },
+            field('Warnen, wenn weniger frei ist als (Prozent, 0 = aus)', f.diskWarn),
+            field('Dringend warnen, wenn weniger frei ist als (Prozent)', f.diskCrit),
+            field('Warnung per Mail an', f.diskMail)),
+          h('p', { class: 'small muted' }, 'Die Fotobox prüft alle 10 Minuten. Pro Stufe kommt genau eine Mail, die nächste erst, wenn zwischendurch wieder Platz war. In der Übersicht steht der Hinweis, solange der Speicher knapp ist. Dafür muss unter „Mail“ der Mailversand eingerichtet sein.')),
+        panel('Aufbewahrung und Protokoll',
+          h('div', { class: 'form-grid' },
+            field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays),
+            field('IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)', f.ipRetentionDays)),
+          h('p', { class: 'small muted' }, 'Zu jedem Upload steht die IP-Adresse im Protokoll. Sie ist nur hier in der Verwaltung sichtbar, steht nicht im Foto und wird Gästen nie angezeigt. Aufnahmedaten wie Ort und Gerät (EXIF) werden beim Hochladen entfernt.'))]],
+      ['nextcloud', 'Nextcloud', [cloudPanel]],
+    ];
+    let current = sections[0][0];
+    try { const k = sessionStorage.getItem('fotobox-einstellungen'); if (sections.some((x) => x[0] === k)) current = k; } catch { /* dann eben der erste Bereich */ }
+    const bodies = sections.map(([id, , list]) => h('div', { class: 'cols' + (list.length === 1 ? ' cols-one' : ''), id: `set-${id}`, role: 'tabpanel', 'aria-labelledby': `tab-${id}` }, list));
+    const tabs = sections.map(([id, label]) => h('button', { type: 'button', class: 'subnav-tab', id: `tab-${id}`, role: 'tab', 'aria-controls': `set-${id}`, onclick: () => pick(id) }, label));
+    const jump = h('select', { class: 'input subnav-select', 'aria-label': 'Bereich der Einstellungen', onchange: () => pick(jump.value) }, sections.map(([id, label]) => h('option', { value: id }, label)));
+    function pick(id) {
+      current = id;
+      try { sessionStorage.setItem('fotobox-einstellungen', id); } catch { /* nicht schlimm */ }
+      sections.forEach(([sid], i) => {
+        bodies[i].hidden = sid !== id;
+        tabs[i].classList.toggle('on', sid === id);
+        tabs[i].setAttribute('aria-selected', String(sid === id));
+      });
+      jump.value = id;
+    }
+    pick(current);
+    show(
+      head('Einstellungen', 'Speichern sichert alle Bereiche auf einmal.', h('button', { class: 'btn btn-primary', onclick: save }, 'Speichern')),
+      h('nav', { class: 'subnav', 'aria-label': 'Bereiche der Einstellungen' }, h('div', { class: 'subnav-tabs', role: 'tablist' }, tabs), jump),
+      bodies);
   }
 
   // ---------- Nextcloud: Fotos ohne Banner sichern ----------
