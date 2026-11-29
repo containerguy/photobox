@@ -3,7 +3,7 @@
 
 const express = require('express');
 const QRCode = require('qrcode');
-const archiver = require('archiver');
+const { writeZip } = require('../zip');
 const cfg = require('../config');
 const settings = require('../settings');
 const { db, now, newPartyCode, newId, activeParty, logEvent } = require('../db');
@@ -202,13 +202,11 @@ r.get('/photos-export.zip', admin, (req, res) => {
   const party = req.query.party || (activeParty() || {}).id;
   const rows = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY no').all(party);
   res.attachment('fotobox-fotos.zip');
-  const zip = archiver('zip', { store: true });
-  zip.on('error', () => res.end());
-  zip.pipe(res);
+  const entries = [];
   for (const p of rows) {
-    try { zip.file(images.filePath(p.id, 'orig'), { name: `foto-${String(p.no).padStart(4, '0')}.jpg` }); } catch { /* übersprungen */ }
+    try { entries.push({ name: `foto-${String(p.no).padStart(4, '0')}.jpg`, path: images.filePath(p.id, 'orig') }); } catch { /* übersprungen */ }
   }
-  zip.finalize();
+  writeZip(res, entries).then(() => res.end(), () => res.destroy());
 });
 
 // ---------- Protokoll ----------
@@ -235,7 +233,8 @@ r.get('/log', admin, (req, res) => {
 r.get('/log.csv', admin, (req, res) => {
   const { sql, args } = logQuery(req.query);
   const rows = db.prepare(`SELECT e.*, p.no AS photo_no FROM events e LEFT JOIN photos p ON p.id = e.photo_id ${sql} ORDER BY e.id DESC LIMIT 20000`).all(...args);
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // Zellen, die mit = + - @ beginnen, würde Excel als Formel ausführen. Ein vorangestelltes Hochkomma verhindert das.
+  const esc = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; };
   const lines = ['Zeit;Gerät;Aktion;Foto;Details;IP'].concat(rows.map((e) => [new Date(e.at).toISOString(), e.actor, e.action, e.photo_no ? '#' + e.photo_no : '', e.detail, e.ip].map(esc).join(';')));
   res.attachment('fotobox-protokoll.csv');
   res.type('text/csv').send('﻿' + lines.join('\r\n'));

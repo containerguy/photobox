@@ -1,0 +1,128 @@
+name: Sicherheit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1' # montags, damit neue Lücken auch ohne Änderung auffallen
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sicherheit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: Geheimnisse im Repo (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks laden (Version und Prüfsumme festgelegt)
+        env:
+          GITLEAKS_VERSION: 8.21.2
+          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+      - name: Ganze Historie prüfen
+        run: /tmp/gitleaks detect --source . --redact --no-banner
+
+  npm-audit:
+    name: Abhängigkeiten (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bekannte Lücken ab Stufe "high" lassen den Lauf scheitern
+        run: npm audit --omit=dev --audit-level=high
+      - name: Signaturen der Pakete prüfen
+        run: npm ci --ignore-scripts && npm audit signatures
+
+  sast:
+    name: Code-Analyse (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet semgrep==1.187.0
+      - name: Regeln für JavaScript, Node.js, Dockerfile und Geheimnisse
+        run: |
+          semgrep scan --metrics=off --error \
+            --config p/javascript --config p/nodejsscan --config p/owasp-top-ten \
+            --config p/dockerfile --config p/secrets \
+            --exclude backend/test --exclude backend/src/tools/fake-printer.js .
+
+  dockerfile:
+    name: Dockerfile (hadolint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+          # DL3008: feste Paketversionen bei apt. Bewusst nicht, damit Sicherheitsupdates ankommen.
+          ignore: DL3008
+
+  image:
+    name: "Image: SBOM und Schwachstellen"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker build -t fotobox:scan .
+      - name: SBOM der Node-Pakete (CycloneDX, mit npm erzeugt)
+        working-directory: backend
+        run: npm sbom --omit dev --package-lock-only --sbom-format cyclonedx > ../sbom-backend.cdx.json
+      - name: SBOM des ganzen Images (CycloneDX, mit Syft erzeugt)
+        uses: anchore/sbom-action@v0
+        with:
+          image: fotobox:scan
+          format: cyclonedx-json
+          output-file: sbom-image.cdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: |
+            sbom-backend.cdx.json
+            sbom-image.cdx.json
+          retention-days: 90
+      - name: Schwachstellen im Image (Grype)
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom-image.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
