@@ -1,0 +1,89 @@
+'use strict';
+// Einstellungen, die der Admin in der Web-UI ändern kann (liegen in der Datenbank).
+
+const { db } = require('./db');
+
+const DEFAULTS = {
+  maxCopies: 2,              // höchstens so viele Abzüge pro Druckauftrag
+  guestPrintLimit: 3,        // Abzüge pro Gäste-Handy
+  guestMailLimit: 5,         // Mails pro Gäste-Handy
+  partyPrintLimit: 150,      // Abzüge pro Party gesamt (Gäste)
+  partyMailLimit: 300,       // Mails pro Party gesamt
+  maxRecipients: 3,          // Empfänger pro Mail
+  approveExternalPrints: false, // Gäste-Drucke von außerhalb des Heimnetzes erst nach Freigabe
+  overlay: true,             // Leiste mit Partyname + Datum auf dem Abzug
+  printingPaused: false,
+  activePrinter: '',         // leer = CUPS-Standarddrucker
+  printOptions: ['-o', 'media=Postcard', '-o', 'fit-to-page'],
+  retentionDays: 30,         // Fotos so viele Tage nach dem Upload löschen (0 = nie)
+  wifi: { ssid: '', password: '', security: 'WPA' },
+  mail: {
+    from: '',
+    subject: 'Dein Foto von der Party',
+    text: 'Hallo!\n\nHier ist dein Foto aus der Fotobox.\n\nViel Spaß damit!',
+    host: '',
+    port: 587,
+    secure: false,
+    user: '',
+    pass: '',
+  },
+};
+
+function getAll() {
+  const out = JSON.parse(JSON.stringify(DEFAULTS));
+  for (const row of db.prepare('SELECT key, value FROM settings').all()) {
+    try {
+      const v = JSON.parse(row.value);
+      if (out[row.key] && typeof out[row.key] === 'object' && !Array.isArray(out[row.key])) Object.assign(out[row.key], v);
+      else out[row.key] = v;
+    } catch { /* kaputte Zeile ignorieren */ }
+  }
+  if (process.env.FOTOBOX_SMTP_PASS) out.mail.pass = process.env.FOTOBOX_SMTP_PASS;
+  return out;
+}
+
+function get(key) {
+  return getAll()[key];
+}
+
+// Nur bekannte Schlüssel mit passendem Typ übernehmen
+function update(patch) {
+  const cur = getAll();
+  const stmt = db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (!(k in DEFAULTS)) continue;
+    const def = DEFAULTS[k];
+    let val = v;
+    if (typeof def === 'number') {
+      val = Number(v);
+      if (!Number.isFinite(val) || val < 0) continue;
+      val = Math.floor(val);
+    } else if (typeof def === 'boolean') {
+      val = !!v;
+    } else if (typeof def === 'string') {
+      val = String(v ?? '').slice(0, 200);
+    } else if (Array.isArray(def)) {
+      if (!Array.isArray(v)) continue;
+      val = v.map((x) => String(x).slice(0, 100)).slice(0, 20);
+    } else if (typeof def === 'object') {
+      if (!v || typeof v !== 'object') continue;
+      val = { ...cur[k] };
+      for (const [sk, sv] of Object.entries(v)) {
+        if (!(sk in def)) continue;
+        if (k === 'mail' && sk === 'pass' && (sv === '' || sv == null)) continue; // leeres Passwortfeld = unverändert
+        val[sk] = typeof def[sk] === 'number' ? Number(sv) || def[sk] : typeof def[sk] === 'boolean' ? !!sv : String(sv ?? '').slice(0, 2000);
+      }
+    }
+    stmt.run(k, JSON.stringify(val));
+  }
+  return getAll();
+}
+
+// Für die Web-UI: Passwörter nie zurückgeben
+function publicView() {
+  const s = getAll();
+  s.mail = { ...s.mail, pass: '', passSet: !!s.mail.pass };
+  return s;
+}
+
+module.exports = { getAll, get, update, publicView, DEFAULTS };

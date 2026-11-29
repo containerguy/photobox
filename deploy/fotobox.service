@@ -1,0 +1,21 @@
+[Unit]
+Description=Fotobox (Backend und Web-UI)
+After=network-online.target cups.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__/backend
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+# Geheimnisse (SMTP-Passwort, Hash des Notfall-Passworts) liegen hier, nicht im Repo:
+EnvironmentFile=-/etc/fotobox.env
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

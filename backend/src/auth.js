@@ -1,0 +1,221 @@
+'use strict';
+// Anmeldung und Rollen
+//  - Gast:  Gerät mit Token, angemeldet über den Party-Code
+//  - Box:   Gerät mit Token, gekoppelt über einen Kopplungscode aus dem Admin
+//  - Admin / Helfer: Microsoft Entra ID (OIDC), Rolle aus den App-Rollen; optional Notfall-Admin nur im Heimnetz
+
+const crypto = require('crypto');
+const cfg = require('./config');
+const { db, now, newId, sha256, activeParty } = require('./db');
+const { sign, safeEqual, isLan } = require('./security');
+
+const SESSION_COOKIE = 'fb_session';
+const OIDC_COOKIE = 'fb_oidc';
+const SESSION_TTL = 12 * 3600_000;
+
+// ---------- Cookies ----------
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+function setCookie(res, req, name, value, maxAgeMs) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (req.secure) parts.push('Secure');
+  parts.push(maxAgeMs > 0 ? `Max-Age=${Math.floor(maxAgeMs / 1000)}` : 'Max-Age=0');
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+// ---------- Geräte ----------
+function deviceName(kind, ua) {
+  if (kind === 'box') {
+    const n = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE kind='box'").get().c + 1;
+    return `Box ${n}`;
+  }
+  const s = String(ua || '');
+  const type = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android' : 'Handy';
+  const n = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE kind='gast'").get().c + 1;
+  return `${type} von Gast ${n}`;
+}
+
+function createDevice(kind, req, partyId) {
+  const id = newId(9);
+  const secret = crypto.randomBytes(24).toString('base64url');
+  const t = now();
+  const name = deviceName(kind, req.get('user-agent'));
+  db.prepare('INSERT INTO devices (id,token_hash,kind,name,user_agent,party_id,created_at,last_seen,last_ip) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(id, sha256(secret), kind, name, String(req.get('user-agent') || '').slice(0, 300), partyId, t, t, req.ip);
+  return { id, token: `${id}.${secret}`, name };
+}
+
+// Ist der Gäste-Zugang für diese Party gerade offen?
+function partyOpen(p) {
+  if (!p || !p.active || !p.guest_open) return false;
+  const t = now();
+  if (p.starts_at && t < p.starts_at) return false;
+  if (p.ends_at && t > p.ends_at) return false;
+  return true;
+}
+
+// Middleware: liest "Authorization: Device <id>.<secret>" und hängt req.device an
+function readDevice(req, res, next) {
+  const h = req.get('authorization') || '';
+  const m = /^Device ([a-f0-9]{18})\.([A-Za-z0-9_-]{20,64})$/.exec(h);
+  if (m) {
+    const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(m[1]);
+    if (d && safeEqual(d.token_hash, sha256(m[2]))) {
+      req.device = d;
+      if (now() - d.last_seen > 30_000 || d.last_ip !== req.ip) {
+        db.prepare('UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?').run(now(), req.ip, d.id);
+      }
+    }
+  }
+  next();
+}
+
+// Middleware: Gerät oder Admin nötig. Prüft Sperre und (für Gäste) ob die Party offen ist.
+function requireDevice(kinds = ['gast', 'box']) {
+  return (req, res, next) => {
+    if (!req.device && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) {
+      req.party = activeParty();
+      return next();
+    }
+    const d = req.device;
+    if (!d) return res.status(401).json({ error: 'Gerät nicht angemeldet', code: 'no_device' });
+    if (d.blocked) return res.status(403).json({ error: 'Dieses Gerät wurde gesperrt.', code: 'blocked' });
+    if (!kinds.includes(d.kind)) return res.status(403).json({ error: 'Nicht erlaubt' });
+    if (d.kind === 'gast') {
+      const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
+      if (!partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
+      req.party = p;
+    } else {
+      req.party = activeParty();
+    }
+    next();
+  };
+}
+
+// ---------- Admin-Sitzungen ----------
+function createSession(res, req, { user, name, role }) {
+  const sid = crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO sessions (id_hash,user,name,role,created_at,expires_at) VALUES (?,?,?,?,?,?)')
+    .run(sha256(sid), user, name, role, now(), now() + SESSION_TTL);
+  setCookie(res, req, SESSION_COOKIE, sid, SESSION_TTL);
+}
+
+function readSession(req, res, next) {
+  const sid = parseCookies(req)[SESSION_COOKIE];
+  if (sid) {
+    const s = db.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?').get(sha256(sid), now());
+    if (s) req.user = { user: s.user, name: s.name, role: s.role, sidHash: s.id_hash };
+  }
+  next();
+}
+
+function destroySession(req, res) {
+  if (req.user) db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(req.user.sidHash);
+  setCookie(res, req, SESSION_COOKIE, '', 0);
+}
+
+// Rolle prüfen. Bei ändernden Anfragen zusätzlich CSRF-Schutz über den Header X-Fotobox.
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Bitte anmelden', code: 'login' });
+    if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'Dafür fehlt dir die Berechtigung.' });
+    if (req.method !== 'GET' && req.get('x-fotobox') !== '1') return res.status(403).json({ error: 'Ungültige Anfrage' });
+    // Notfall-Admin gilt nur im Heimnetz
+    if (req.user.user === 'notfall' && !isLan(req.ip)) return res.status(403).json({ error: 'Notfall-Zugang nur im Heimnetz' });
+    next();
+  };
+}
+
+setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now()), 3600_000).unref();
+
+// ---------- Entra ID (OIDC) ----------
+let clientPromise = null;
+function oidcClient() {
+  if (!cfg.oidc.ready) return Promise.reject(new Error('Entra ID ist nicht eingerichtet'));
+  if (!clientPromise) {
+    const { Issuer } = require('openid-client');
+    clientPromise = Issuer.discover(`https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`).then(
+      (issuer) =>
+        new issuer.Client({
+          client_id: cfg.oidc.clientId,
+          token_endpoint_auth_method: 'none', // öffentlicher Client, abgesichert über PKCE
+          redirect_uris: [`${cfg.publicUrl}/api/v1/auth/callback`],
+          response_types: ['code'],
+        })
+    ).catch((e) => { clientPromise = null; throw e; });
+  }
+  return clientPromise;
+}
+
+async function oidcStart(req, res) {
+  const { generators } = require('openid-client');
+  const client = await oidcClient();
+  const state = generators.state();
+  const nonce = generators.nonce();
+  const verifier = generators.codeVerifier();
+  const payload = Buffer.from(JSON.stringify({ state, nonce, verifier, exp: now() + 10 * 60_000 })).toString('base64url');
+  setCookie(res, req, OIDC_COOKIE, `${payload}.${sign('oidc|' + payload)}`, 10 * 60_000);
+  const url = client.authorizationUrl({
+    scope: 'openid profile email',
+    state,
+    nonce,
+    code_challenge: generators.codeChallenge(verifier),
+    code_challenge_method: 'S256',
+    response_mode: 'query',
+  });
+  res.redirect(url);
+}
+
+async function oidcCallback(req, res) {
+  const raw = parseCookies(req)[OIDC_COOKIE] || '';
+  setCookie(res, req, OIDC_COOKIE, '', 0);
+  const [payload, sig] = raw.split('.');
+  if (!payload || !safeEqual(sig || '', sign('oidc|' + payload))) throw new Error('Anmeldung abgelaufen, bitte erneut versuchen');
+  const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  if (t.exp < now()) throw new Error('Anmeldung abgelaufen, bitte erneut versuchen');
+
+  const client = await oidcClient();
+  const params = client.callbackParams(req);
+  const tokens = await client.callback(`${cfg.publicUrl}/api/v1/auth/callback`, params, {
+    state: t.state,
+    nonce: t.nonce,
+    code_verifier: t.verifier,
+  });
+  const c = tokens.claims();
+  if (c.tid !== cfg.oidc.tenantId) throw new Error('Falscher Mandant');
+  const roles = Array.isArray(c.roles) ? c.roles : [];
+  const role = roles.includes(cfg.oidc.adminRole) ? 'admin' : roles.includes(cfg.oidc.helperRole) ? 'helfer' : null;
+  const user = c.preferred_username || c.email || c.oid;
+  if (!role) {
+    const err = new Error('Dein Konto hat keine Fotobox-Rolle. Bitte im Entra Admin Center zuweisen.');
+    err.user = user;
+    throw err;
+  }
+  createSession(res, req, { user, name: c.name || user, role });
+  return { user, role };
+}
+
+// ---------- Notfall-Admin (nur Heimnetz) ----------
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(pw, salt, 32);
+  return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
+}
+function verifyPassword(pw, stored) {
+  const [alg, saltHex, keyHex] = String(stored).split('$');
+  if (alg !== 'scrypt' || !saltHex || !keyHex) return false;
+  const key = crypto.scryptSync(String(pw), Buffer.from(saltHex, 'hex'), 32);
+  return crypto.timingSafeEqual(key, Buffer.from(keyHex, 'hex'));
+}
+
+module.exports = {
+  readDevice, requireDevice, createDevice, partyOpen,
+  readSession, requireRole, createSession, destroySession,
+  oidcStart, oidcCallback, hashPassword, verifyPassword,
+};

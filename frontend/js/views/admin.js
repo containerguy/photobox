@@ -1,0 +1,409 @@
+// Admin-Bereich. Rolle "admin" sieht alles, Rolle "helfer" nur Übersicht und Fotos.
+import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago } from '../ui.js';
+import { get, post, patch, put, del, apiUrl } from '../api.js';
+
+const PAGES = [
+  ['uebersicht', 'Übersicht', false],
+  ['fotos', 'Fotos', false],
+  ['protokoll', 'Protokoll', true],
+  ['geraete', 'Geräte', true],
+  ['drucker', 'Drucker', true],
+  ['party', 'Party & Aushang', true],
+  ['einstellungen', 'Einstellungen', true],
+];
+const ACTIONS = { hochgeladen: ['Hochgeladen', ''], druck: ['Druck', 'accent'], mail: ['Mail', 'info'], download: ['Download', 'ok'], qr: ['QR-Code', 'ok'], abgewiesen: ['Abgewiesen', 'danger'],
+  anmeldung: ['Anmeldung', 'warn'], beigetreten: ['Beigetreten', ''], gekoppelt: ['Gekoppelt', ''], geloescht: ['Gelöscht', 'danger'], party: ['Party', 'warn'], geraet: ['Gerät', ''], drucker: ['Drucker', ''], einstellungen: ['Einstellungen', ''], mail_gesendet: ['Mail gesendet', 'info'], mail_fehler: ['Mail-Fehler', 'danger'], druck_fertig: ['Gedruckt', 'ok'], druck_fehler: ['Druckfehler', 'danger'] };
+const JOB = { freigabe: ['Wartet auf Freigabe', 'warn'], wartet: ['Wartet', ''], druckt: ['Druckt', 'accent'], fertig: ['Fertig', 'ok'], fehler: ['Fehler', 'danger'], abgebrochen: ['Abgebrochen', ''] };
+
+const badge = (map, key) => h('span', { class: 'badge ' + ((map[key] || [])[1] || '') }, (map[key] || [key])[0]);
+const field = (label, input) => h('label', { class: 'field' }, label, input);
+const panel = (title, ...c) => h('section', { class: 'panel' }, title ? h('h2', null, title) : null, ...c);
+const head = (title, sub, ...actions) => h('div', { class: 'head' }, h('div', null, h('h1', null, title), sub ? h('div', { class: 'sub' }, sub) : null), h('div', { class: 'row no-print' }, ...actions));
+const img = (url, cls, alt = '') => h('img', { src: apiUrl(url), class: cls, alt, loading: 'lazy' });
+
+export default async function admin(root, { match }) {
+  let me;
+  try { me = await get('/admin/me'); } catch { location.hash = '#/anmelden'; return; }
+  const isAdmin = me.role === 'admin';
+  const pages = PAGES.filter((p) => isAdmin || !p[2]);
+  let page = match[1] || 'uebersicht';
+  if (!pages.some((p) => p[0] === page)) page = 'uebersicht';
+
+  let timer = null;
+  let alive = true;
+  const main = h('main', { class: 'main' }, h('div', { class: 'spinner' }));
+
+  async function logout() {
+    try {
+      const r = await post('/auth/logout');
+      location.href = me.name === 'Notfall-Admin' ? '/' : r.logoutUrl || '/';
+    } catch { location.hash = '#/'; }
+  }
+
+  mount(root, h('div', { class: 'admin' },
+    h('nav', { class: 'side', 'aria-label': 'Admin' },
+      h('a', { class: 'brand', href: '#/' }, logo(), h('span', null, 'Fotobox', h('small', null, isAdmin ? 'Verwaltung' : 'Helfer'))),
+      pages.map(([id, label]) => h('a', { class: 'nav' + (id === page ? ' active' : ''), href: `#/admin/${id}`, 'aria-current': id === page ? 'page' : null }, label)),
+      h('div', { class: 'foot' }, h('span', null, me.name), h('button', { onclick: logout }, 'Abmelden'))),
+    main));
+
+  // Fehler einheitlich melden
+  const run = async (fn, okText) => {
+    try { const r = await fn(); if (okText) toast(okText); return r; } catch (e) { toast(e.message, true); return undefined; }
+  };
+  const show = (...c) => { if (alive) mount(main, ...c); };
+
+  // ============ Übersicht ============
+  async function uebersicht() {
+    const s = await get('/admin/stats');
+    const c = s.counts;
+    const p = s.party;
+    const kpi = (l, v, sub) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, String(v)), h('div', { class: 's' }, sub));
+    const pr = s.printer;
+    const prState = !pr.name ? ['Kein Drucker eingerichtet', 'danger'] : pr.paused ? ['Pausiert', 'warn'] : !pr.enabled ? ['Angehalten', 'danger'] : pr.state === 'printing' ? ['Druckt', 'accent'] : ['Bereit', 'ok'];
+    show(
+      head('Übersicht', p ? `${p.name} · ${p.dateLabel}` : 'Keine Party aktiv',
+        p && isAdmin ? h('button', { class: 'btn ' + (p.guestOpen ? 'btn-danger' : 'btn-primary'), onclick: async () => {
+          if (p.guestOpen && !(await confirmBox('Gäste-Zugang sperren? Handys der Gäste können dann nichts mehr hochladen oder drucken.', 'Sperren', true))) return;
+          await run(() => patch(`/admin/parties/${p.id}`, { guestOpen: !p.guestOpen }), p.guestOpen ? 'Gäste-Zugang gesperrt.' : 'Gäste-Zugang geöffnet.');
+          refresh();
+        } }, p.guestOpen ? 'Gäste-Zugang sperren' : 'Gäste-Zugang öffnen') : null,
+        isAdmin ? h('a', { class: 'btn btn-ghost', href: '#/admin/party' }, 'QR-Aushang') : null),
+      p && !p.open ? h('div', { class: 'panel', style: { borderColor: '#F5D08A', background: '#FFFBEB' } }, h('b', null, 'Der Gäste-Zugang ist gerade geschlossen.'), h('span', { class: 'small muted' }, 'Gesperrt oder außerhalb des Zeitfensters. Die Box am Tablet funktioniert weiter.')) : null,
+      h('div', { class: 'kpis' },
+        kpi('Fotos', c.photos, `${c.photosBox} Box · ${c.photosGast} Gäste`),
+        kpi('Abzüge gedruckt', c.prints, `${s.queue.length} in der Warteschlange`),
+        kpi('Mails verschickt', c.mailsSent, `${c.mailsQueued} warten${c.mailsFailed ? ` · ${c.mailsFailed} fehlgeschlagen` : ''}`),
+        kpi('Geräte (letzte Stunde)', c.devicesBox + c.devicesGast, `${c.devicesBox} Box · ${c.devicesGast} Gäste · ${c.rejected} abgewiesen`)),
+      h('div', { class: 'cols' },
+        panel(null,
+          h('div', { class: 'panel-head' }, h('h2', null, 'Drucker'), h('span', { class: 'badge ' + prState[1] }, prState[0])),
+          h('div', { class: 'small muted' }, pr.name ? `Aktiv: ${pr.name}` : 'Unter „Drucker“ einen Drucker einrichten.'),
+          isAdmin ? h('div', { class: 'row' },
+            h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await run(() => post('/admin/printing/pause', { paused: !pr.paused }), pr.paused ? 'Druck läuft wieder.' : 'Druck pausiert.'); refresh(); } }, pr.paused ? 'Druck fortsetzen' : 'Druck pausieren'),
+            h('a', { class: 'btn btn-ghost btn-sm', href: '#/admin/drucker' }, 'Drucker verwalten')) : null,
+          h('h2', { style: { marginTop: '6px' } }, 'Warteschlange'),
+          s.queue.length ? s.queue.map((j) => jobRow(j, refresh)) : h('div', { class: 'small muted' }, 'Keine offenen Druckaufträge.')),
+        panel('Letzte Aktivität',
+          s.activity.length ? s.activity.map((e) => h('div', { class: 'list-row' },
+            h('span', { class: 'small muted', style: { flex: '0 0 44px' } }, fmtTime(e.at)), badge(ACTIONS, e.action),
+            h('span', { style: { minWidth: 0 } }, h('b', null, e.actor || ''), e.detail ? ` · ${e.detail}` : ''))) : h('div', { class: 'small muted' }, 'Noch nichts passiert.'),
+          isAdmin ? h('a', { href: '#/admin/protokoll', class: 'small', style: { fontWeight: 600 } }, 'Ganzes Protokoll') : null)),
+      panel(null,
+        h('div', { class: 'panel-head' }, h('h2', null, 'Neueste Fotos'), h('a', { href: '#/admin/fotos', class: 'small', style: { fontWeight: 600 } }, 'Alle Fotos')),
+        s.latest.length ? h('div', { class: 'thumbs' }, s.latest.map((x) => h('a', { class: 'thumb', href: '#/admin/fotos' }, img(x.thumbUrl, '', `Foto ${photoNo(x.no)}`), h('div', { class: 'meta' }, h('b', null, photoNo(x.no))))))
+          : h('div', { class: 'small muted' }, 'Noch keine Fotos.')));
+  }
+
+  function jobRow(j, reload) {
+    return h('div', { class: 'list-row' },
+      j.thumbUrl ? img(j.thumbUrl, 'mini') : h('div', { class: 'mini' }),
+      h('div', { class: 'grow', style: { minWidth: 0 } }, h('b', null, j.photoNo ? photoNo(j.photoNo) : 'Testdruck', ` · ${j.copies}×`), h('div', { class: 'small muted' }, `${j.requestedBy || ''} · ${fmtTime(j.createdAt)}`)),
+      badge(JOB, j.status),
+      isAdmin && j.status === 'freigabe' ? h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { await run(() => post(`/admin/print-jobs/${j.id}/approve`), 'Freigegeben.'); reload(); } }, 'Freigeben') : null,
+      isAdmin && ['freigabe', 'wartet', 'druckt'].includes(j.status) ? h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await run(() => post(`/admin/print-jobs/${j.id}/cancel`), 'Abgebrochen.'); reload(); } }, 'Abbrechen') : null);
+  }
+
+  // ============ Fotos ============
+  async function fotos() {
+    let filter = '';
+    let selected = null;
+    let items = [];
+    const grid = h('div', { class: 'thumbs' });
+    const chips = h('div', { class: 'row', role: 'group', 'aria-label': 'Filter' });
+    const detail = h('aside', { class: 'panel detail' }, h('div', { class: 'small muted' }, 'Foto anklicken, um es groß zu sehen und nachzudrucken.'));
+    const more = h('button', { class: 'btn btn-ghost', hidden: true, onclick: () => load(true) }, 'Mehr laden');
+
+    async function load(append) {
+      const r = await run(() => get(`/admin/photos?filter=${filter}&limit=60&offset=${append ? items.length : 0}`));
+      if (!r) return;
+      items = append ? items.concat(r.items) : r.items;
+      more.hidden = r.items.length < 60;
+      const cs = r.counts;
+      chips.replaceChildren(...[['', `Alle (${cs.alle})`], ['box', `Box (${cs.box})`], ['gast', `Gäste (${cs.gast})`], ['gedruckt', `Gedruckt (${cs.gedruckt})`], ['mail', `Per Mail (${cs.mail})`]]
+        .map(([f, l]) => h('button', { class: 'chip' + (filter === f ? ' active' : ''), 'aria-pressed': String(filter === f), onclick: () => { filter = f; load(); } }, l)));
+      renderGrid();
+    }
+    function renderGrid() {
+      grid.replaceChildren(...items.map((p) => h('button', { class: 'thumb' + (selected === p.id ? ' sel' : ''), onclick: () => select(p.id) },
+        img(p.thumbUrl, '', `Foto ${photoNo(p.no)}`),
+        h('div', { class: 'meta' }, h('b', null, photoNo(p.no)), h('span', { class: 'muted' }, `${fmtTime(p.createdAt)}${p.printed ? ` · ${p.printed}× ` : ''}${p.mailed ? ' · Mail' : ''}`)))));
+      if (!items.length) grid.replaceChildren(h('div', { class: 'small muted' }, 'Keine Fotos in dieser Ansicht.'));
+    }
+    async function select(id) {
+      selected = id;
+      renderGrid();
+      const p = await run(() => get(`/admin/photos/${id}`));
+      if (!p) return;
+      let copies = 1;
+      const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Anzahl' });
+      const renderSeg = () => seg.replaceChildren(...[1, 2, 3].map((n) => h('button', { class: copies === n ? 'on' : '', 'aria-pressed': String(copies === n), onclick: () => { copies = n; renderSeg(); } }, `${n}×`)));
+      renderSeg();
+      mount(detail,
+        h('div', { class: 'panel-head' }, h('h2', null, `Foto ${photoNo(p.no)}`), h('span', { class: 'badge' }, p.source === 'box' ? 'Box' : p.source === 'gast' ? 'Gast' : 'Admin')),
+        h('div', { style: { borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border)' } }, img(p.printUrl, '', `Abzug ${photoNo(p.no)}`)),
+        h('dl', { class: 'dl' },
+          h('div', null, h('dt', null, 'Aufgenommen'), h('dd', null, fmtDateTime(p.createdAt))),
+          h('div', null, h('dt', null, 'Gerät'), h('dd', null, p.deviceName || 'Admin')),
+          h('div', null, h('dt', null, 'IP-Adresse'), h('dd', null, p.ip || 'unbekannt')),
+          h('div', null, h('dt', null, 'Größe'), h('dd', null, `${p.width} × ${p.height}`))),
+        h('div', { class: 'row' }, seg,
+          h('button', { class: 'btn btn-primary grow', onclick: async () => { await run(() => post(`/admin/photos/${id}/reprint`, { copies }), `Nachdruck ${copies}× ist in der Warteschlange.`); select(id); } }, icon('print', 18, '#fff'), 'Nachdrucken')),
+        h('div', { class: 'row' },
+          h('a', { class: 'btn btn-ghost grow', href: apiUrl(p.downloadUrl), download: '' }, icon('download', 18), 'Herunterladen'),
+          isAdmin ? h('button', { class: 'btn btn-ghost grow', onclick: () => mailTo(id) }, icon('mail', 18), 'Per Mail') : null),
+        isAdmin ? h('button', { class: 'btn btn-danger', onclick: async () => {
+          if (!(await confirmBox(`Foto ${photoNo(p.no)} endgültig löschen?`, 'Löschen', true))) return;
+          await run(() => del(`/admin/photos/${id}`), 'Foto gelöscht.');
+          selected = null;
+          mount(detail, h('div', { class: 'small muted' }, 'Foto gelöscht.'));
+          load();
+        } }, 'Foto löschen') : null,
+        h('h2', { style: { marginTop: '4px' } }, 'Verlauf'),
+        p.events.map((e) => h('div', { class: 'list-row', style: { padding: '6px 0', fontSize: '13px' } },
+          h('span', { class: 'muted', style: { flex: '0 0 44px' } }, fmtTime(e.at)), badge(ACTIONS, e.action), h('span', { style: { minWidth: 0 } }, `${e.actor || ''}${e.detail ? ' · ' + e.detail : ''}`))));
+    }
+    async function mailTo(id) {
+      const inp = h('input', { class: 'input', type: 'email', placeholder: 'name@beispiel.de', 'aria-label': 'Mailadresse' });
+      const ok = await modal('Foto per Mail schicken', inp, [{ label: 'Abbrechen', value: false }, { label: 'Senden', value: true, class: 'btn-primary' }]);
+      if (ok && inp.value.trim()) { await run(() => post(`/admin/photos/${id}/mail`, { to: inp.value.trim() }), 'Mail ist in der Warteschlange.'); select(id); }
+    }
+
+    show(
+      head('Fotos', 'Ansehen, nachdrucken, herunterladen.',
+        isAdmin ? h('a', { class: 'btn btn-ghost', href: apiUrl('/api/v1/admin/photos-export.zip') }, icon('download', 18), 'Alle als ZIP') : null),
+      h('div', { class: 'split' }, h('div', { class: 'grow' }, chips, grid, more), detail));
+    await load();
+  }
+
+  // ============ Protokoll ============
+  async function protokoll() {
+    let rows = [];
+    const q = h('input', { class: 'input', type: 'search', placeholder: 'Gerät, IP, Fotonummer …', 'aria-label': 'Suche', style: { maxWidth: '320px' } });
+    const act = h('select', { class: 'input', 'aria-label': 'Aktion', style: { maxWidth: '220px' } }, h('option', { value: '' }, 'Alle Aktionen'), Object.entries(ACTIONS).map(([k, v]) => h('option', { value: k }, v[0])));
+    const body = h('tbody');
+    const more = h('button', { class: 'btn btn-ghost', hidden: true, onclick: () => load(true) }, 'Mehr laden');
+    const csv = h('a', { class: 'btn btn-ghost', href: '#' }, icon('download', 18), 'CSV exportieren');
+    const qs = () => `q=${encodeURIComponent(q.value.trim())}&action=${encodeURIComponent(act.value)}`;
+    async function load(append) {
+      const r = await run(() => get(`/admin/log?${qs()}&limit=100&offset=${append ? rows.length : 0}`));
+      if (!r) return;
+      rows = append ? rows.concat(r) : r;
+      more.hidden = r.length < 100;
+      csv.href = apiUrl(`/api/v1/admin/log.csv?${qs()}`);
+      body.replaceChildren(...rows.map((e) => h('tr', null,
+        h('td', { class: 'num' }, fmtDateTime(e.at)), h('td', null, e.actor || ''), h('td', null, badge(ACTIONS, e.action)),
+        h('td', { class: 'num' }, e.photoNo ? photoNo(e.photoNo) : ''), h('td', null, e.detail || ''), h('td', { class: 'num' }, e.ip || ''))));
+      if (!rows.length) body.replaceChildren(h('tr', null, h('td', { colspan: 6, class: 'muted' }, 'Keine Einträge.')));
+    }
+    let t;
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => load(), 300); });
+    act.addEventListener('change', () => load());
+    show(
+      head('Protokoll', 'Welches Gerät hat wann welches Foto angefragt. Mailadressen stehen hier nur gekürzt, IP-Adressen werden nach 7 Tagen gekürzt.', csv),
+      h('div', { class: 'row' }, q, act),
+      h('div', { class: 'table-wrap' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null, ['Zeit', 'Gerät', 'Aktion', 'Foto', 'Details', 'IP'].map((x) => h('th', { scope: 'col' }, x)))), body)),
+      more);
+    await load();
+  }
+
+  // ============ Geräte ============
+  async function geraete() {
+    const list = await get('/admin/devices');
+    const codeBox = h('div', { 'aria-live': 'polite' });
+    async function newCode() {
+      const r = await run(() => post('/admin/pairing-codes'));
+      if (r) mount(codeBox, h('div', { class: 'code-big' }, r.code.slice(0, 3) + ' ' + r.code.slice(3)), h('div', { class: 'small muted' }, `Gültig bis ${fmtTime(r.expiresAt)}, nur einmal. Am Tablet die Box-Ansicht öffnen und den Code eintippen.`));
+    }
+    async function rename(d) {
+      const inp = h('input', { class: 'input', value: d.name, 'aria-label': 'Name' });
+      const ok = await modal('Gerät umbenennen', inp, [{ label: 'Abbrechen', value: false }, { label: 'Speichern', value: true, class: 'btn-primary' }]);
+      if (ok) { await run(() => patch(`/admin/devices/${d.id}`, { name: inp.value })); refresh(); }
+    }
+    show(
+      head('Geräte', 'Box-Tablets und die Handys der Gäste.'),
+      panel('Fotobox-Tablet koppeln',
+        h('p', { class: 'small muted' }, 'Ein Tablet darf erst als Fotobox arbeiten, wenn es einmal mit einem Code gekoppelt wurde.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', onclick: newCode }, 'Kopplungscode erzeugen')), codeBox),
+      h('div', { class: 'table-wrap' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null, ['Gerät', 'Art', 'Zuletzt aktiv', 'Fotos', 'Abzüge', 'Mails', 'Status', ''].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, list.length ? list.map((d) => h('tr', null,
+          h('td', null, h('b', null, d.name), h('div', { class: 'small muted', style: { maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${d.lastIp || ''} · ${d.userAgent || ''}`)),
+          h('td', null, h('span', { class: 'badge ' + (d.kind === 'box' ? 'accent' : '') }, d.kind === 'box' ? 'Box' : 'Gast')),
+          h('td', { class: 'num' }, ago(d.lastSeen)), h('td', { class: 'num' }, d.photos), h('td', { class: 'num' }, d.printsUsed), h('td', { class: 'num' }, d.mailsUsed),
+          h('td', null, d.blocked ? h('span', { class: 'badge danger' }, 'Gesperrt') : h('span', { class: 'badge ok' }, 'Aktiv')),
+          h('td', null, h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
+            h('button', { class: 'btn btn-ghost btn-sm', onclick: () => rename(d) }, 'Name'),
+            d.kind === 'gast' ? h('button', { class: 'btn btn-ghost btn-sm', title: 'Druck- und Mail-Zähler auf 0 setzen', onclick: async () => { await run(() => patch(`/admin/devices/${d.id}`, { resetLimits: true }), 'Limits zurückgesetzt.'); refresh(); } }, 'Limits zurücksetzen') : null,
+            h('button', { class: 'btn btn-sm ' + (d.blocked ? 'btn-ghost' : 'btn-danger'), onclick: async () => { await run(() => patch(`/admin/devices/${d.id}`, { blocked: !d.blocked })); refresh(); } }, d.blocked ? 'Entsperren' : 'Sperren')))))
+          : h('tr', null, h('td', { colspan: 8, class: 'muted' }, 'Noch keine Geräte.'))))));
+  }
+
+  // ============ Drucker ============
+  async function drucker() {
+    const [pr, jobs] = await Promise.all([get('/admin/printers'), get('/admin/print-jobs?all=1')]);
+    const active = pr.activePrinter || (pr.printers.find((x) => x.isDefault) || {}).name;
+    const found = h('div', { 'aria-live': 'polite' });
+
+    async function search() {
+      mount(found, h('div', { class: 'row small muted' }, h('div', { class: 'spinner', style: { width: '24px', height: '24px' } }), 'Suche nach angeschlossenen Druckern …'));
+      const r = await run(() => get('/admin/printers/discover'));
+      if (!r) return mount(found);
+      if (!r.devices.length) return mount(found, h('div', { class: 'small muted' }, 'Kein Drucker gefunden. Ist der SELPHY eingeschaltet und per USB am Raspberry Pi?'));
+      const dev = h('select', { class: 'input' }, r.devices.map((d) => h('option', { value: d.uri }, d.info || d.uri)));
+      const drv = h('select', { class: 'input' }, r.drivers.map((d) => h('option', { value: d.model }, d.name)));
+      const name = h('input', { class: 'input', value: 'selphy', pattern: '[A-Za-z0-9_-]+' });
+      mount(found, h('div', { class: 'form-grid' }, field('Gefundenes Gerät', dev), field('Treiber', drv), field('Name', name)),
+        r.drivers.length ? null : h('div', { class: 'small', style: { color: 'var(--danger)' } }, 'Kein passender Treiber gefunden. Paket „printer-driver-gutenprint“ installieren (siehe Anleitung).'),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', disabled: !r.drivers.length, onclick: async () => {
+          const ok = await run(() => post('/admin/printers', { name: name.value.trim(), uri: dev.value, model: drv.value }), 'Drucker hinzugefügt.');
+          if (ok) refresh();
+        } }, 'Drucker hinzufügen')));
+    }
+
+    show(
+      head('Drucker', 'Es druckt immer genau ein Drucker. Verwaltet wird er über CUPS auf dem Raspberry Pi.',
+        h('button', { class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/printing/pause', { paused: !pr.paused }), pr.paused ? 'Druck läuft wieder.' : 'Druck pausiert.'); refresh(); } }, pr.paused ? 'Druck fortsetzen' : 'Druck pausieren'),
+        h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => post('/admin/printers/test'), 'Testdruck ist in der Warteschlange.'); refresh(); } }, icon('print', 18, '#fff'), 'Testdruck')),
+      pr.paused ? h('div', { class: 'panel', style: { borderColor: '#F5D08A', background: '#FFFBEB' } }, h('b', null, 'Der Druck ist pausiert.'), h('span', { class: 'small muted' }, 'Aufträge werden gesammelt und erst nach „Druck fortsetzen“ gedruckt, zum Beispiel beim Papierwechsel.')) : null,
+      h('div', { class: 'cols' },
+        pr.printers.length ? pr.printers.map((p) => h('section', { class: 'panel printer-card' + (p.name === active ? ' active' : '') },
+          h('div', { class: 'panel-head' }, h('h2', null, p.name),
+            h('div', { class: 'row' }, p.name === active ? h('span', { class: 'badge accent' }, 'Fotobox-Drucker') : null,
+              h('span', { class: 'badge ' + (!p.enabled ? 'danger' : p.state === 'printing' ? 'accent' : 'ok') }, !p.enabled ? 'Angehalten' : p.state === 'printing' ? 'Druckt' : 'Bereit'))),
+          h('div', { class: 'small muted', style: { wordBreak: 'break-all' } }, p.uri || 'Adresse unbekannt'),
+          !p.enabled ? h('div', { class: 'small' }, 'CUPS hat den Drucker angehalten, meist wegen Papier, Kassette oder Farbband. Problem beheben, dann „Wieder starten“.') : null,
+          h('div', { class: 'row' },
+            p.name !== active ? h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { await run(() => post(`/admin/printers/${encodeURIComponent(p.name)}/activate`), `${p.name} ist jetzt der Fotobox-Drucker.`); refresh(); } }, 'Als Fotobox-Drucker wählen') : null,
+            !p.enabled ? h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await run(() => post(`/admin/printers/${encodeURIComponent(p.name)}/enable`), 'Drucker gestartet.'); refresh(); } }, 'Wieder starten') : null,
+            h('button', { class: 'btn btn-danger btn-sm', onclick: async () => {
+              if (!(await confirmBox(`Drucker „${p.name}“ entfernen?`, 'Entfernen', true))) return;
+              await run(() => del(`/admin/printers/${encodeURIComponent(p.name)}`), 'Drucker entfernt.'); refresh();
+            } }, 'Entfernen'))))
+          : panel('Noch kein Drucker', h('div', { class: 'small muted' }, 'SELPHY per USB an den Raspberry Pi anschließen, einschalten und unten suchen.')),
+        panel('Drucker hinzufügen',
+          h('p', { class: 'small muted' }, 'Sucht nach Druckern, die per USB oder im Netz am Raspberry Pi hängen.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', onclick: search }, 'Drucker suchen')), found)),
+      panel('Druckaufträge',
+        jobs.length ? jobs.slice(0, 40).map((j) => jobRow(j, refresh)) : h('div', { class: 'small muted' }, 'Noch keine Druckaufträge.')));
+  }
+
+  // ============ Party & Aushang ============
+  const toLocal = (ts) => { if (!ts) return ''; const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+  const fromLocal = (v) => (v ? new Date(v).getTime() : null);
+
+  async function party() {
+    const list = await get('/admin/parties');
+    const cur = list.find((p) => p.active);
+    if (!cur) return show(head('Party & Aushang'), panel('Keine Party aktiv', newPartyForm()));
+    const poster = await get(`/admin/parties/${cur.id}/poster`);
+    const name = h('input', { class: 'input', value: cur.name, maxlength: 60 });
+    const date = h('input', { class: 'input', value: cur.dateLabel, maxlength: 30 });
+    const from = h('input', { class: 'input', type: 'datetime-local', value: toLocal(cur.startsAt) });
+    const to = h('input', { class: 'input', type: 'datetime-local', value: toLocal(cur.endsAt) });
+
+    function newPartyForm() {
+      const n = h('input', { class: 'input', placeholder: 'z. B. Silvester', maxlength: 60 });
+      const d = h('input', { class: 'input', value: new Date().toLocaleDateString('de-DE'), maxlength: 30 });
+      return [h('p', { class: 'small muted' }, 'Eine neue Party bekommt einen neuen Code und eine eigene Fotozählung. Die Fotos der alten Party bleiben erhalten.'),
+        h('div', { class: 'form-grid' }, field('Name', n), field('Datum (Text auf dem Abzug)', d)),
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', onclick: async () => { const ok = await run(() => post('/admin/parties', { name: n.value, dateLabel: d.value }), 'Neue Party angelegt.'); if (ok) refresh(); } }, 'Neue Party starten'))];
+    }
+
+    show(
+      head('Party & Aushang', `${cur.name} · ${cur.dateLabel}`,
+        h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18, '#fff'), 'Aushang drucken')),
+      h('section', { class: 'panel poster' },
+        h('h1', null, 'Fotobox'),
+        h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } }, `${cur.name} · ${cur.dateLabel}`),
+        h('div', { class: 'grid' },
+          poster.wifiQr ? h('div', null, h('div', { class: 'step' }, '1. Ins WLAN'), h('img', { src: poster.wifiQr, alt: 'QR-Code fürs WLAN' }), h('div', { style: { marginTop: '8px' } }, poster.ssid)) : null,
+          h('div', null, h('div', { class: 'step' }, poster.wifiQr ? '2. Fotobox öffnen' : 'Scannen und loslegen'), h('img', { src: poster.appQr, alt: 'QR-Code zur Fotobox' }),
+            h('div', { style: { marginTop: '8px' } }, 'Party-Code: ', h('b', { style: { letterSpacing: '.08em' } }, cur.code)))),
+        h('p', { style: { marginTop: '24px', fontSize: '18px' } }, 'Foto mit dem eigenen Handy machen, hier ausdrucken, speichern oder per Mail schicken.'),
+        poster.wifiQr ? null : h('p', { class: 'small muted no-print', style: { marginTop: '8px' } }, 'Tipp: Unter „Einstellungen“ das Gäste-WLAN eintragen, dann kommt ein zweiter QR-Code fürs WLAN dazu.')),
+      h('div', { class: 'cols no-print' },
+        panel('Party bearbeiten',
+          h('div', { class: 'form-grid' }, field('Name', name), field('Datum (Text auf dem Abzug)', date), field('Gäste-Zugang ab (leer = sofort)', from), field('Gäste-Zugang bis (leer = offen)', to)),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn btn-primary', onclick: async () => { await run(() => patch(`/admin/parties/${cur.id}`, { name: name.value, dateLabel: date.value, startsAt: fromLocal(from.value), endsAt: fromLocal(to.value) }), 'Gespeichert.'); refresh(); } }, 'Speichern'),
+            h('button', { class: 'btn ' + (cur.guestOpen ? 'btn-danger' : 'btn-ghost'), onclick: async () => { await run(() => patch(`/admin/parties/${cur.id}`, { guestOpen: !cur.guestOpen })); refresh(); } }, cur.guestOpen ? 'Gäste-Zugang sperren' : 'Gäste-Zugang öffnen'),
+            h('span', { class: 'badge ' + (cur.open ? 'ok' : 'warn') }, cur.open ? 'Gäste-Zugang offen' : 'Gäste-Zugang geschlossen')),
+          h('div', { class: 'small muted', style: { wordBreak: 'break-all' } }, 'Link im QR-Code: ', cur.joinUrl),
+          h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
+            if (!(await confirmBox('Neuen Party-Code erzeugen? Der alte QR-Aushang wird ungültig. Bereits verbundene Handys bleiben verbunden.', 'Neuen Code erzeugen', true))) return;
+            await run(() => post(`/admin/parties/${cur.id}/rotate-code`), 'Neuer Code erzeugt. Aushang neu drucken.'); refresh();
+          } }, 'Neuen Party-Code erzeugen'))),
+        panel('Neue Party', newPartyForm())),
+      list.length > 1 ? h('div', { class: 'table-wrap no-print' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null, ['Party', 'Datum', 'Fotos', 'Status', ''].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, list.map((p) => h('tr', null, h('td', null, h('b', null, p.name)), h('td', null, p.dateLabel), h('td', { class: 'num' }, p.photos),
+          h('td', null, p.active ? h('span', { class: 'badge accent' }, 'Aktiv') : h('span', { class: 'badge' }, 'Archiv')),
+          h('td', null, p.active ? null : h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await run(() => patch(`/admin/parties/${p.id}`, { active: true }), `„${p.name}“ ist jetzt aktiv.`); refresh(); } }, 'Aktivieren'))))))) : null);
+  }
+
+  // ============ Einstellungen ============
+  async function einstellungen() {
+    const s = await get('/admin/settings');
+    const num = (v, min = 0) => h('input', { class: 'input', type: 'number', min, value: v });
+    const txt = (v, extra = {}) => h('input', { class: 'input', value: v || '', ...extra });
+    const chk = (v) => h('input', { type: 'checkbox', checked: !!v });
+    const f = {
+      maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
+      partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
+      approve: chk(s.approveExternalPrints), overlay: chk(s.overlay),
+      ssid: txt(s.wifi.ssid), wpass: txt(s.wifi.password, { autocomplete: 'off' }),
+      from: txt(s.mail.from, { type: 'email', placeholder: 'foto@example.org' }), subject: txt(s.mail.subject), text: h('textarea', { class: 'input', rows: 5 }, s.mail.text),
+      host: txt(s.mail.host, { placeholder: 'smtp.example.org' }), port: num(s.mail.port, 1), secure: chk(s.mail.secure), user: txt(s.mail.user, { autocomplete: 'off' }),
+      pass: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: s.mail.passSet ? 'gespeichert, leer lassen = unverändert' : '' }),
+    };
+    const testTo = h('input', { class: 'input', type: 'email', placeholder: 'deine@adresse.de', 'aria-label': 'Testmail an', style: { maxWidth: '280px' } });
+    async function save() {
+      return run(() => put('/admin/settings', {
+        maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
+        partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
+        approveExternalPrints: f.approve.checked, overlay: f.overlay.checked,
+        wifi: { ssid: f.ssid.value, password: f.wpass.value, security: 'WPA' },
+        mail: { from: f.from.value, subject: f.subject.value, text: f.text.value, host: f.host.value, port: f.port.value, secure: f.secure.checked, user: f.user.value, pass: f.pass.value },
+      }), 'Einstellungen gespeichert.');
+    }
+    show(
+      head('Einstellungen', 'Limits, Abzug, WLAN für den Aushang und Mailversand.', h('button', { class: 'btn btn-primary', onclick: save }, 'Speichern')),
+      h('div', { class: 'cols' },
+        panel('Limits',
+          h('div', { class: 'form-grid' }, field('Abzüge pro Druckauftrag', f.maxCopies), field('Abzüge pro Gäste-Handy', f.guestPrintLimit), field('Mails pro Gäste-Handy', f.guestMailLimit),
+            field('Abzüge pro Party (Gäste gesamt)', f.partyPrintLimit), field('Mails pro Party gesamt', f.partyMailLimit), field('Empfänger pro Mail', f.maxRecipients)),
+          h('label', { class: 'check' }, f.approve, h('span', null, 'Drucke von Gäste-Handys außerhalb des Heimnetzes erst nach meiner Freigabe drucken')),
+          h('p', { class: 'small muted' }, 'Die Box am Tablet hat kein Drucklimit. Ein SELPHY-Set reicht je nach Größe für 36, 54 oder 108 Abzüge.')),
+        panel('Abzug und Aufbewahrung',
+          h('label', { class: 'check' }, f.overlay, h('span', null, 'Leiste mit Partyname und Datum auf den Abzug drucken')),
+          field('Fotos nach so vielen Tagen automatisch löschen (0 = nie)', f.retentionDays)),
+        panel('Gäste-WLAN (für den QR-Aushang)',
+          h('div', { class: 'form-grid' }, field('WLAN-Name (SSID)', f.ssid), field('WLAN-Passwort', f.wpass)),
+          h('p', { class: 'small muted' }, 'Das WLAN-Passwort steht dann im QR-Code auf dem Aushang. Am besten ein Gäste-WLAN verwenden.')),
+        panel('Mailversand',
+          h('div', { class: 'form-grid' }, field('Absender', f.from), field('Betreff', f.subject)),
+          field('Text der Mail (Partyname und Datum werden automatisch ergänzt)', f.text),
+          h('div', { class: 'form-grid' }, field('SMTP-Server', f.host), field('Port', f.port), field('Benutzer', f.user), field('Passwort', f.pass)),
+          h('label', { class: 'check' }, f.secure, h('span', null, 'Direkt verschlüsselt verbinden (Port 465). Bei Port 587 aus lassen.')),
+          h('div', { class: 'row' }, testTo, h('button', { class: 'btn btn-ghost', onclick: async () => {
+            if (!(await save())) return;
+            await run(() => post('/admin/mail/test', { to: testTo.value.trim() }), 'Testmail verschickt.');
+          } }, icon('mail', 18), 'Speichern und Testmail senden')))));
+  }
+
+  const views = { uebersicht, fotos, protokoll, geraete, drucker, party, einstellungen };
+  async function refresh() {
+    if (!alive) return;
+    try { await views[page](); } catch (e) {
+      if (e.status === 401) { location.hash = '#/anmelden'; return; }
+      show(head(PAGES.find((p) => p[0] === page)[1]), panel('Das hat nicht geklappt', h('div', { class: 'muted' }, e.message), h('div', { class: 'row' }, h('button', { class: 'btn btn-ghost', onclick: refresh }, 'Nochmal versuchen'))));
+    }
+  }
+  await refresh();
+  // Übersicht hält sich selbst aktuell (nur solange kein Dialog offen ist)
+  if (page === 'uebersicht') timer = setInterval(() => { if (!document.querySelector('.modal-bg') && document.visibilityState === 'visible') refresh(); }, 8000);
+
+  return () => { alive = false; clearInterval(timer); };
+}

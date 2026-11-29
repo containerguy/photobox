@@ -1,0 +1,22 @@
+{
+  "name": "fotobox-backend",
+  "version": "2.0.0",
+  "description": "Fotobox Backend: REST-API, Druck über CUPS, Mailversand, Entra-ID-Anmeldung",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js --dry-run",
+    "hash-password": "node src/tools/hash-password.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16",
+    "openid-client": "^5.7.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.33.5"
+  }
+}

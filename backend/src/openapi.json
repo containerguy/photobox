@@ -1,0 +1,769 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "Fotobox API",
+  "version": "1.0.0",
+  "description": "Gäste und Box-Tablets authentifizieren sich mit 'Authorization: Device <token>'. Admin/Helfer per Session-Cookie nach Anmeldung über Entra ID; ändernde Admin-Anfragen brauchen den Header 'X-Fotobox: 1'."
+ },
+ "servers": [
+  {
+   "url": "/api/v1"
+  }
+ ],
+ "components": {
+  "securitySchemes": {
+   "device": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Authorization"
+   },
+   "session": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "fb_session"
+   }
+  }
+ },
+ "paths": {
+  "/info": {
+   "get": {
+    "summary": "Party, Limits, angemeldetes Gerät/Benutzer",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/devices/join": {
+   "post": {
+    "summary": "Gast tritt mit Party-Code bei → Geräte-Token",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/devices/pair": {
+   "post": {
+    "summary": "Box-Tablet mit Kopplungscode koppeln → Geräte-Token",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/photos": {
+   "post": {
+    "summary": "Foto hochladen (JPEG/PNG/WebP, max. 15 MB). Metadaten werden entfernt.",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "image/jpeg": {}
+     }
+    }
+   }
+  },
+  "/photos/{id}": {
+   "get": {
+    "summary": "Eigenes Foto mit signierten Links",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/photos/{id}/print": {
+   "post": {
+    "summary": "Druck anfordern {copies}",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/print-jobs/{id}": {
+   "get": {
+    "summary": "Status und Platz in der Warteschlange",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/photos/{id}/mail": {
+   "post": {
+    "summary": "Per Mail senden {recipients: [..]}",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/photos/{id}/share": {
+   "post": {
+    "summary": "QR-Code + Link zum Herunterladen (15 min)",
+    "security": [
+     {
+      "device": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/share/{id}": {
+   "get": {
+    "summary": "Foto über QR-Link abrufen (exp, sig)",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/files/{id}/{variant}": {
+   "get": {
+    "summary": "Bilddatei (print|thumb|orig), signiert oder als Admin",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "JPEG"
+     }
+    }
+   }
+  },
+  "/auth/login": {
+   "get": {
+    "summary": "Weiterleitung zu Microsoft Entra ID (PKCE)",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Redirect"
+     }
+    }
+   }
+  },
+  "/auth/callback": {
+   "get": {
+    "summary": "Rücksprung von Entra ID",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Redirect"
+     }
+    }
+   }
+  },
+  "/auth/logout": {
+   "post": {
+    "summary": "Abmelden",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/auth/emergency": {
+   "post": {
+    "summary": "Notfall-Admin (nur Heimnetz)",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/auth/me": {
+   "get": {
+    "summary": "Angemeldeter Benutzer",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/stats": {
+   "get": {
+    "summary": "Übersicht (Admin, Helfer)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/parties": {
+   "get": {
+    "summary": "Partys",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "summary": "Neue Party anlegen und aktivieren",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/parties/{id}": {
+   "patch": {
+    "summary": "Party ändern (Name, Datum, Zeitfenster, Gäste-Zugang, aktiv)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/parties/{id}/rotate-code": {
+   "post": {
+    "summary": "Neuen Party-Code erzeugen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/parties/{id}/poster": {
+   "get": {
+    "summary": "QR-Aushang (WLAN + App)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/photos": {
+   "get": {
+    "summary": "Fotos mit Filtern (Admin, Helfer)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/photos/{id}": {
+   "get": {
+    "summary": "Fotodetails mit Verlauf",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "delete": {
+    "summary": "Foto löschen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/photos/{id}/reprint": {
+   "post": {
+    "summary": "Nachdruck (Admin, Helfer)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/photos/{id}/mail": {
+   "post": {
+    "summary": "Foto per Mail senden",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/photos-export.zip": {
+   "get": {
+    "summary": "Alle Fotos einer Party als ZIP",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ZIP"
+     }
+    }
+   }
+  },
+  "/admin/log": {
+   "get": {
+    "summary": "Protokoll (q, action, limit, offset)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/log.csv": {
+   "get": {
+    "summary": "Protokoll als CSV",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "CSV"
+     }
+    }
+   }
+  },
+  "/admin/devices": {
+   "get": {
+    "summary": "Geräte",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/devices/{id}": {
+   "patch": {
+    "summary": "Umbenennen, sperren, Limits zurücksetzen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/pairing-codes": {
+   "post": {
+    "summary": "Kopplungscode für Box (10 min)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printers": {
+   "get": {
+    "summary": "CUPS-Drucker",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "summary": "Drucker hinzufügen {name, uri, model}",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/printers/discover": {
+   "get": {
+    "summary": "Geräte und Treiber suchen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printers/{name}": {
+   "delete": {
+    "summary": "Drucker entfernen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printers/{name}/activate": {
+   "post": {
+    "summary": "Als Fotobox-Drucker nutzen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printers/{name}/enable": {
+   "post": {
+    "summary": "Drucker wieder aktivieren (cupsenable)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printers/test": {
+   "post": {
+    "summary": "Testdruck",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/printing/pause": {
+   "post": {
+    "summary": "Druck pausieren/fortsetzen {paused}",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/print-jobs": {
+   "get": {
+    "summary": "Druckwarteschlange (Admin, Helfer)",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/print-jobs/{id}/approve": {
+   "post": {
+    "summary": "Gäste-Druck freigeben",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/print-jobs/{id}/cancel": {
+   "post": {
+    "summary": "Druckauftrag abbrechen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/settings": {
+   "get": {
+    "summary": "Einstellungen",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "put": {
+    "summary": "Einstellungen ändern",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  },
+  "/admin/mail/test": {
+   "post": {
+    "summary": "Testmail senden {to}",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {}
+     }
+    }
+   }
+  }
+ }
+}

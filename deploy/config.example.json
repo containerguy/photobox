@@ -1,0 +1,16 @@
+{
+  "port": 3000,
+  "publicUrl": "https://fotobox.example.org",
+  "trustProxy": "loopback, uniquelocal",
+  "oidc": {
+    "enabled": true,
+    "tenantId": "00000000-0000-0000-0000-000000000001",
+    "clientId": "00000000-0000-0000-0000-000000000002",
+    "adminRole": "Fotobox.Admin",
+    "helperRole": "Fotobox.Helfer"
+  },
+  "emergencyAdmin": {
+    "enabled": false,
+    "passwordHash": ""
+  }
+}

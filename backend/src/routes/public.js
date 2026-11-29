@@ -1,0 +1,214 @@
+'use strict';
+// API für Gäste-Handys und Box-Tablets
+
+const express = require('express');
+const fs = require('fs');
+const QRCode = require('qrcode');
+const cfg = require('../config');
+const settings = require('../settings');
+const { db, now, newId, activeParty, logEvent } = require('../db');
+const { requireDevice, createDevice, partyOpen } = require('../auth');
+const { limit, hit, isLan, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
+const images = require('../images');
+const printing = require('../printing');
+const mailer = require('../mailer');
+
+const r = express.Router();
+
+const actorOf = (req) => (req.device ? req.device.name : req.user ? req.user.name : 'Unbekannt');
+const fail = (res, status, error, code) => res.status(status).json({ error, code });
+
+function photoView(p) {
+  return {
+    id: p.id,
+    no: p.no,
+    createdAt: p.created_at,
+    previewUrl: signedFileUrl(p.id, 'print'),
+    downloadUrl: signedFileUrl(p.id, 'print', 15 * 60_000, true),
+  };
+}
+
+// Darf der Anfragende dieses Foto benutzen?
+function loadPhoto(req, res) {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(String(req.params.id));
+  if (!p) { fail(res, 404, 'Foto nicht gefunden'); return null; }
+  if (req.device) {
+    if (req.device.kind === 'gast' && p.device_id !== req.device.id) { fail(res, 404, 'Foto nicht gefunden'); return null; }
+    if (req.device.kind === 'box' && p.device_id !== req.device.id) { fail(res, 404, 'Foto nicht gefunden'); return null; }
+  }
+  return p;
+}
+
+// ---------- Info ----------
+r.get('/info', (req, res) => {
+  const s = settings.getAll();
+  const p = req.device && req.device.kind === 'gast' ? db.prepare('SELECT * FROM parties WHERE id = ?').get(req.device.party_id) : activeParty();
+  res.json({
+    party: p ? { name: p.name, dateLabel: p.date_label, open: partyOpen(p) } : null,
+    limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
+    mail: mailer.mailReady(),
+    login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
+    device: req.device ? { kind: req.device.kind, name: req.device.name, printsUsed: req.device.prints_used, mailsUsed: req.device.mails_used, blocked: !!req.device.blocked } : null,
+    user: req.user ? { name: req.user.name, role: req.user.role } : null,
+  });
+});
+
+// ---------- Geräte ----------
+// Gast tritt mit dem Party-Code bei (steckt im QR-Code)
+r.post('/devices/join', limit('join', 20, 10 * 60_000), (req, res) => {
+  let code = String((req.body && req.body.code) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 6) return fail(res, 400, 'Der Party-Code hat 6 Zeichen.');
+  code = code.slice(0, 3) + '-' + code.slice(3);
+  const p = db.prepare('SELECT * FROM parties WHERE code = ?').get(code);
+  if (!p) {
+    logEvent({ actor: 'Unbekannt', ip: req.ip, action: 'abgewiesen', detail: 'Ungültiger Party-Code' });
+    return fail(res, 404, 'Diesen Party-Code gibt es nicht.', 'bad_code');
+  }
+  if (!partyOpen(p)) return fail(res, 403, 'Der Gäste-Zugang ist gerade geschlossen.', 'party_closed');
+  if (req.device && req.device.kind === 'gast' && req.device.party_id === p.id && !req.device.blocked) {
+    return res.json({ token: null, device: { name: req.device.name } });
+  }
+  const d = createDevice('gast', req, p.id);
+  logEvent({ partyId: p.id, deviceId: d.id, actor: d.name, ip: req.ip, action: 'beigetreten', detail: 'über Party-Code' });
+  res.json({ token: d.token, device: { name: d.name } });
+});
+
+// Box-Tablet mit Kopplungscode aus dem Admin koppeln
+r.post('/devices/pair', limit('pair', 10, 10 * 60_000), (req, res) => {
+  const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+  const row = db.prepare('SELECT * FROM pairing_codes WHERE code = ? AND used = 0 AND expires_at > ?').get(code, now());
+  if (!row) {
+    logEvent({ actor: 'Unbekannt', ip: req.ip, action: 'abgewiesen', detail: 'Ungültiger Kopplungscode' });
+    return fail(res, 400, 'Der Kopplungscode ist ungültig oder abgelaufen.');
+  }
+  db.prepare('UPDATE pairing_codes SET used = 1 WHERE code = ?').run(code);
+  const d = createDevice('box', req, null);
+  logEvent({ deviceId: d.id, actor: d.name, ip: req.ip, action: 'gekoppelt', detail: 'Box-Tablet gekoppelt' });
+  res.json({ token: d.token, device: { name: d.name } });
+});
+
+// ---------- Fotos ----------
+r.post(
+  '/photos',
+  limit('upload', 30, 5 * 60_000),
+  requireDevice(),
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '15mb' }),
+  async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, 'Kein Bild empfangen (JPEG, PNG oder WebP).');
+    if (req.device && !hit(`upload-dev|${req.device.id}`, 20, 5 * 60_000)) return fail(res, 429, 'Zu viele Fotos in kurzer Zeit. Kurz warten.');
+    const party = req.party;
+    if (!party) return fail(res, 409, 'Es ist keine Party aktiv.');
+    const id = newId(12);
+    try {
+      const s = settings.getAll();
+      const dims = await images.processUpload(id, req.body, { overlay: s.overlay, text: `${party.name}  ·  ${party.date_label}` });
+      const no = db.prepare('SELECT COALESCE(MAX(no),0)+1 AS n FROM photos WHERE party_id = ?').get(party.id).n;
+      const source = req.device ? req.device.kind : 'admin';
+      db.prepare('INSERT INTO photos (id,no,party_id,device_id,source,ip,width,height,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(id, no, party.id, req.device ? req.device.id : null, source, req.ip, dims.width, dims.height, now());
+      logEvent({ partyId: party.id, deviceId: req.device && req.device.id, actor: actorOf(req), ip: req.ip, action: 'hochgeladen', photoId: id, detail: `${dims.width} × ${dims.height}, Metadaten entfernt` });
+      res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(id)));
+    } catch (e) {
+      images.removeFiles(id);
+      fail(res, 400, 'Das Bild konnte nicht verarbeitet werden.');
+    }
+  }
+);
+
+r.get('/photos/:id', requireDevice(), (req, res) => {
+  const p = loadPhoto(req, res);
+  if (p) res.json(photoView(p));
+});
+
+// Drucken
+r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (req, res) => {
+  const p = loadPhoto(req, res);
+  if (!p) return;
+  const s = settings.getAll();
+  const copies = Math.max(1, Math.min(s.maxCopies, parseInt(req.body && req.body.copies, 10) || 1));
+  const d = req.device;
+  let needsApproval = false;
+  if (d && d.kind === 'gast') {
+    if (d.prints_used + copies > s.guestPrintLimit) {
+      logEvent({ partyId: p.party_id, deviceId: d.id, actor: d.name, ip: req.ip, action: 'abgewiesen', photoId: p.id, detail: `Drucklimit erreicht (${d.prints_used}/${s.guestPrintLimit})` });
+      return fail(res, 429, `Pro Handy sind ${s.guestPrintLimit} Abzüge möglich. Frag den Gastgeber, wenn du mehr willst.`, 'limit');
+    }
+    const partyCount = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id JOIN devices dv ON dv.id = j.device_id WHERE ph.party_id = ? AND dv.kind = 'gast' AND j.status NOT IN ('abgebrochen','fehler')").get(p.party_id).c;
+    if (partyCount + copies > s.partyPrintLimit) return fail(res, 429, 'Das Druckkontingent der Party ist aufgebraucht.', 'limit');
+    if (!hit(`print-ip|${req.ip}`, s.guestPrintLimit * 3, 3600_000)) return fail(res, 429, 'Zu viele Drucke von diesem Netz.', 'limit');
+    needsApproval = s.approveExternalPrints && !isLan(req.ip);
+    db.prepare('UPDATE devices SET prints_used = prints_used + ? WHERE id = ?').run(copies, d.id);
+  }
+  const jobId = printing.enqueue({ photoId: p.id, deviceId: d && d.id, requestedBy: d ? d.name : `Admin ${req.user.name}`, copies, needsApproval });
+  logEvent({ partyId: p.party_id, deviceId: d && d.id, actor: actorOf(req), ip: req.ip, action: 'druck', photoId: p.id, detail: `${copies}× angefordert${needsApproval ? ', wartet auf Freigabe' : ''}` });
+  res.json({ jobId, status: needsApproval ? 'freigabe' : 'wartet', position: printing.position(jobId) });
+});
+
+r.get('/print-jobs/:id', requireDevice(), (req, res) => {
+  const j = db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(String(req.params.id));
+  if (!j || (req.device && j.device_id !== req.device.id)) return fail(res, 404, 'Unbekannter Auftrag');
+  res.json({ status: j.status, position: printing.position(j.id), error: j.status === 'fehler' ? 'Druck fehlgeschlagen' : null });
+});
+
+// Mail
+r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req, res) => {
+  const p = loadPhoto(req, res);
+  if (!p) return;
+  if (!mailer.mailReady()) return fail(res, 503, 'Der Mailversand ist noch nicht eingerichtet.');
+  const s = settings.getAll();
+  let list = (req.body && req.body.recipients) || [];
+  if (!Array.isArray(list)) list = [list];
+  list = [...new Set(list.map((x) => String(x).trim().toLowerCase()).filter(Boolean))];
+  if (!list.length) return fail(res, 400, 'Bitte eine Mailadresse eingeben.');
+  if (list.length > s.maxRecipients) return fail(res, 400, `Höchstens ${s.maxRecipients} Empfänger.`);
+  const bad = list.find((x) => !validEmail(x));
+  if (bad) return fail(res, 400, `„${bad}“ sieht nicht wie eine Mailadresse aus.`);
+  const d = req.device;
+  if (d && d.kind === 'gast' && d.mails_used + 1 > s.guestMailLimit) {
+    return fail(res, 429, `Pro Handy sind ${s.guestMailLimit} Mails möglich.`, 'limit');
+  }
+  if (d && d.kind === 'box' && !hit(`mail-box|${d.id}`, 60, 3600_000)) return fail(res, 429, 'Zu viele Mails in der letzten Stunde.');
+  const partyMails = db.prepare('SELECT COUNT(*) AS c FROM mails m JOIN photos ph ON ph.id = m.photo_id WHERE ph.party_id = ?').get(p.party_id).c;
+  if (partyMails + 1 > s.partyMailLimit) return fail(res, 429, 'Das Mail-Kontingent der Party ist aufgebraucht.');
+  if (d) db.prepare('UPDATE devices SET mails_used = mails_used + 1 WHERE id = ?').run(d.id);
+  const m = mailer.enqueue({ photoId: p.id, deviceId: d && d.id, recipients: list });
+  logEvent({ partyId: p.party_id, deviceId: d && d.id, actor: actorOf(req), ip: req.ip, action: 'mail', photoId: p.id, detail: `an ${m.masked}` });
+  res.json({ ok: true, masked: list.map(maskEmail) });
+});
+
+// QR-Code zum Herunterladen aufs Handy (Box)
+r.post('/photos/:id/share', requireDevice(), async (req, res) => {
+  const p = loadPhoto(req, res);
+  if (!p) return;
+  const t = signedShareToken(p.id);
+  const url = `${cfg.publicUrl}/#/foto/${p.id}?exp=${t.exp}&sig=${t.sig}`;
+  logEvent({ partyId: p.party_id, deviceId: req.device && req.device.id, actor: actorOf(req), ip: req.ip, action: 'qr', photoId: p.id, detail: 'QR-Code zum Herunterladen angezeigt' });
+  res.json({ url, qr: await QRCode.toDataURL(url, { width: 520, margin: 1 }), expiresAt: t.exp });
+});
+
+// Download-Seite hinter dem QR-Code
+r.get('/share/:id', limit('share', 60, 10 * 60_000), (req, res) => {
+  const id = String(req.params.id);
+  if (!checkShareToken(id, req.query.exp, req.query.sig)) return fail(res, 403, 'Der Link ist abgelaufen. Lass dir an der Fotobox einen neuen QR-Code zeigen.');
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(id);
+  if (!p) return fail(res, 404, 'Foto nicht gefunden');
+  logEvent({ partyId: p.party_id, actor: 'Gast per QR', ip: req.ip, action: 'download', photoId: p.id, detail: 'über QR-Code' });
+  res.json(photoView(p));
+});
+
+// Dateien (nur mit gültiger Signatur oder als Admin/Helfer)
+r.get('/files/:id/:variant', (req, res) => {
+  const { id, variant } = req.params;
+  const staff = req.user && ['admin', 'helfer'].includes(req.user.role);
+  if (!staff && !checkFileSig(id, variant, req.query.exp, req.query.sig)) return fail(res, 403, 'Link abgelaufen');
+  let file;
+  try { file = images.filePath(id, variant); } catch { return fail(res, 404, 'Nicht gefunden'); }
+  if (!fs.existsSync(file)) return fail(res, 404, 'Nicht gefunden');
+  const p = db.prepare('SELECT no, deleted FROM photos WHERE id = ?').get(id);
+  if (!p || p.deleted) return fail(res, 404, 'Nicht gefunden');
+  res.setHeader('Cache-Control', 'private, max-age=600');
+  if (req.query.dl) res.attachment(`fotobox-${String(p.no).padStart(4, '0')}.jpg`);
+  res.sendFile(file);
+});
+
+module.exports = r;

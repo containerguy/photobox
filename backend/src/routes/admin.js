@@ -1,0 +1,338 @@
+'use strict';
+// Admin-API. Rolle "admin" darf alles, Rolle "helfer" nur Übersicht, Fotos ansehen und nachdrucken.
+
+const express = require('express');
+const QRCode = require('qrcode');
+const archiver = require('archiver');
+const cfg = require('../config');
+const settings = require('../settings');
+const { db, now, newPartyCode, newId, activeParty, logEvent } = require('../db');
+const { requireRole, partyOpen } = require('../auth');
+const { validEmail } = require('../security');
+const images = require('../images');
+const printing = require('../printing');
+const mailer = require('../mailer');
+
+const r = express.Router();
+const staff = requireRole('admin', 'helfer');
+const admin = requireRole('admin');
+const who = (req) => req.user.name;
+const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
+
+const thumb = (id) => `/api/v1/files/${id}/thumb`;
+
+function partyView(p) {
+  if (!p) return null;
+  return {
+    id: p.id, name: p.name, dateLabel: p.date_label, code: p.code, startsAt: p.starts_at, endsAt: p.ends_at,
+    guestOpen: !!p.guest_open, active: !!p.active, open: partyOpen(p), createdAt: p.created_at,
+    joinUrl: `${cfg.publicUrl}/#/p/${p.code.replace('-', '')}`,
+  };
+}
+
+function jobView(j) {
+  const ph = db.prepare('SELECT no FROM photos WHERE id = ?').get(j.photo_id);
+  return {
+    id: j.id, photoId: j.photo_id, photoNo: ph ? ph.no : null, thumbUrl: ph ? thumb(j.photo_id) : null,
+    copies: j.copies, status: j.status, requestedBy: j.requested_by, printer: j.printer, error: j.error,
+    createdAt: j.created_at, finishedAt: j.finished_at, position: printing.position(j.id),
+  };
+}
+
+// ---------- Übersicht ----------
+r.get('/me', staff, (req, res) => res.json({ name: req.user.name, role: req.user.role }));
+
+r.get('/stats', staff, wrap(async (req, res) => {
+  const p = activeParty();
+  const pid = p ? p.id : '';
+  const photos = db.prepare("SELECT COUNT(*) AS total, SUM(source='box') AS box, SUM(source='gast') AS gast FROM photos WHERE party_id = ? AND deleted = 0").get(pid);
+  const prints = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id WHERE ph.party_id = ? AND j.status = 'fertig'").get(pid).c;
+  const mails = db.prepare("SELECT SUM(m.status='gesendet') AS sent, SUM(m.status='wartet') AS queued, SUM(m.status='fehler') AS failed FROM mails m JOIN photos ph ON ph.id = m.photo_id WHERE ph.party_id = ?").get(pid);
+  const devices = db.prepare("SELECT SUM(kind='box') AS box, SUM(kind='gast') AS gast FROM devices WHERE last_seen > ? AND (party_id = ? OR kind = 'box')").get(now() - 3600_000, pid);
+  const rejected = db.prepare("SELECT COUNT(*) AS c FROM events WHERE action = 'abgewiesen' AND at > ?").get(p ? p.created_at : 0).c;
+  const queue = db.prepare("SELECT * FROM print_jobs WHERE status IN ('freigabe','wartet','druckt') ORDER BY created_at").all().map(jobView);
+  const activity = db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT 8').all();
+  const latest = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY created_at DESC LIMIT 6').all(pid).map((x) => ({ ...x, thumbUrl: thumb(x.id) }));
+  let printers = [];
+  try { printers = await printing.listPrinters(); } catch { /* CUPS nicht erreichbar */ }
+  const s = settings.getAll();
+  const active = printers.find((x) => x.name === s.activePrinter) || printers.find((x) => x.isDefault) || null;
+  res.json({
+    party: partyView(p),
+    counts: { photos: photos.total || 0, photosBox: photos.box || 0, photosGast: photos.gast || 0, prints, mailsSent: mails.sent || 0, mailsQueued: mails.queued || 0, mailsFailed: mails.failed || 0, devicesBox: devices.box || 0, devicesGast: devices.gast || 0, rejected },
+    printer: active ? { ...active, paused: s.printingPaused } : { name: null, paused: s.printingPaused },
+    queue, activity, latest,
+  });
+}));
+
+// ---------- Partys ----------
+r.get('/parties', admin, (req, res) => {
+  res.json(db.prepare('SELECT * FROM parties ORDER BY created_at DESC').all().map((p) => ({
+    ...partyView(p),
+    photos: db.prepare('SELECT COUNT(*) AS c FROM photos WHERE party_id = ? AND deleted = 0').get(p.id).c,
+  })));
+});
+
+r.post('/parties', admin, (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 60);
+  const dateLabel = String(req.body.dateLabel || '').trim().slice(0, 30);
+  if (!name || !dateLabel) return res.status(400).json({ error: 'Name und Datum angeben' });
+  const id = newId(8);
+  db.transaction(() => {
+    db.prepare('UPDATE parties SET active = 0').run();
+    db.prepare('INSERT INTO parties (id,name,date_label,code,guest_open,active,created_at) VALUES (?,?,?,?,1,1,?)').run(id, name, dateLabel, newPartyCode(), now());
+  })();
+  logEvent({ partyId: id, actor: who(req), ip: req.ip, action: 'party', detail: `Neue Party „${name}“ angelegt` });
+  res.json(partyView(db.prepare('SELECT * FROM parties WHERE id = ?').get(id)));
+});
+
+r.patch('/parties/:id', admin, (req, res) => {
+  const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Party nicht gefunden' });
+  const b = req.body || {};
+  const ts = (v) => (v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : undefined);
+  const upd = {
+    name: b.name !== undefined ? String(b.name).trim().slice(0, 60) || p.name : p.name,
+    date_label: b.dateLabel !== undefined ? String(b.dateLabel).trim().slice(0, 30) || p.date_label : p.date_label,
+    starts_at: b.startsAt !== undefined && ts(b.startsAt) !== undefined ? ts(b.startsAt) : p.starts_at,
+    ends_at: b.endsAt !== undefined && ts(b.endsAt) !== undefined ? ts(b.endsAt) : p.ends_at,
+    guest_open: b.guestOpen !== undefined ? (b.guestOpen ? 1 : 0) : p.guest_open,
+  };
+  db.transaction(() => {
+    if (b.active) db.prepare('UPDATE parties SET active = 0').run();
+    db.prepare('UPDATE parties SET name=?, date_label=?, starts_at=?, ends_at=?, guest_open=?, active=? WHERE id=?')
+      .run(upd.name, upd.date_label, upd.starts_at, upd.ends_at, upd.guest_open, b.active ? 1 : p.active, p.id);
+  })();
+  const detail = b.guestOpen === false ? 'Gäste-Zugang gesperrt' : b.guestOpen === true ? 'Gäste-Zugang geöffnet' : b.active ? 'Party aktiviert' : 'Party geändert';
+  logEvent({ partyId: p.id, actor: who(req), ip: req.ip, action: 'party', detail });
+  res.json(partyView(db.prepare('SELECT * FROM parties WHERE id = ?').get(p.id)));
+});
+
+r.post('/parties/:id/rotate-code', admin, (req, res) => {
+  const code = newPartyCode();
+  const c = db.prepare('UPDATE parties SET code = ? WHERE id = ?').run(code, req.params.id).changes;
+  if (!c) return res.status(404).json({ error: 'Party nicht gefunden' });
+  logEvent({ partyId: req.params.id, actor: who(req), ip: req.ip, action: 'party', detail: 'Neuer Party-Code erzeugt, alte QR-Codes ungültig' });
+  res.json(partyView(db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id)));
+});
+
+// QR-Aushang
+r.get('/parties/:id/poster', admin, wrap(async (req, res) => {
+  const p = db.prepare('SELECT * FROM parties WHERE id = ?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Party nicht gefunden' });
+  const w = settings.get('wifi');
+  const esc = (s) => String(s).replace(/([\\;,:"])/g, '\\$1');
+  const view = partyView(p);
+  res.json({
+    party: view,
+    ssid: w.ssid,
+    wifiQr: w.ssid ? await QRCode.toDataURL(`WIFI:T:${w.security || 'WPA'};S:${esc(w.ssid)};P:${esc(w.password)};;`, { width: 600, margin: 1 }) : null,
+    appQr: await QRCode.toDataURL(view.joinUrl, { width: 600, margin: 1 }),
+  });
+}));
+
+// ---------- Fotos ----------
+r.get('/photos', staff, (req, res) => {
+  const where = ['p.deleted = 0'];
+  const args = [];
+  const party = req.query.party === 'all' ? null : req.query.party || (activeParty() || {}).id;
+  if (party) { where.push('p.party_id = ?'); args.push(party); }
+  const base = where.join(' AND ');
+  const counts = db.prepare(`SELECT COUNT(*) AS alle, SUM(p.source='box') AS box, SUM(p.source='gast') AS gast,
+      SUM(EXISTS(SELECT 1 FROM print_jobs j WHERE j.photo_id = p.id AND j.status = 'fertig')) AS gedruckt,
+      SUM(EXISTS(SELECT 1 FROM mails m WHERE m.photo_id = p.id)) AS mail
+    FROM photos p WHERE ${base}`).get(...args);
+  if (req.query.filter === 'box' || req.query.filter === 'gast') { where.push('p.source = ?'); args.push(req.query.filter); }
+  if (req.query.filter === 'gedruckt') where.push("EXISTS(SELECT 1 FROM print_jobs j WHERE j.photo_id = p.id AND j.status = 'fertig')");
+  if (req.query.filter === 'mail') where.push('EXISTS(SELECT 1 FROM mails m WHERE m.photo_id = p.id)');
+  const limit = Math.min(200, parseInt(req.query.limit, 10) || 60);
+  const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const rows = db.prepare(`SELECT p.*, d.name AS device_name,
+      (SELECT COALESCE(SUM(copies),0) FROM print_jobs j WHERE j.photo_id = p.id AND j.status = 'fertig') AS printed,
+      (SELECT COUNT(*) FROM mails m WHERE m.photo_id = p.id) AS mailed
+    FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE ${where.join(' AND ')} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
+  res.json({
+    counts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v || 0])),
+    items: rows.map((p) => ({ id: p.id, no: p.no, source: p.source, deviceName: p.device_name, createdAt: p.created_at, printed: p.printed, mailed: p.mailed, thumbUrl: thumb(p.id) })),
+  });
+});
+
+r.get('/photos/:id', staff, (req, res) => {
+  const p = db.prepare('SELECT p.*, d.name AS device_name, d.user_agent FROM photos p LEFT JOIN devices d ON d.id = p.device_id WHERE p.id = ? AND p.deleted = 0').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
+  res.json({
+    id: p.id, no: p.no, source: p.source, deviceName: p.device_name, userAgent: p.user_agent, ip: p.ip,
+    width: p.width, height: p.height, createdAt: p.created_at,
+    printUrl: `/api/v1/files/${p.id}/print`,
+    downloadUrl: `/api/v1/files/${p.id}/orig?dl=1`,
+    events: db.prepare('SELECT at, actor, action, detail FROM events WHERE photo_id = ? ORDER BY id').all(p.id),
+  });
+});
+
+r.post('/photos/:id/reprint', staff, (req, res) => {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
+  const copies = Math.max(1, Math.min(5, parseInt(req.body.copies, 10) || 1));
+  const jobId = printing.enqueue({ photoId: p.id, requestedBy: `${who(req)} (Nachdruck)`, copies });
+  logEvent({ partyId: p.party_id, actor: who(req), ip: req.ip, action: 'druck', photoId: p.id, detail: `Nachdruck ${copies}×` });
+  res.json({ jobId });
+});
+
+r.post('/photos/:id/mail', admin, (req, res) => {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
+  const to = String(req.body.to || '').trim().toLowerCase();
+  if (!validEmail(to)) return res.status(400).json({ error: 'Ungültige Mailadresse' });
+  const m = mailer.enqueue({ photoId: p.id, recipients: [to] });
+  logEvent({ partyId: p.party_id, actor: who(req), ip: req.ip, action: 'mail', photoId: p.id, detail: `an ${m.masked}` });
+  res.json({ ok: true });
+});
+
+r.delete('/photos/:id', admin, (req, res) => {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Foto nicht gefunden' });
+  db.prepare('UPDATE photos SET deleted = 1 WHERE id = ?').run(p.id);
+  images.removeFiles(p.id);
+  logEvent({ partyId: p.party_id, actor: who(req), ip: req.ip, action: 'geloescht', photoId: p.id, detail: `Foto #${p.no} gelöscht` });
+  res.json({ ok: true });
+});
+
+r.get('/photos-export.zip', admin, (req, res) => {
+  const party = req.query.party || (activeParty() || {}).id;
+  const rows = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY no').all(party);
+  res.attachment('fotobox-fotos.zip');
+  const zip = archiver('zip', { store: true });
+  zip.on('error', () => res.end());
+  zip.pipe(res);
+  for (const p of rows) {
+    try { zip.file(images.filePath(p.id, 'orig'), { name: `foto-${String(p.no).padStart(4, '0')}.jpg` }); } catch { /* übersprungen */ }
+  }
+  zip.finalize();
+});
+
+// ---------- Protokoll ----------
+function logQuery(q) {
+  const where = [];
+  const args = [];
+  if (q.action) { where.push('e.action = ?'); args.push(String(q.action)); }
+  if (q.q) {
+    const s = `%${String(q.q).slice(0, 60)}%`;
+    where.push('(e.actor LIKE ? OR e.ip LIKE ? OR e.detail LIKE ? OR CAST(p.no AS TEXT) = ?)');
+    args.push(s, s, s, String(q.q).replace(/^#0*/, ''));
+  }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', args };
+}
+
+r.get('/log', admin, (req, res) => {
+  const { sql, args } = logQuery(req.query);
+  const limit = Math.min(500, parseInt(req.query.limit, 10) || 100);
+  const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const rows = db.prepare(`SELECT e.*, p.no AS photo_no FROM events e LEFT JOIN photos p ON p.id = e.photo_id ${sql} ORDER BY e.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
+  res.json(rows.map((e) => ({ at: e.at, actor: e.actor, action: e.action, photoId: e.photo_id, photoNo: e.photo_no, detail: e.detail, ip: e.ip })));
+});
+
+r.get('/log.csv', admin, (req, res) => {
+  const { sql, args } = logQuery(req.query);
+  const rows = db.prepare(`SELECT e.*, p.no AS photo_no FROM events e LEFT JOIN photos p ON p.id = e.photo_id ${sql} ORDER BY e.id DESC LIMIT 20000`).all(...args);
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = ['Zeit;Gerät;Aktion;Foto;Details;IP'].concat(rows.map((e) => [new Date(e.at).toISOString(), e.actor, e.action, e.photo_no ? '#' + e.photo_no : '', e.detail, e.ip].map(esc).join(';')));
+  res.attachment('fotobox-protokoll.csv');
+  res.type('text/csv').send('﻿' + lines.join('\r\n'));
+});
+
+// ---------- Geräte ----------
+r.get('/devices', admin, (req, res) => {
+  const rows = db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM photos p WHERE p.device_id = d.id AND p.deleted = 0) AS photos FROM devices d ORDER BY d.last_seen DESC LIMIT 500`).all();
+  res.json(rows.map((d) => ({ id: d.id, kind: d.kind, name: d.name, userAgent: d.user_agent, lastSeen: d.last_seen, lastIp: d.last_ip, blocked: !!d.blocked, printsUsed: d.prints_used, mailsUsed: d.mails_used, photos: d.photos })));
+});
+
+r.patch('/devices/:id', admin, (req, res) => {
+  const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Gerät nicht gefunden' });
+  const b = req.body || {};
+  if (b.name !== undefined) db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(String(b.name).trim().slice(0, 60) || d.name, d.id);
+  if (b.blocked !== undefined) db.prepare('UPDATE devices SET blocked = ? WHERE id = ?').run(b.blocked ? 1 : 0, d.id);
+  if (b.resetLimits) db.prepare('UPDATE devices SET prints_used = 0, mails_used = 0 WHERE id = ?').run(d.id);
+  const detail = b.blocked === true ? 'gesperrt' : b.blocked === false ? 'entsperrt' : b.resetLimits ? 'Limits zurückgesetzt' : 'umbenannt';
+  logEvent({ deviceId: d.id, actor: who(req), ip: req.ip, action: 'geraet', detail: `${d.name}: ${detail}` });
+  res.json({ ok: true });
+});
+
+r.post('/pairing-codes', admin, (req, res) => {
+  const code = String(require('crypto').randomInt(100000, 1000000));
+  const expiresAt = now() + 10 * 60_000;
+  db.prepare('INSERT OR REPLACE INTO pairing_codes (code, expires_at, used) VALUES (?,?,0)').run(code, expiresAt);
+  logEvent({ actor: who(req), ip: req.ip, action: 'geraet', detail: 'Kopplungscode für Box erzeugt' });
+  res.json({ code, expiresAt });
+});
+
+// ---------- Drucker ----------
+r.get('/printers', admin, wrap(async (req, res) => {
+  const s = settings.getAll();
+  res.json({ printers: await printing.listPrinters(), activePrinter: s.activePrinter, paused: s.printingPaused, options: s.printOptions });
+}));
+r.get('/printers/discover', admin, wrap(async (req, res) => res.json(await printing.discover())));
+r.post('/printers', admin, wrap(async (req, res) => {
+  await printing.addPrinter(req.body || {});
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${req.body.name} hinzugefügt` });
+  res.json({ ok: true });
+}));
+r.delete('/printers/:name', admin, wrap(async (req, res) => {
+  await printing.removePrinter(req.params.name);
+  if (settings.get('activePrinter') === req.params.name) settings.update({ activePrinter: '' });
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `Drucker ${req.params.name} entfernt` });
+  res.json({ ok: true });
+}));
+r.post('/printers/:name/activate', admin, (req, res) => {
+  settings.update({ activePrinter: req.params.name });
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: `${req.params.name} ist jetzt der Fotobox-Drucker` });
+  res.json({ ok: true });
+});
+r.post('/printers/:name/enable', admin, wrap(async (req, res) => {
+  await printing.enablePrinter(req.params.name);
+  res.json({ ok: true });
+}));
+r.post('/printers/test', admin, (req, res) => {
+  const jobId = printing.enqueue({ photoId: 'test', requestedBy: `${who(req)} (Testdruck)`, copies: 1 });
+  logEvent({ actor: who(req), ip: req.ip, action: 'druck', detail: 'Testdruck' });
+  res.json({ jobId });
+});
+r.post('/printing/pause', admin, (req, res) => {
+  settings.update({ printingPaused: !!req.body.paused });
+  logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: req.body.paused ? 'Druck pausiert' : 'Druck fortgesetzt' });
+  res.json({ ok: true });
+});
+
+r.get('/print-jobs', staff, (req, res) => {
+  const rows = req.query.all
+    ? db.prepare('SELECT * FROM print_jobs ORDER BY created_at DESC LIMIT 100').all()
+    : db.prepare("SELECT * FROM print_jobs WHERE status IN ('freigabe','wartet','druckt') ORDER BY created_at").all();
+  res.json(rows.map(jobView));
+});
+r.post('/print-jobs/:id/approve', admin, (req, res) => {
+  if (!printing.approveJob(req.params.id)) return res.status(400).json({ error: 'Auftrag wartet nicht auf Freigabe' });
+  logEvent({ actor: who(req), ip: req.ip, action: 'druck', detail: 'Gäste-Druck freigegeben' });
+  res.json({ ok: true });
+});
+r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
+  if (!(await printing.cancelJob(req.params.id))) return res.status(400).json({ error: 'Auftrag ist schon fertig' });
+  logEvent({ actor: who(req), ip: req.ip, action: 'druck', detail: 'Druckauftrag abgebrochen' });
+  res.json({ ok: true });
+}));
+
+// ---------- Einstellungen ----------
+r.get('/settings', admin, (req, res) => res.json(settings.publicView()));
+r.put('/settings', admin, (req, res) => {
+  settings.update(req.body || {});
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Geändert: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
+  setImmediate(mailer.tick);
+  res.json(settings.publicView());
+});
+r.post('/mail/test', admin, wrap(async (req, res) => {
+  const to = String(req.body.to || '').trim();
+  if (!validEmail(to)) return res.status(400).json({ error: 'Ungültige Mailadresse' });
+  await mailer.testMail(to);
+  res.json({ ok: true });
+}));
+
+module.exports = r;

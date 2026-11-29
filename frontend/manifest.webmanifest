@@ -1,0 +1,17 @@
+{
+  "name": "Fotobox",
+  "short_name": "Fotobox",
+  "description": "Foto machen, drucken, speichern oder per Mail schicken.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#12161F",
+  "theme_color": "#12161F",
+  "lang": "de",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
