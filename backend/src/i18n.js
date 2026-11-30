@@ -5,15 +5,21 @@
 
 const LANGUAGES = ['de', 'en'];
 
-// Language for texts without a requesting user (warning mails, fallback): FOTOBOX_LANG, otherwise English
-function serverLanguage() {
+// Starting value of the setting "language": FOTOBOX_LANG, otherwise English
+function envLanguage() {
   return pick(process.env.FOTOBOX_LANG, 'en');
 }
 
-// Normalize a language wish such as "de-DE" or "en" to a supported language
-function pick(wish, fallback = serverLanguage()) {
-  const code = String(wish || '').toLowerCase().split(/[-_]/)[0];
-  return LANGUAGES.includes(code) ? code : fallback;
+// Language for texts without a requesting user (warning mails, test print, fallback): set in the admin area
+function serverLanguage() {
+  return pick(require('./settings').get('language'), envLanguage());
 }
 
-module.exports = { LANGUAGES, pick, serverLanguage };
+// Normalize a language wish such as "de-DE" or "en" to a supported language
+function pick(wish, fallback) {
+  const code = String(wish || '').toLowerCase().split(/[-_]/)[0];
+  if (LANGUAGES.includes(code)) return code;
+  return fallback === undefined ? serverLanguage() : fallback;
+}
+
+module.exports = { LANGUAGES, pick, envLanguage, serverLanguage };

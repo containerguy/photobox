@@ -3,6 +3,7 @@
 
 const { db } = require('./db');
 const box = require('./secretbox');
+const i18n = require('./i18n');
 
 // The SMTP password is stored encrypted in the database
 const MAIL = 'fotobox-smtp';
@@ -32,6 +33,7 @@ const DEFAULTS = {
   diskWarnMail: '',          // recipient of the warning (empty = sender address of the Fotobox)
   diskLevel: 0,              // last reported level (internal)
   nextcloud: {},             // backup to Nextcloud, see nextcloud.js (own validation, password encrypted)
+  language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value FOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
   uiAccent: '',              // custom accent color as #RRGGBB (empty = color of the chosen look)
   ipRetentionDays: 7,        // shorten IP addresses in the log after this many days (0 = never)
@@ -73,6 +75,7 @@ const CHECKS = {
   diskWarnFreePct: (v) => v <= 90,
   diskCritFreePct: (v) => v <= 90,
   diskWarnMail: (v) => v === '' || (v.length <= 120 && !/[\s<>,;]/.test(v) && v.indexOf('@') > 0 && v.indexOf('@') === v.lastIndexOf('@') && v.slice(v.indexOf('@') + 2).includes('.')),
+  language: (v) => i18n.LANGUAGES.includes(v),
   uiTheme: (v) => UI_THEMES.includes(v),
   uiAccent: (v) => v === '' || /^#[0-9a-f]{6}$/i.test(v),
 };

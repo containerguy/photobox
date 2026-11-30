@@ -1,6 +1,6 @@
 // Admin area. Role "admin" sees everything, role "helfer" (helper) only the overview and photos.
 import { h, mount, icon, logo, toast, modal, confirmBox, fmtTime, fmtDateTime, photoNo, ago, legalLinks } from '../ui.js';
-import { t, serverText, locale, currentLanguage } from '../i18n.js';
+import { t, serverText, locale, currentLanguage, LANGUAGES } from '../i18n.js';
 import { get, post, patch, put, del, apiUrl } from '../api.js';
 import { THEMES, ACCENTS, applyUi } from '../theme.js';
 import { createEditor, designName, groupName } from '../layout.js';
@@ -565,6 +565,7 @@ export default async function admin(root, { match }) {
       approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays), logRetentionDays: num(s.logRetentionDays),
       diskWarn: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskWarnFreePct }), diskCrit: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskCritFreePct }),
       diskMail: txt(s.diskWarnMail, { type: 'email', placeholder: s.mail.from || t('admin.set.emptySender') }),
+      language: h('select', { class: 'input' }, Object.entries(LANGUAGES).map(([v, text]) => h('option', { value: v, selected: s.language === v }, text))),
       bannerText: txt(s.bannerText, { maxlength: 80 }),
       bannerMode: h('select', { class: 'input' }, [['party', t('admin.set.nameDateTemplate')], ['datum', t('layout.dateOnly')]].map(([v, text]) => h('option', { value: v, selected: s.bannerMode === v }, text))),
       bannerChoice: chk(s.bannerChoice),
@@ -630,7 +631,7 @@ export default async function admin(root, { match }) {
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
         boxEnabled: f.boxEnabled.checked, dateRollHour: f.dateRollHour.value,
         diskWarnFreePct: f.diskWarn.value, diskCritFreePct: f.diskCrit.value, diskWarnMail: f.diskMail.value.trim(),
-        uiTheme: ui.theme, uiAccent: ui.accent,
+        uiTheme: ui.theme, uiAccent: ui.accent, language: f.language.value,
         approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value, logRetentionDays: f.logRetentionDays.value,
         designs: designBoxes.every((x) => x.box.checked) ? [] : designBoxes.filter((x) => x.box.checked).map((x) => x.d.id),
         defaultDesign: defaultDesign.value, bannerText: f.bannerText.value, bannerMode: f.bannerMode.value, bannerChoice: f.bannerChoice.checked,
@@ -673,7 +674,9 @@ export default async function admin(root, { match }) {
         panel(t('admin.set.lookTitle'),
           h('p', { class: 'small muted' }, t('admin.set.lookNote')),
           themeGrid,
-          h('div', { class: 'field' }, t('admin.set.accent')), swatches)]],
+          h('div', { class: 'field' }, t('admin.set.accent')), swatches),
+        panel(t('lang.choose'),
+          h('div', { class: 'form-grid' }, field(t('admin.set.language'), f.language)))]],
       ['mail', t('admin.action.mail'), [
         panel(t('admin.set.mailTitle'),
           h('div', { class: 'form-grid' }, field(t('admin.set.from'), f.from), field(t('admin.set.subject'), f.subject)),

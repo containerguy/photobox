@@ -14,7 +14,7 @@ The browser only allows the camera over HTTPS. Use the HTTPS address of your rev
 
 ## How do I switch the language?
 
-The web UI follows the browser language. At the bottom of every page there is a language switch; the choice is remembered on the device. Texts the server writes itself (warning mails, test print, default legal templates when no language is requested) use `FOTOBOX_LANG`.
+The web UI follows the browser language. At the bottom of every page there is a language switch; the choice is remembered on the device. Texts the server writes itself (warning mails, test print, default legal templates when no language is requested) follow the language set in the admin area under Settings → Look & language (starting value `FOTOBOX_LANG`).
 
 ## How do I add a language?
 

@@ -11,7 +11,7 @@ Fotobox has three layers of settings:
 | Variable | Meaning |
 | --- | --- |
 | `FOTOBOX_PUBLIC_URL` | Public address, for example `https://fotobox.example.org`. Used for QR codes, the sign-in redirect and mails |
-| `FOTOBOX_LANG` | Language of texts the server writes without a user: warning mails, the test print, the default legal templates. `en` (default) or `de`. The web UI follows each visitor's browser language |
+| `FOTOBOX_LANG` | Starting value for the language of texts the server writes without a user: warning mails, the test print, the default legal templates. `en` (default) or `de`. Change it later in the admin area under Settings → Look & language. The web UI follows each visitor's browser language |
 | `FOTOBOX_TZ` | Time zone for the automatic party date, default `Europe/Berlin` |
 | `FOTOBOX_PORT`, `FOTOBOX_HOST` | Port and address the backend listens on (default `3000`, `0.0.0.0`) |
 | `FOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy |

@@ -51,3 +51,15 @@ test('Saved texts are shown and limited to 12000 characters', () => {
   settings.update({ legal: 'broken' });
   assert.strictEqual(legal.view().impressum.length, 12000, 'a wrong type is discarded');
 });
+
+test('The language set in the admin area applies to texts without a requested language', () => {
+  const i18n = require('../src/i18n');
+  settings.update({ language: 'de' });
+  assert.strictEqual(i18n.serverLanguage(), 'de');
+  assert.match(legal.view().datenschutz, /^# Datenschutzerklärung/);
+  settings.update({ language: 'fr' });
+  assert.strictEqual(settings.get('language'), 'de', 'unknown languages are not saved');
+  assert.match(legal.view(settings.getAll(), 'en').datenschutz, /^# Privacy policy/, 'a requested language still wins');
+  settings.update({ language: 'en' });
+  assert.strictEqual(i18n.serverLanguage(), 'en');
+});
