@@ -1,6 +1,6 @@
-# Fotobox: Backend und Web-UI in einem Container.
-# Der SELPHY wird über WLAN direkt per IPP angesprochen. Im Container läuft kein CUPS,
-# er braucht keine Geräte, kein USB, keine Sonderrechte und läuft als normaler Benutzer.
+# Fotobox: backend and web UI in one container.
+# The printer is addressed directly via IPP over the network. No CUPS runs in the container;
+# it needs no devices, no USB, no special privileges and runs as a normal user.
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app/backend
@@ -8,8 +8,8 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
 
 FROM node:22-bookworm-slim
-# DejaVu als Ersatzschrift. Die Schriften der Banner liegen in backend/fonts.
-# Sicherheitsupdates des Basis-Images einspielen. npm, yarn und corepack braucht die Fotobox im Betrieb nicht.
+# DejaVu as fallback font. The banner fonts live in backend/fonts.
+# Apply security updates of the base image. The Fotobox does not need npm, yarn or corepack at runtime.
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends fonts-dejavu-core \

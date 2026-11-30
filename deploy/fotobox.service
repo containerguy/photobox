@@ -1,5 +1,5 @@
 [Unit]
-Description=Fotobox (Backend und Web-UI)
+Description=Fotobox (backend and web UI)
 After=network-online.target cups.service
 Wants=network-online.target
 
@@ -11,7 +11,7 @@ ExecStart=/usr/bin/node src/server.js
 Restart=always
 RestartSec=3
 Environment=NODE_ENV=production
-# Geheimnisse (SMTP-Passwort, Hash des Notfall-Passworts) liegen hier, nicht im Repo:
+# Secrets (SMTP password, hash of the emergency password) live here, not in the repository:
 EnvironmentFile=-/etc/fotobox.env
 NoNewPrivileges=true
 ProtectSystem=full

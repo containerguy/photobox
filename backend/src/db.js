@@ -1,5 +1,5 @@
 'use strict';
-// SQLite-Datenbank (eine Datei: data/fotobox.db). Backup = Datei kopieren.
+// SQLite database (one file: data/fotobox.db). Backup = copy the file.
 
 const path = require('path');
 const crypto = require('crypto');
@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `);
 
-// Spalten, die später dazugekommen sind (bestehende Datenbanken behalten ihre Daten)
+// Columns added later (existing databases keep their data)
 const photoCols = db.prepare("SELECT name FROM pragma_table_info('photos')").all().map((c) => c.name);
 const MIGRATIONS = {
   design: 'ALTER TABLE photos ADD COLUMN design TEXT',
@@ -140,21 +140,25 @@ const MIGRATIONS = {
   banner_mode: 'ALTER TABLE photos ADD COLUMN banner_mode TEXT',
 };
 for (const [col, sql] of Object.entries(MIGRATIONS)) if (!photoCols.includes(col)) db.exec(sql);
-// Name, den ein Gast sich selbst gegeben hat (freiwillig). Der Gerätename bleibt daneben erhalten.
+// Name a guest gave themselves (optional). The device name is kept alongside.
 const deviceCols = db.prepare("SELECT name FROM pragma_table_info('devices')").all().map((c) => c.name);
 if (!deviceCols.includes('nick')) db.exec('ALTER TABLE devices ADD COLUMN nick TEXT');
-// Gerät, das ein angemeldeter Admin oder Helfer ohne Code bekommen hat. Es gilt nur zusammen mit genau dieser Anmeldung.
+// Device a signed-in admin or helper got without a code. It is only valid together with exactly this sign-in.
 if (!deviceCols.includes('staff_sid')) db.exec('ALTER TABLE devices ADD COLUMN staff_sid TEXT');
 
-// Vorname aus der Anmeldung, für die Gästeseite der Angemeldeten
+// First name from the sign-in, for the guest page of signed-in users
 const sessionCols = db.prepare("SELECT name FROM pragma_table_info('sessions')").all().map((c) => c.name);
 if (!sessionCols.includes('given')) db.exec('ALTER TABLE sessions ADD COLUMN given TEXT');
+
+// Language of a queued mail (subject and text in the guest's language)
+const mailCols = db.prepare('PRAGMA table_info(mails)').all().map((c) => c.name);
+if (!mailCols.includes('lang')) db.exec('ALTER TABLE mails ADD COLUMN lang TEXT');
 
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
-// Party-Code: gut lesbar, ohne verwechselbare Zeichen (0/O, 1/I)
+// Party code: easy to read, without characters that are easily confused (0/O, 1/I)
 function newPartyCode() {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const b = crypto.randomBytes(6);
@@ -169,13 +173,13 @@ function activeParty() {
 
 function ensureParty() {
   if (activeParty()) return;
-  // Leeres Datum = automatisch das aktuelle Datum (siehe partydate.js)
+  // Empty date = automatically today's date (see partydate.js)
   db.prepare('INSERT INTO parties (id,name,date_label,code,guest_open,active,created_at) VALUES (?,?,?,?,1,1,?)')
     .run(newId(8), 'Party', '', newPartyCode(), now());
 }
 ensureParty();
 
-// Ereignis ins Protokoll schreiben
+// Write an event to the log
 function logEvent({ partyId = null, deviceId = null, actor, ip = null, action, photoId = null, detail = null }) {
   db.prepare('INSERT INTO events (at,party_id,device_id,actor,ip,action,photo_id,detail) VALUES (?,?,?,?,?,?,?,?)')
     .run(now(), partyId, deviceId, actor, ip, action, photoId, detail);

@@ -1,5 +1,5 @@
 'use strict';
-// Automatisches Party-Datum (Vortag bis zum Tageswechsel), freiwilliger Gast-Name, Aussehen der Oberfläche.
+// Automatic party date (previous day until the day change), optional guest name, look of the UI.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-datum-'));
+process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-date-'));
 delete process.env.FOTOBOX_TZ;
 const settings = require('../src/settings');
 const partydate = require('../src/partydate');
@@ -17,7 +17,7 @@ const { cleanNick, deviceLabel, createDevice } = require('../src/auth');
 
 const at = (iso) => Date.parse(iso);
 
-test('Party ab 03.12. 20 Uhr: Fotos um 23 Uhr und um 4 Uhr nachts tragen den 03.12.', () => {
+test('Party from 3 Dec 8 pm: photos at 11 pm and at 4 am carry 3 Dec', () => {
   assert.strictEqual(partydate.autoDate(at('2026-12-03T20:00:00+01:00')), '03.12.2026');
   assert.strictEqual(partydate.autoDate(at('2026-12-03T23:00:00+01:00')), '03.12.2026');
   assert.strictEqual(partydate.autoDate(at('2026-12-04T04:00:00+01:00')), '03.12.2026');
@@ -25,22 +25,22 @@ test('Party ab 03.12. 20 Uhr: Fotos um 23 Uhr und um 4 Uhr nachts tragen den 03.
   assert.strictEqual(partydate.autoDate(at('2026-12-04T05:00:00+01:00')), '04.12.2026');
 });
 
-test('Tageswechsel über Monats- und Jahresgrenze und bei der Zeitumstellung', () => {
+test('Day change across month and year boundaries and at the DST switch', () => {
   assert.strictEqual(partydate.autoDate(at('2027-01-01T02:00:00+01:00')), '31.12.2026');
   assert.strictEqual(partydate.autoDate(at('2026-03-01T03:00:00+01:00')), '28.02.2026');
-  // Sommerzeit beginnt am 29.03.2026: 04:59 Sommerzeit zählt noch zum Vortag, 05:00 nicht mehr
+  // Summer time starts on 29 Mar 2026: 04:59 summer time still counts as the previous day, 05:00 no longer
   assert.strictEqual(partydate.autoDate(at('2026-03-29T04:59:00+02:00')), '28.03.2026');
   assert.strictEqual(partydate.autoDate(at('2026-03-29T05:00:00+02:00')), '29.03.2026');
-  // Winterzeit beginnt am 25.10.2026: die doppelte Stunde 2 bis 3 Uhr gehört zum Vortag
+  // Winter time starts on 25 Oct 2026: the doubled hour from 2 to 3 am belongs to the previous day
   assert.strictEqual(partydate.autoDate(at('2026-10-25T02:30:00+02:00')), '24.10.2026');
   assert.strictEqual(partydate.autoDate(at('2026-10-25T02:30:00+01:00')), '24.10.2026');
   assert.strictEqual(partydate.autoDate(at('2026-10-25T05:00:00+01:00')), '25.10.2026');
-  // Der Server darf in UTC laufen: gerechnet wird in deutscher Zeit
+  // The server may run in UTC: the computation uses the party time zone (default Europe/Berlin)
   assert.strictEqual(partydate.autoDate(at('2026-07-04T02:30:00Z')), '03.07.2026');
   assert.strictEqual(partydate.autoDate(at('2026-07-04T03:00:00Z')), '04.07.2026');
 });
 
-test('Uhrzeit des Tageswechsels ist einstellbar, ungültige Werte werden verworfen', () => {
+test('The hour of the day change is configurable, invalid values are discarded', () => {
   assert.strictEqual(settings.get('dateRollHour'), 5);
   assert.strictEqual(partydate.autoDate(at('2026-12-04T01:00:00+01:00'), 0), '04.12.2026');
   assert.strictEqual(partydate.autoDate(at('2026-12-04T06:30:00+01:00'), 7), '03.12.2026');
@@ -54,22 +54,23 @@ test('Uhrzeit des Tageswechsels ist einstellbar, ungültige Werte werden verworf
   assert.strictEqual(partydate.dateLabel(p, at('2026-12-04T04:00:00+01:00')), '03.12.2026');
 });
 
-test('Neue Installation: Party ohne festes Datum, festes Datum hat Vorrang', () => {
+test('New install: party without a fixed date, a fixed date wins', () => {
   const p = activeParty();
   assert.strictEqual(p.date_label, '');
   assert.ok(partydate.isAuto(p));
   assert.match(partydate.dateLabel(p), /^\d\d\.\d\d\.\d{4}$/);
-  const fest = { name: 'Silvester', date_label: ' Silvester 2026 ' };
-  assert.ok(!partydate.isAuto(fest));
-  assert.strictEqual(partydate.dateLabel(fest, at('2027-01-01T03:00:00+01:00')), 'Silvester 2026');
-  // Banner: Datum vom Zeitpunkt der Aufnahme
-  const auto = partydate.withDate({ name: 'Doe', date_label: '' }, at('2026-12-04T04:00:00+01:00'));
-  assert.strictEqual(designs.bannerText('{party} · {datum}', auto, 'party'), 'Doe · 03.12.2026');
+  const fixed = { name: 'New Year', date_label: ' New Year 2026 ' };
+  assert.ok(!partydate.isAuto(fixed));
+  assert.strictEqual(partydate.dateLabel(fixed, at('2027-01-01T03:00:00+01:00')), 'New Year 2026');
+  // Banner: date of the moment the photo was taken
+  const auto = partydate.withDate({ name: 'Basement', date_label: '' }, at('2026-12-04T04:00:00+01:00'));
+  assert.strictEqual(designs.bannerText('{party} · {date}', auto, 'party'), 'Basement · 03.12.2026');
+  assert.strictEqual(designs.bannerText('{party} · {datum}', auto, 'party'), 'Basement · 03.12.2026', 'the old placeholder still works');
   assert.strictEqual(designs.bannerText('', auto, 'datum'), '03.12.2026');
   assert.strictEqual(partydate.withDate(null), null);
 });
 
-test('Gast-Name: gekürzt, ohne Steuerzeichen und spitze Klammern, nie Pflicht', () => {
+test('Guest name: shortened, without control characters and angle brackets, never required', () => {
   assert.strictEqual(cleanNick('  Anna   Müller '), 'Anna Müller');
   assert.strictEqual(cleanNick('<script>alert(1)</script>'), 'script alert(1) /script');
   assert.strictEqual(cleanNick('A\u0000B‮C\nD'), 'A B C D');
@@ -77,32 +78,32 @@ test('Gast-Name: gekürzt, ohne Steuerzeichen und spitze Klammern, nie Pflicht',
   assert.strictEqual(cleanNick(undefined), '');
   assert.strictEqual(cleanNick({ toString: () => 'x' }), '');
   assert.strictEqual(Array.from(cleanNick('ä'.repeat(80))).length, 30);
-  assert.strictEqual(deviceLabel({ name: 'iPhone von Gast 3', nick: 'Anna' }), 'Anna (iPhone von Gast 3)');
-  assert.strictEqual(deviceLabel({ name: 'iPhone von Gast 3', nick: null }), 'iPhone von Gast 3');
+  assert.strictEqual(deviceLabel({ name: 'iPhone of guest 3', nick: 'Anna' }), 'Anna (iPhone of guest 3)');
+  assert.strictEqual(deviceLabel({ name: 'iPhone of guest 3', nick: null }), 'iPhone of guest 3');
 });
 
-test('Gerät anlegen: Name nur für Gäste, Box bekommt keinen', () => {
+test('Creating a device: name only for guests, a box gets none', () => {
   const req = { get: () => 'Mozilla/5.0 (iPhone)', ip: '127.0.0.1' };
   const g = createDevice('gast', req, activeParty().id, ' Ben ');
   assert.strictEqual(db.prepare('SELECT nick FROM devices WHERE id = ?').get(g.id).nick, 'Ben');
-  const ohne = createDevice('gast', req, activeParty().id);
-  assert.strictEqual(db.prepare('SELECT nick FROM devices WHERE id = ?').get(ohne.id).nick, null);
-  const b = createDevice('box', req, null, 'Böse');
+  const without = createDevice('gast', req, activeParty().id);
+  assert.strictEqual(db.prepare('SELECT nick FROM devices WHERE id = ?').get(without.id).nick, null);
+  const b = createDevice('box', req, null, 'Evil');
   assert.strictEqual(db.prepare('SELECT nick FROM devices WHERE id = ?').get(b.id).nick, null);
 });
 
-test('Aussehen: nur bekannte Vorlagen und echte Farbwerte werden gespeichert', () => {
+test('Look: only known themes and real color values are saved', () => {
   assert.deepStrictEqual(settings.uiView(), { theme: 'standard', accent: '' });
   settings.update({ uiTheme: 'terminal', uiAccent: '#2EE6A6' });
   assert.deepStrictEqual(settings.uiView(), { theme: 'terminal', accent: '#2ee6a6' });
-  settings.update({ uiTheme: 'x"><script>', uiAccent: 'red;background:url(//boese)' });
+  settings.update({ uiTheme: 'x"><script>', uiAccent: 'red;background:url(//evil)' });
   assert.deepStrictEqual(settings.uiView(), { theme: 'terminal', accent: '#2ee6a6' });
   settings.update({ uiAccent: '' });
   assert.deepStrictEqual(settings.uiView(), { theme: 'terminal', accent: '' });
-  assert.deepStrictEqual(settings.uiView({ uiTheme: 'kaputt', uiAccent: 7 }), { theme: 'standard', accent: '' });
+  assert.deepStrictEqual(settings.uiView({ uiTheme: 'broken', uiAccent: 7 }), { theme: 'standard', accent: '' });
 });
 
-test('Frontend: dunkel oder hell je Seite, Akzentfarbe bleibt lesbar', async () => {
+test('Frontend: dark or light per page, accent color stays readable', async () => {
   const t = await import(pathToFileURL(path.join(__dirname, '../../frontend/js/theme.js')).href);
   assert.strictEqual(t.modeFor('/admin/fotos', 'standard'), 'light');
   assert.strictEqual(t.modeFor('/gast', 'standard'), 'dark');
@@ -110,13 +111,13 @@ test('Frontend: dunkel oder hell je Seite, Akzentfarbe bleibt lesbar', async () 
   assert.strictEqual(t.modeFor('/', 'nacht'), 'dark');
   assert.strictEqual(t.modeFor('/gast', 'hell'), 'light');
   assert.strictEqual(t.modeFor('/box', 'hell'), 'dark');
-  assert.deepStrictEqual(t.cleanUi({ theme: 'nix', accent: 'javascript:1' }), { theme: 'standard', accent: '' });
+  assert.deepStrictEqual(t.cleanUi({ theme: 'nothing', accent: 'javascript:1' }), { theme: 'standard', accent: '' });
   assert.deepStrictEqual(t.THEMES.map((x) => x.id), settings.UI_THEMES);
   for (const accent of ['#ffffff', '#000000', '#ffee00', '#2ee6a6', '#1d4ed8', '#e0457b']) {
     for (const mode of ['dark', 'light']) {
       const v = t.accentVars(accent, mode);
-      assert.ok(t.contrast(v['--accent'], v['--accent-text']) >= 4.5, `Schrift auf ${accent}`);
-      assert.ok(t.contrast(v['--accent-dark'], mode === 'dark' ? '#1b2230' : '#ffffff') >= 4.5, `${accent} als Schrift (${mode})`);
+      assert.ok(t.contrast(v['--accent'], v['--accent-text']) >= 4.5, `text on ${accent}`);
+      assert.ok(t.contrast(v['--accent-dark'], mode === 'dark' ? '#1b2230' : '#ffffff') >= 4.5, `${accent} as text (${mode})`);
     }
   }
 });

@@ -1,6 +1,6 @@
 'use strict';
-// Liste der Drucker, die direkt über IPP angesprochen werden. Jeder Drucker hat seine eigene
-// Adresse, sein Papierformat und seinen eigenen Zähler. Genau einer ist der aktive Fotobox-Drucker.
+// List of printers addressed directly via IPP. Each printer has its own
+// address, paper size and counter. Exactly one is the active Fotobox printer.
 
 const crypto = require('crypto');
 const settings = require('./settings');
@@ -9,6 +9,8 @@ const ipp = require('./ipp');
 const MAX = 8;
 const MEDIA_RE = /^[A-Za-z0-9._-]{1,80}$/;
 const SCALING = ['', 'auto', 'auto-fit', 'fit', 'fill', 'none'];
+// Default name of printers added automatically. Older versions used 'Drucker'.
+const AUTO_NAMES = ['Printer', 'Drucker'];
 const FP_RE = /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/;
 
 const int = (v, def, max = 100000) => {
@@ -18,11 +20,11 @@ const int = (v, def, max = 100000) => {
 
 function clean(p) {
   return {
-    id: String(p.id), name: String(p.name || 'Drucker').slice(0, 40), uri: String(p.uri || ''),
+    id: String(p.id), name: String(p.name || 'Printer').slice(0, 40), uri: String(p.uri || ''),
     media: MEDIA_RE.test(p.media || '') ? p.media : '', scaling: SCALING.includes(p.scaling) ? p.scaling : '',
     setCapacity: int(p.setCapacity, 0), cassetteCapacity: int(p.cassetteCapacity, 0),
     setUsed: int(p.setUsed, 0), cassetteUsed: int(p.cassetteUsed, 0),
-    // Fingerabdruck des Zertifikats, das dieser Drucker beim ersten verschlüsselten Kontakt gezeigt hat
+    // Fingerprint of the certificate this printer showed at the first encrypted contact
     tlsFingerprint: FP_RE.test(p.tlsFingerprint || '') ? p.tlsFingerprint : '',
   };
 }
@@ -32,7 +34,7 @@ function save(list, activeId) {
   if (activeId !== undefined) settings.setInternal('activePrinterId', activeId);
 }
 
-// Liefert die Drucker. Beim ersten Aufruf nach einem Update wird der bisherige einzelne Drucker übernommen.
+// Returns the printers. The first call after an update takes over the former single printer.
 function list() {
   const s = settings.getAll();
   let l = Array.isArray(s.printers) ? s.printers.filter((p) => p && p.id && p.uri).map(clean) : [];
@@ -58,27 +60,27 @@ function validate(input, { partial = false } = {}) {
   const out = {};
   if (!partial || input.host !== undefined || input.uri !== undefined) {
     const uri = ipp.normalizeUri(input.host !== undefined ? input.host : input.uri);
-    if (!uri) throw new Error('Bitte die IP-Adresse des Druckers eingeben, zum Beispiel 192.168.1.50');
+    if (!uri) throw new Error('Please enter the IP address of the printer, for example 192.168.1.50');
     out.uri = uri;
   }
   if (input.name !== undefined) {
     const name = String(input.name).trim().slice(0, 40);
-    if (!name) throw new Error('Bitte einen Namen für den Drucker eingeben');
+    if (!name) throw new Error('Please enter a name for the printer');
     out.name = name;
   }
   if (input.media !== undefined) {
     const media = String(input.media || '').trim();
-    if (media && !MEDIA_RE.test(media)) throw new Error('Ungültiges Papierformat');
+    if (media && !MEDIA_RE.test(media)) throw new Error('Invalid paper size');
     out.media = media;
   }
   if (input.scaling !== undefined) {
-    if (!SCALING.includes(String(input.scaling || ''))) throw new Error('Ungültige Skalierung');
+    if (!SCALING.includes(String(input.scaling || ''))) throw new Error('Invalid scaling');
     out.scaling = String(input.scaling || '');
   }
   for (const k of ['setCapacity', 'cassetteCapacity']) {
     if (input[k] === undefined || input[k] === '') continue;
     const n = int(input[k], -1);
-    if (n < 0) throw new Error('Die Kapazität muss eine Zahl ab 0 sein');
+    if (n < 0) throw new Error('The capacity must be a number from 0');
     out[k] = n;
   }
   return out;
@@ -86,10 +88,10 @@ function validate(input, { partial = false } = {}) {
 
 function add(input) {
   const l = list();
-  if (l.length >= MAX) throw new Error(`Es können höchstens ${MAX} Drucker angelegt werden`);
+  if (l.length >= MAX) throw new Error(`At most ${MAX} printers can be added`);
   const v = validate(input);
-  if (l.some((p) => ipp.sameDevice(p.uri, v.uri))) throw new Error('Ein Drucker mit dieser Adresse ist schon angelegt');
-  const p = clean({ id: crypto.randomBytes(4).toString('hex'), name: v.name || `Drucker ${l.length + 1}`, setCapacity: 0, cassetteCapacity: 0, ...v });
+  if (l.some((p) => ipp.sameDevice(p.uri, v.uri))) throw new Error('A printer with this address already exists');
+  const p = clean({ id: crypto.randomBytes(4).toString('hex'), name: v.name || `Printer ${l.length + 1}`, setCapacity: 0, cassetteCapacity: 0, ...v });
   save([...l, p]);
   return p;
 }
@@ -97,17 +99,17 @@ function add(input) {
 function update(id, input) {
   const l = list();
   const i = l.findIndex((p) => p.id === id);
-  if (i < 0) throw new Error('Drucker nicht gefunden');
+  if (i < 0) throw new Error('Printer not found');
   const v = validate(input, { partial: true });
-  if (v.uri && l.some((p) => ipp.sameDevice(p.uri, v.uri) && p.id !== id)) throw new Error('Ein anderer Drucker hat schon diese Adresse');
-  // Neue Adresse oder ausdrücklicher Wunsch: das gemerkte Zertifikat verwerfen, das nächste wird übernommen
+  if (v.uri && l.some((p) => ipp.sameDevice(p.uri, v.uri) && p.id !== id)) throw new Error('Another printer already has this address');
+  // New address or explicit wish: drop the remembered certificate, the next one is taken over
   const forget = (v.uri && v.uri !== l[i].uri) || input.repin === true;
   l[i] = clean({ ...l[i], ...v, ...(forget ? { tlsFingerprint: '' } : {}) });
   save(l);
   return l[i];
 }
 
-// Nach dem ersten verschlüsselten Kontakt: Adresse (ipps://) und Fingerabdruck festhalten
+// After the first encrypted contact: keep the address (ipps://) and the fingerprint
 function setTls(id, uri, fingerprint) {
   const l = list();
   const p = l.find((x) => x.id === id);
@@ -122,15 +124,15 @@ function setTls(id, uri, fingerprint) {
 
 function remove(id) {
   const l = list();
-  if (!l.some((p) => p.id === id)) throw new Error('Drucker nicht gefunden');
-  if (activeId() === id) throw new Error('Der aktive Drucker kann nicht entfernt werden. Erst einen anderen Drucker aktivieren.');
+  if (!l.some((p) => p.id === id)) throw new Error('Printer not found');
+  if (activeId() === id) throw new Error('The active printer cannot be removed. Activate another printer first.');
   save(l.filter((p) => p.id !== id));
 }
 
-// Merkt sich den aktiven Drucker. Die Adresse steht zusätzlich in "printerHost", daraus liest der Druck.
+// Remembers the active printer. The address is also kept in "printerHost", which printing reads.
 function setActive(id) {
   const p = get(id);
-  if (!p) throw new Error('Drucker nicht gefunden');
+  if (!p) throw new Error('Printer not found');
   settings.setInternal('activePrinterId', id);
   settings.update({ printerHost: p.uri });
   return p;
@@ -160,34 +162,34 @@ function count(id, n) {
 function reset(id, what) {
   const l = list();
   const p = l.find((x) => x.id === id);
-  if (!p) throw new Error('Drucker nicht gefunden');
+  if (!p) throw new Error('Printer not found');
   if (what === 'set') { p.setUsed = 0; p.cassetteUsed = 0; }
   if (what === 'kassette') p.cassetteUsed = 0;
   save(l);
   return supplies(p);
 }
 
-// Beim Start: Adresse aus der Umgebung als Drucker anlegen. Aktiv wird er nur, wenn noch keiner gewählt ist.
+// At start: add the address from the environment as a printer. It becomes active only if none is chosen yet.
 function ensureFromEnv(uri) {
-  // ipp:// und ipps:// mit gleichem Host und Pfad sind derselbe Drucker (nach dem Wechsel auf TLS steht er als ipps da)
+  // ipp:// and ipps:// with the same host and path are the same printer (after switching to TLS it is listed as ipps)
   let p = list().find((x) => ipp.sameDevice(x.uri, uri));
-  if (!p) p = add({ uri, name: 'Drucker', setCapacity: settings.get('setCapacity'), cassetteCapacity: settings.get('cassetteCapacity') });
+  if (!p) p = add({ uri, name: AUTO_NAMES[0], setCapacity: settings.get('setCapacity'), cassetteCapacity: settings.get('cassetteCapacity') });
   if (!activeId()) setActive(p.id);
   return p;
 }
 
-// Räumt Doppelte auf, die ein früherer Stand beim Start aus der Umgebung angelegt hat: derselbe Drucker wie der
-// aktive, selbst nie benutzt und mit dem automatisch vergebenen Namen. Alles andere bleibt unangetastet.
+// Cleans up duplicates an earlier version created at start from the environment: the same printer as the
+// active one, never used itself and with the automatic name. Everything else is left alone.
 function removeEnvDuplicates() {
   const act = active();
   if (!act) return 0;
   const l = list();
-  const keep = l.filter((p) => p.id === act.id || !(ipp.sameDevice(p.uri, act.uri) && p.name === 'Drucker' && !p.setUsed && !p.cassetteUsed && !p.tlsFingerprint));
+  const keep = l.filter((p) => p.id === act.id || !(ipp.sameDevice(p.uri, act.uri) && AUTO_NAMES.includes(p.name) && !p.setUsed && !p.cassetteUsed && !p.tlsFingerprint));
   if (keep.length !== l.length) save(keep);
   return l.length - keep.length;
 }
 
-// Hält "printerHost" passend zum aktiven Drucker (zum Beispiel nach einer geänderten Adresse)
+// Keeps "printerHost" in line with the active printer (for example after a changed address)
 function sync() {
   removeEnvDuplicates();
   const p = active();
@@ -195,7 +197,7 @@ function sync() {
   return p;
 }
 
-// Der IPP-Client fragt hier nach, welches Zertifikat er für eine Adresse erwarten soll
+// The IPP client asks here which certificate to expect for an address
 ipp.setPinLookup((uri) => { const p = list().find((x) => x.uri === uri); return p && p.tlsFingerprint ? p.tlsFingerprint : null; });
 
 module.exports = { list, get, active, activeId, add, update, remove, setActive, setTls, supplies, count, reset, ensureFromEnv, sync, MAX };

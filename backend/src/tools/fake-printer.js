@@ -1,8 +1,8 @@
 'use strict';
-// Nachgebauter IPP-Drucker zum Testen ohne echten SELPHY.
-//   node src/tools/fake-printer.js 8632 epson   -> zweiter Drucker als Tintendrucker (A4, 10 x 15)
-//   node src/tools/fake-printer.js 8631      -> Fotobox mit FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print starten
-// Störung simulieren:  curl "http://127.0.0.1:8631/fehler?text=OUT%20OF%20PAPER"   (ohne text = wieder bereit)
+// Simulated IPP printer for testing without a real SELPHY.
+//   node src/tools/fake-printer.js 8632 epson   -> second printer as an inkjet (A4, 10 x 15)
+//   node src/tools/fake-printer.js 8631      -> start the Fotobox with FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print
+// Simulate a fault:  curl "http://127.0.0.1:8631/error?text=OUT%20OF%20PAPER"   (without text = ready again)
 const http = require('http');
 const https = require('https');
 const net = require('net');
@@ -18,12 +18,12 @@ function a(tag, name, value) {
 const many = (tag, name, values) => values.map((v, i) => a(tag, i ? '' : name, v));
 const range = (min, max) => { const b = Buffer.alloc(8); b.writeInt32BE(min, 0); b.writeInt32BE(max, 4); return b; };
 
-function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], ready = [], model = 'Canon SELPHY CP1500 (Nachbau)', tls = null } = {}) {
+function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, media = ['jpn_hagaki_100x148mm', 'oe_card_54x86mm'], scaling = [], ready = [], model = 'Canon SELPHY CP1500 (simulated)', tls = null } = {}) {
   const state = { jobs: new Map(), nextId: 1, errorText: '', reasons: [], received: [] };
   const handler = (req, res) => {
     if (req.method === 'GET') {
       const u = new URL(req.url, 'http://x');
-      if (u.pathname === '/fehler') { state.errorText = u.searchParams.get('text') || ''; state.reasons = (u.searchParams.get('reasons') || '').split(',').filter(Boolean); }
+      if (u.pathname === '/error' || u.pathname === '/fehler') { state.errorText = u.searchParams.get('text') || ''; state.reasons = (u.searchParams.get('reasons') || '').split(',').filter(Boolean); }
       res.end(JSON.stringify({ errorText: state.errorText, reasons: state.reasons, jobs: state.received.length }));
       return;
     }
@@ -54,7 +54,7 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, medi
           parts = [head(0), ...base, Buffer.from([0x02]), a(0x21, 'job-id', id), a(0x23, 'job-state', 5)];
         }
       } else if (op === 0x000a && getJobs) {
-        // Get-Jobs: laufende oder erledigte Aufträge mit Nummer, Name und Zustand
+        // Get-Jobs: running or finished jobs with number, name and state
         const done = readStr(body.subarray(0, end), 'which-jobs') === 'completed';
         const list = [...state.jobs.entries()].filter(([, j]) => (j.canceled || j.doneAt <= Date.now()) === done);
         parts = [head(0), ...base, ...list.flatMap(([id, j]) => [Buffer.from([0x02]), a(0x21, 'job-id', id), a(0x42, 'job-name', j.name), a(0x23, 'job-state', j.canceled ? 7 : done ? 9 : 5)])];
@@ -62,7 +62,7 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, medi
         const j = state.jobs.get(readInt(body.subarray(0, end), 'job-id'));
         if (!j) parts = [head(0x0406), ...base];
         else {
-          if (state.errorText || state.reasons.length) j.doneAt = Date.now() + printMs; // bei einer Störung steht der Auftrag
+          if (state.errorText || state.reasons.length) j.doneAt = Date.now() + printMs; // during a fault the job stalls
           parts = [head(0), ...base, Buffer.from([0x02]), a(0x23, 'job-state', j.canceled ? 7 : j.doneAt <= Date.now() ? 9 : 5)];
         }
       } else if (op === 0x0008) {
@@ -75,7 +75,7 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, medi
     });
   };
   if (!tls) return { server: http.createServer(handler), state };
-  // Wie der Epson: derselbe Port nimmt TLS an und beantwortet unverschlüsselte Anfragen mit HTTP 426
+  // Like the Epson: the same port accepts TLS and answers unencrypted requests with HTTP 426
   const secure = https.createServer({ key: tls.key, cert: tls.cert }, handler);
   const plain = http.createServer((req, res) => { req.resume(); res.writeHead(426, { Upgrade: 'TLS/1.2, HTTP/1.1', Connection: 'Upgrade' }); res.end(); });
   const server = net.createServer((sock) => {
@@ -90,7 +90,7 @@ function createFakePrinter({ printMs = 800, maxCopies = 99, getJobs = true, medi
   return { server, state };
 }
 
-// Ende der Attribute suchen (danach folgt das Bild)
+// Find the end of the attributes (the image follows)
 function findEnd(buf) {
   let i = 8;
   while (i < buf.length) {
@@ -116,7 +116,7 @@ module.exports = { createFakePrinter };
 
 if (require.main === module) {
   const port = parseInt(process.argv[2], 10) || 8631;
-  // Zweites Argument "epson": Tintendrucker mit A4 und 10 x 15 statt der SELPHY-Postkarte
+  // Second argument "epson": inkjet with A4 and 10 x 15 instead of the SELPHY postcard
   const epson = process.argv[3] === 'epson' ? { media: ['iso_a4_210x297mm', 'na_index-4x6_4x6in', 'iso_a6_105x148mm'], scaling: ['auto', 'fit', 'fill'], model: 'EPSON ET-2720 Series (Nachbau)' } : {};
-  createFakePrinter({ printMs: 3000, ...epson }).server.listen(port, () => console.log(`Nachgebauter Drucker: ipp://127.0.0.1:${port}/ipp/print`));
+  createFakePrinter({ printMs: 3000, ...epson }).server.listen(port, () => console.log(`Simulated printer: ipp://127.0.0.1:${port}/ipp/print`));
 }

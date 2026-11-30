@@ -1,6 +1,6 @@
 'use strict';
-// Schriften für die Banner liegen im Repository (backend/fonts, freie Lizenzen, siehe backend/fonts/LIESMICH.md).
-// Diese Datei muss vor "sharp" geladen werden: sie zeigt der Schriftverwaltung (fontconfig) den Ordner.
+// Fonts for the banners live in the repository (backend/fonts, free licenses, see backend/fonts/README.md).
+// This file must be loaded before "sharp": it points fontconfig to the folder.
 
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,7 @@ const FONT_DIR = path.join(__dirname, '..', 'fonts');
 const esc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 
 function setup() {
-  // Eine eigene Vorgabe von außen bleibt unangetastet
+  // A setting from outside is left alone
   if (process.env.FONTCONFIG_FILE) return process.env.FONTCONFIG_FILE;
   const dir = path.join(cfg.dataDir, 'fontconfig');
   const file = path.join(dir, 'fonts.conf');
@@ -27,7 +27,7 @@ function setup() {
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== xml) fs.writeFileSync(file, xml);
     process.env.FONTCONFIG_FILE = file;
   } catch (e) {
-    console.error('Schriften: Einrichtung fehlgeschlagen, es gelten die Schriften des Systems.', e.message);
+    console.error('Fonts: setup failed, using the system fonts.', e.message);
   }
   return process.env.FONTCONFIG_FILE || null;
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Fotobox auf dem Raspberry Pi einrichten (Raspberry Pi OS 64-bit).
-# Aufruf im geklonten Repo:  bash deploy/install-pi.sh
+# Set up the Fotobox on a Raspberry Pi (Raspberry Pi OS 64-bit).
+# Run inside the cloned repository:  bash deploy/install-pi.sh
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_USER="${SUDO_USER:-$USER}"
-if [ "$RUN_USER" = "root" ]; then echo "Bitte als normaler Benutzer starten (nicht als root)."; exit 1; fi
+if [ "$RUN_USER" = "root" ]; then echo "Please run as a normal user (not as root)."; exit 1; fi
 
-echo "== Pakete =="
+echo "== Packages =="
 sudo apt-get update
 sudo apt-get install -y cups printer-driver-gutenprint fonts-dejavu-core build-essential python3 curl ca-certificates
 
@@ -17,25 +17,25 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   sudo apt-get install -y nodejs
 fi
 
-echo "== Druckrechte =="
+echo "== Printing permissions =="
 sudo usermod -aG lpadmin "$RUN_USER"
 sudo systemctl enable --now cups
 
-echo "== Abhängigkeiten =="
+echo "== Dependencies =="
 cd "$DIR/backend"
 npm ci --omit=dev
 
 if [ ! -f "$DIR/backend/config.json" ]; then
   cp "$DIR/deploy/config.example.json" "$DIR/backend/config.json"
-  echo "config.json angelegt: $DIR/backend/config.json"
+  echo "Created config.json: $DIR/backend/config.json"
 fi
 
 if [ ! -f /etc/fotobox.env ]; then
-  printf '# Geheimnisse der Fotobox. Nie ins Repo legen.\n# FOTOBOX_SMTP_PASS=\n# FOTOBOX_EMERGENCY_HASH=\n' | sudo tee /etc/fotobox.env >/dev/null
+  printf '# Secrets of the Fotobox. Never put them into the repository.\n# FOTOBOX_SMTP_PASS=\n# FOTOBOX_EMERGENCY_HASH=\n# FOTOBOX_LANG=en\n' | sudo tee /etc/fotobox.env >/dev/null
   sudo chmod 600 /etc/fotobox.env
 fi
 
-echo "== Dienst =="
+echo "== Service =="
 sed -e "s|__USER__|$RUN_USER|g" -e "s|__DIR__|$DIR|g" "$DIR/deploy/fotobox.service" | sudo tee /etc/systemd/system/fotobox.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable fotobox
@@ -45,6 +45,6 @@ sudo systemctl --no-pager --lines=8 status fotobox || true
 
 IP="$(hostname -I | awk '{print $1}')"
 echo
-echo "Fertig. Die Fotobox läuft auf http://$IP:3000"
-echo "Nächste Schritte stehen in der README.md (Nginx Proxy Manager, Drucker, Mail)."
-echo "Der SELPHY wird über WLAN angesprochen: in der Verwaltung unter „Drucker“ die IP-Adresse eintragen."
+echo "Done. The Fotobox runs on http://$IP:3000"
+echo "Next steps are in the wiki (reverse proxy, printer, mail): https://github.com/containerguy/fotobox/wiki"
+echo "The printer is addressed via Wi-Fi: enter its IP address in the admin UI under \"Printers\"."

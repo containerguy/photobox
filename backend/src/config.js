@@ -1,6 +1,6 @@
 'use strict';
-// Statische Konfiguration: config.json + Umgebungsvariablen.
-// Alles, was der Admin in der Oberfläche ändern kann, liegt dagegen in der Datenbank (settings.js).
+// Static configuration: config.json + environment variables.
+// Everything the admin can change in the web UI lives in the database instead (settings.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -12,13 +12,13 @@ const CONFIG_FILE = process.env.FOTOBOX_CONFIG || path.join(ROOT, 'config.json')
 const defaults = {
   port: 3000,
   host: '0.0.0.0',
-  // Öffentliche Adresse hinter dem Nginx Proxy Manager (für QR-Codes, OIDC-Redirect, Mails)
+  // Public address behind the reverse proxy (for QR codes, OIDC redirect, mails)
   publicUrl: 'https://fotobox.example.org',
-  // Welche Proxys X-Forwarded-For setzen dürfen. Am besten nur die IP des NPM, z. B. "192.168.1.5".
+  // Which proxies may set X-Forwarded-For. Ideally only the proxy's IP, e.g. "192.168.1.5".
   trustProxy: 'loopback, uniquelocal',
-  // Netze, die als "Heimnetz" gelten (Notfall-Admin, optionale Druckfreigabe für Gäste von außen)
+  // Networks that count as the "home network" (emergency admin, optional print approval for remote guests)
   lanNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7'],
-  // Weitere Origins, die die API per CORS nutzen dürfen (nur nötig, wenn die Web-UI woanders gehostet wird)
+  // Further origins allowed to use the API via CORS (only needed when the web UI is hosted elsewhere)
   corsOrigins: [],
   dataDir: path.join(ROOT, 'data'),
   frontendDir: path.resolve(ROOT, '..', 'frontend'),
@@ -31,12 +31,12 @@ const defaults = {
   },
   emergencyAdmin: {
     enabled: false,
-    // Hash erzeugen mit: npm run hash-password
+    // Create the hash with: npm run hash-password
     passwordHash: '',
   },
-  // IP-Adresse des SELPHY im WLAN. Kann auch in der Admin-Oberfläche unter „Drucker“ gesetzt werden.
+  // Printer address in the LAN. Can also be set in the admin UI under "Printers".
   printerHost: '',
-  // 'ipp' = Fotos direkt per IPP an den Drucker (kein CUPS nötig). 'cups' = über CUPS, z. B. für einen USB-Drucker.
+  // 'ipp' = photos go straight to the printer via IPP (no CUPS needed). 'cups' = via CUPS, e.g. for a USB printer.
   printMode: 'ipp',
   dryRun: false,
 };
@@ -59,7 +59,7 @@ if (fs.existsSync(CONFIG_FILE)) {
 }
 const cfg = deepMerge(defaults, fileCfg);
 
-// Umgebungsvariablen haben Vorrang (Geheimnisse gehören nicht in Dateien, die man herumkopiert)
+// Environment variables win (secrets do not belong in files that get copied around)
 const env = process.env;
 if (env.FOTOBOX_PORT) cfg.port = parseInt(env.FOTOBOX_PORT, 10);
 if (env.FOTOBOX_PUBLIC_URL) cfg.publicUrl = env.FOTOBOX_PUBLIC_URL;
@@ -77,18 +77,18 @@ if (env.FOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergen
 if (env.FOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
 
 cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
-// Öffentlicher Client mit PKCE: kein Client-Secret nötig
+// Public client with PKCE: no client secret needed
 cfg.oidc.ready = !!(cfg.oidc.enabled && cfg.oidc.tenantId && cfg.oidc.clientId);
 
 fs.mkdirSync(cfg.dataDir, { recursive: true });
 fs.mkdirSync(path.join(cfg.dataDir, 'photos'), { recursive: true });
 
-// Geheimer Schlüssel für Signaturen (Links, Cookies). Wird einmal erzeugt und bleibt.
+// Secret key for signatures (links, cookies). Created once and kept.
 const secretFile = path.join(cfg.dataDir, 'secret.key');
 if (!fs.existsSync(secretFile)) {
   fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
 }
-// Kein fester Wert: der Schlüssel wird zufällig erzeugt und aus dem Datenverzeichnis gelesen.
+// Not a fixed value: the key is generated randomly and read from the data directory.
 // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
 cfg.secret = fs.readFileSync(secretFile, 'utf8').trim();
 

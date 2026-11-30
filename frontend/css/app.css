@@ -1,7 +1,7 @@
-/* Fotobox Web-UI.
-   theme-dark / theme-light: dunkle oder helle Farben für die gerade gezeigte Seite.
-   ui-standard / ui-terminal / ui-nacht / ui-hell: das Aussehen, das der Admin unter „Einstellungen“ wählt
-   (js/theme.js setzt beide Klassen und eine eigene Akzentfarbe). */
+/* Fotobox web UI.
+   theme-dark / theme-light: dark or light colors for the page currently shown.
+   ui-standard / ui-terminal / ui-nacht / ui-hell: the look the admin picks under "Settings"
+   (js/theme.js sets both classes and an optional custom accent color). */
 
 :root {
   --font: Inter, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", system-ui, sans-serif;
@@ -135,7 +135,7 @@ p { margin: 0; }
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal { background: var(--surface); color: var(--text); border-radius: 16px; padding: 24px; width: min(480px, 100%); display: flex; flex-direction: column; gap: 14px; max-height: 92vh; overflow: auto; }
 
-/* ---------- Seiten mit Kopfzeile (Startseite, Anmelden, Foto-Download) ---------- */
+/* ---------- Pages with a top bar (start page, sign-in, photo download) ---------- */
 .topbar { background: #12161F; color: #fff; }
 .topbar-inner { max-width: 1120px; margin: 0 auto; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: #fff; text-decoration: none; }
@@ -149,7 +149,7 @@ p { margin: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--accent-dark, var(--accent)); }
 
-/* ---------- Gäste-Ansicht (Handy) ---------- */
+/* ---------- Guest view (phone) ---------- */
 .mobile { max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 .mobile .center { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .app-icon { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; }
@@ -167,7 +167,7 @@ p { margin: 0; }
 .hscroll > * { flex: 0 0 auto; }
 .email-big { font-size: 18px; border: 3px solid var(--accent); background: #fff; color: #101828; border-radius: 14px; min-height: 56px; }
 
-/* ---------- Box (Tablet, Vollbild) ---------- */
+/* ---------- Box (tablet, full screen) ---------- */
 .box { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; background: #1B2230; }
 .box video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #000; }
 .box .pill { padding: 10px 22px; border-radius: 999px; background: rgba(0,0,0,.55); font-size: 20px; font-weight: 700; }
@@ -263,7 +263,7 @@ table.t td.num { font-variant-numeric: tabular-nums; color: var(--muted); white-
   .box-screen .right, .qr-card { flex: 0 0 auto; width: 100%; }
 }
 
-/* ---------- Druckansicht QR-Aushang ---------- */
+/* ---------- Print view of the QR poster ---------- */
 .poster { background: #fff; color: #101828; text-align: center; padding: 32px; }
 .poster h1 { font-size: 44px; font-weight: 800; }
 .poster .grid { display: flex; gap: 48px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
@@ -276,7 +276,7 @@ table.t td.num { font-variant-numeric: tabular-nums; color: var(--muted); white-
 }
 a.thumb { text-decoration: none; display: block; }
 
-/* ---------- Abzug gestalten: Bühne im Druckformat, Design-Auswahl, Ausschnitt ---------- */
+/* ---------- Print layout: stage in print format, design choice, crop ---------- */
 .stage-wrap { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .stage { position: relative; background: #fff; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.5); flex: 0 0 auto; }
 .stage-photo { position: absolute; overflow: hidden; background: #000; }
@@ -336,12 +336,12 @@ a.thumb { text-decoration: none; display: block; }
   .box-edit .editor-main { min-height: 40vh; }
 }
 
-/* Verwaltung: Designs freischalten */
+/* Admin: enable designs */
 .design-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .design-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 .design-card .design-thumb { height: auto; width: 100%; aspect-ratio: 3 / 2; border: 1px solid var(--border); }
 
-/* ---------- Gäste: freiwilliger Name ---------- */
+/* ---------- Guests: optional name ---------- */
 .nick { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .nick-row { display: flex; gap: 8px; }
 .nick-row .input { flex: 1 1 auto; min-width: 0; text-align: center; background: transparent; border-color: var(--border); }
@@ -350,7 +350,7 @@ a.thumb { text-decoration: none; display: block; }
 .nick-note { text-align: center; font-size: 13px; color: var(--muted-2); }
 .nick-note:empty { display: none; }
 
-/* ---------- Verwaltung: Aussehen wählen ---------- */
+/* ---------- Admin: choose the look ---------- */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .theme-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface-2); cursor: pointer; font-size: 14px; }
 .theme-card.on { border-color: var(--accent); }
@@ -366,7 +366,7 @@ a.thumb { text-decoration: none; display: block; }
 .swatch-auto { width: auto; border-radius: 999px; padding: 0 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
 input.color { width: 56px; height: 44px; padding: 2px; border: 1px solid var(--border-strong, var(--border)); border-radius: 10px; background: var(--surface); cursor: pointer; }
 
-/* ---------- Aussehen „Terminal“: dunkel, Festbreitenschrift, kantig, leuchtender Akzent ---------- */
+/* ---------- Look "Terminal": dark, monospace font, sharp corners, glowing accent ---------- */
 body.ui-terminal {
   --font: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --bg: #05090B;
@@ -409,7 +409,7 @@ body.ui-terminal {
 .ui-terminal .box-screen, .ui-terminal .box-mail { background: var(--bg); }
 .ui-terminal .input:focus-visible { outline-width: 1px; box-shadow: 0 0 18px var(--accent-soft); }
 
-/* ---------- Verwaltung: Banner eines gespeicherten Fotos ändern ---------- */
+/* ---------- Admin: change the banner of a saved photo ---------- */
 .edit-overlay { position: fixed; inset: 0; z-index: 85; background: var(--bg); padding: 24px 32px; display: flex; }
 @media (max-width: 860px) {
   .edit-overlay { padding: 16px; overflow: auto; }
@@ -418,7 +418,7 @@ body.ui-terminal {
   .edit-overlay .editor-side { flex: 0 0 auto; }
 }
 
-/* ---------- Verwaltung: Ordner in der Nextcloud wählen ---------- */
+/* ---------- Admin: choose a folder in Nextcloud ---------- */
 .folder-browser { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
 .folder-browser[hidden] { display: none; }
 .folder-list { display: flex; flex-direction: column; max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -428,7 +428,7 @@ body.ui-terminal {
 .folder-name { flex: 1 1 auto; min-width: 0; word-break: break-word; font-weight: 600; }
 .ui-terminal .folder-browser, .ui-terminal .folder-list { border-radius: 2px; }
 
-/* Untermenü der Einstellungen: Reiter auf breiten Bildschirmen, Auswahlliste auf dem Handy */
+/* Settings submenu: tabs on wide screens, a select list on phones */
 .subnav { margin: 4px 0 16px; }
 .subnav-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
 .subnav-tab { appearance: none; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 10px 14px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; min-height: 44px; }
@@ -442,10 +442,12 @@ body.ui-terminal {
   .subnav-select { display: block; width: 100%; }
 }
 
-/* Impressum und Datenschutz */
+/* Imprint, privacy policy and language switch */
 .legal-links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 13px; }
 .legal-links a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; }
 .legal-links a:hover { color: var(--text); }
+.lang-switch { font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; }
+.lang-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .side .foot .legal-links { width: 100%; justify-content: flex-start; gap: 12px; }
 .box .legal-links { margin-top: 8px; }
 .page.legal { margin-top: 24px; max-width: 760px; }

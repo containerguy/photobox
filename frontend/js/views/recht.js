@@ -1,11 +1,13 @@
-// Impressum und Datenschutzerklärung. Der Text kommt aus den Einstellungen und wird nur als Text eingesetzt (kein HTML).
+// Imprint and privacy policy. The text comes from the settings and is only inserted as text (no HTML).
 import { h, mount, logo } from '../ui.js';
+import { t, currentLanguage } from '../i18n.js';
 import { get } from '../api.js';
 import { applyUi } from '../theme.js';
 
-const PAGES = { impressum: 'Impressum', datenschutz: 'Datenschutz' };
+const PAGES = { impressum: 'legal.imprint', datenschutz: 'legal.privacy' };
+const title = (page) => t(PAGES[page]);
 
-// Einfacher Text: Leerzeile trennt Absätze, „# “ am Zeilenanfang ist eine Überschrift
+// Plain text: a blank line separates paragraphs, "# " at the start of a line is a heading
 export function textBlocks(text) {
   const out = [];
   let first = true;
@@ -25,20 +27,20 @@ export default async function recht(root, { match }) {
   const page = match[1];
   let data = null;
   let failed = false;
-  try { data = await get('/legal'); } catch { failed = true; }
+  try { data = await get(`/legal?lang=${currentLanguage()}`); } catch { failed = true; }
   get('/info').then((info) => { if (info && info.ui) applyUi(info.ui); }).catch(() => {});
   const text = data ? data[page] : '';
-  const body = failed ? [h('h1', null, PAGES[page]), h('p', { class: 'muted' }, 'Der Text konnte gerade nicht geladen werden. Bitte später noch einmal versuchen.')]
+  const body = failed ? [h('h1', null, title(page)), h('p', { class: 'muted' }, t('legal.loadFailed'))]
     : text ? textBlocks(text)
-      : [h('h1', null, PAGES[page]), h('p', { class: 'muted' }, 'Hier ist noch nichts eingetragen.')];
-  if (text && !body.some((el) => el.tagName === 'H1')) body.unshift(h('h1', null, PAGES[page]));
-  document.title = `${PAGES[page]} · Fotobox`;
+      : [h('h1', null, title(page)), h('p', { class: 'muted' }, t('legal.empty'))];
+  if (text && !body.some((el) => el.tagName === 'H1')) body.unshift(h('h1', null, title(page)));
+  document.title = `${title(page)} · Fotobox`;
   mount(root,
     h('header', { class: 'topbar' },
       h('div', { class: 'topbar-inner' },
         h('a', { class: 'brand', href: '#/' }, logo(), 'Fotobox'),
-        h('a', { class: 'btn btn-sm', href: '#/', onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, 'Zurück'))),
+        h('a', { class: 'btn btn-sm', href: '#/', onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, t('common.back')))),
     h('main', { class: 'page legal' }, h('article', { class: 'card legal-text' }, body),
-      h('nav', { class: 'legal-links', 'aria-label': 'Rechtliches' }, Object.entries(PAGES).filter(([id]) => id !== page).map(([id, label]) => h('a', { href: `#/${id}` }, label)))));
+      h('nav', { class: 'legal-links', 'aria-label': t('legal.nav') }, Object.keys(PAGES).filter((id) => id !== page).map((id) => h('a', { href: `#/${id}` }, title(id))))));
   return () => { document.title = 'Fotobox'; };
 }

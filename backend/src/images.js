@@ -1,9 +1,10 @@
 'use strict';
-// Bildverarbeitung: neu kodieren (entfernt alle Metadaten inkl. GPS), Abzug 10x15 mit Banner im gewählten Design, Vorschaubild.
+// Image processing: re-encode (removes all metadata incl. GPS), 10x15 print with banner in the chosen design, thumbnail.
 
 const fs = require('fs');
 const path = require('path');
-require('./fonts'); // muss vor sharp stehen
+require('./fonts'); // must come before sharp
+const { serverLanguage } = require('./i18n');
 const sharp = require('sharp');
 const cfg = require('./config');
 const designs = require('./designs');
@@ -14,14 +15,14 @@ const PRINT_W = SIZES.quer.w;
 const PRINT_H = SIZES.quer.h;
 const MAX_ZOOM = 4;
 
-// print = Abzug, wie er angezeigt und verschickt wird. druck = derselbe Abzug, bei Hochformat um 90° gedreht,
-// weil der Drucker das Papier immer quer erwartet.
+// print = the print as shown and sent. druck = the same print, rotated by 90 degrees for portrait,
+// because the printer always expects landscape paper. The variant names are part of file names and URLs.
 const VARIANTS = ['orig', 'print', 'thumb', 'druck'];
 
 function filePath(id, variant) {
-  // Feste Länge, verankert: läuft in linearer Zeit.
+  // Fixed length, anchored: runs in linear time.
   // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
-  if (!/^[a-f0-9]{24}$/.test(id) || !VARIANTS.includes(variant)) throw new Error('ungültig');
+  if (!/^[a-f0-9]{24}$/.test(id) || !VARIANTS.includes(variant)) throw new Error('invalid');
   return path.join(PHOTO_DIR, `${id}.${variant}.jpg`);
 }
 
@@ -29,7 +30,7 @@ const escapeXml = designs.escapeXml;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
 
-// Angaben zum Abzug prüfen und auf erlaubte Werte bringen
+// Check the print layout and bring it to allowed values
 function normLayout(l = {}) {
   return {
     design: designs.get(l.design) ? String(l.design) : 'klassisch',
@@ -41,8 +42,8 @@ function normLayout(l = {}) {
   };
 }
 
-// Welcher Teil des Originals landet auf dem Abzug? Die Web-UI rechnet genauso (frontend/js/layout.js).
-// zoom 1 füllt die Fotofläche gerade so, cx/cy ist die Mitte des Ausschnitts als Anteil des Originals.
+// Which part of the original ends up on the print? The web UI computes the same (frontend/js/layout.js).
+// zoom 1 just fills the photo area, cx/cy is the center of the crop as a fraction of the original.
 function cropRect(iw, ih, target, l) {
   const scale = Math.max(target.w / iw, target.h / ih) * l.zoom;
   const w = Math.min(iw, Math.max(1, Math.round(target.w / scale)));
@@ -52,21 +53,21 @@ function cropRect(iw, ih, target, l) {
   return { left, top, width: w, height: h };
 }
 
-// Erst in eine Nebendatei schreiben, dann umbenennen: wer gerade druckt oder lädt, sieht nie eine halbe Datei.
+// Write to a side file first, then rename: whoever is printing or downloading never sees half a file.
 async function writeJpeg(pipeline, file, quality) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
     await pipeline.jpeg({ quality }).toFile(tmp);
     fs.renameSync(tmp, file);
   } catch (e) {
-    try { fs.unlinkSync(tmp); } catch { /* gab es nicht */ }
+    try { fs.unlinkSync(tmp); } catch { /* did not exist */ }
     throw e;
   }
 }
 
-// Alles, was Schrift rendert (SVG mit Text), läuft nacheinander. Die Schriftverwaltung unter sharp
-// (fontconfig, pango) verträgt gleichzeitige Aufrufe nicht zuverlässig: In der Pipeline ist der Prozess
-// dabei zweimal abgestürzt. Bei zwei Uploads im selben Moment könnte das auch im Betrieb passieren.
+// Everything that renders text (SVG with text) runs one after another. The font stack under sharp
+// (fontconfig, pango) does not reliably handle concurrent calls: the process crashed twice in CI
+// because of it. Two uploads at the same moment could trigger it in production too.
 let textChain = Promise.resolve();
 function textSerial(fn) {
   const run = textChain.then(fn, fn);
@@ -74,7 +75,7 @@ function textSerial(fn) {
   return run;
 }
 
-// Abzug, Vorschaubild und (bei Hochformat) die gedrehte Druckdatei aus dem Original erzeugen
+// Create the print, the thumbnail and (for portrait) the rotated printer file from the original
 async function renderPrint(id, layout, text) {
   const l = normLayout(layout);
   const d = designs.get(l.design);
@@ -91,25 +92,25 @@ async function renderPrint(id, layout, text) {
   await writeJpeg(sharp(print).resize(480, 480, { fit: 'inside' }), filePath(id, 'thumb'), 78);
   const druck = filePath(id, 'druck');
   if (l.orientation === 'hoch') await writeJpeg(sharp(print).rotate(90), druck, 92);
-  else { try { fs.unlinkSync(druck); } catch { /* gab es nicht */ } }
+  else { try { fs.unlinkSync(druck); } catch { /* did not exist */ } }
   return l;
 }
 
-// Diese Datei geht an den Drucker: immer 1872 x 1248
+// This file goes to the printer: always 1872 x 1248
 function printFile(id) {
   const druck = filePath(id, 'druck');
   return fs.existsSync(druck) ? druck : filePath(id, 'print');
 }
 
-// Upload verarbeiten. Wirft bei ungültigen Bildern.
-// layout.orientation darf fehlen: dann entscheidet das Seitenverhältnis des Fotos.
+// Process an upload. Throws on invalid images.
+// layout.orientation may be missing: then the aspect ratio of the photo decides.
 async function processUpload(id, buffer, layout, text) {
   const img = sharp(buffer, { limitInputPixels: 60_000_000, failOn: 'error' });
   const meta = await img.metadata();
-  if (!['jpeg', 'png', 'webp'].includes(meta.format)) throw new Error('Nur JPEG, PNG oder WebP erlaubt');
+  if (!['jpeg', 'png', 'webp'].includes(meta.format)) throw new Error('Only JPEG, PNG or WebP allowed');
   const orig = filePath(id, 'orig');
-  // Neu kodieren entfernt alle Metadaten (EXIF, GPS, Gerätename). rotate() wendet vorher die EXIF-Drehung an;
-  // sharp schreibt ohne withMetadata() keine Metadaten mit.
+  // Re-encoding removes all metadata (EXIF, GPS, device name). rotate() applies the EXIF rotation first;
+  // sharp writes no metadata without withMetadata().
   const info = await img.rotate().resize(3000, 3000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toFile(orig);
   const orientation = designs.validOrientation(layout.orientation) ? layout.orientation : (info.height > info.width ? 'hoch' : 'quer');
   const used = await renderPrint(id, { ...layout, orientation }, text);
@@ -122,7 +123,7 @@ async function testImage(text) {
     `<svg width="${PRINT_W}" height="${PRINT_H}" xmlns="http://www.w3.org/2000/svg">
       <rect width="100%" height="100%" fill="#fff"/>
       <rect x="40" y="40" width="${PRINT_W - 80}" height="${PRINT_H - 80}" fill="none" stroke="#C8336A" stroke-width="12"/>
-      <text x="50%" y="45%" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="110" font-weight="bold" fill="#222">Fotobox Testdruck</text>
+      <text x="50%" y="45%" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="110" font-weight="bold" fill="#222">${serverLanguage() === 'de' ? 'Fotobox Testdruck' : 'Fotobox test print'}</text>
       <text x="50%" y="60%" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="56" fill="#444">${escapeXml(text)}</text>
     </svg>`
   );
@@ -132,11 +133,11 @@ async function testImage(text) {
 
 function removeFiles(id) {
   for (const v of VARIANTS) {
-    try { fs.unlinkSync(filePath(id, v)); } catch { /* schon weg */ }
+    try { fs.unlinkSync(filePath(id, v)); } catch { /* already gone */ }
   }
 }
 
-// Ebene eines Designs als PNG, mit denselben Schriften wie der Abzug gerendert (für die Vorschau in der Web-UI)
+// Overlay of a design as PNG, rendered with the same fonts as the print (for the preview in the web UI)
 const overlayCache = new Map();
 async function overlayPng(design, orientation, text) {
   const key = `${design}|${orientation}|${text}`;
@@ -147,7 +148,7 @@ async function overlayPng(design, orientation, text) {
   return png;
 }
 
-// Fotos, deren Abzug gerade neu erzeugt wird (damit zwei Änderungen sich nicht überschreiben)
+// Photos whose print is being re-rendered right now (so two changes do not overwrite each other)
 const rendering = new Set();
 
 module.exports = { textSerial, overlayPng, processUpload, renderPrint, printFile, normLayout, cropRect, filePath, removeFiles, testImage, VARIANTS, MAX_ZOOM, rendering };

@@ -1,5 +1,5 @@
 'use strict';
-// Test des IPP-Clients gegen einen nachgebauten Drucker: node --test
+// Test of the IPP client against a simulated printer: node --test
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
@@ -38,35 +38,35 @@ async function ask(state, reasons, message = '') {
   try { return ipp.interpret(await ipp.getPrinterAttributes(`127.0.0.1:${srv.address().port}`)); } finally { srv.close(); }
 }
 
-test('bereit', async () => {
+test('ready', async () => {
   const s = await ask(3, ['none']);
   assert.strictEqual(s.state, 'idle');
   assert.deepStrictEqual(s.problems, []);
   assert.strictEqual(s.model, 'Canon SELPHY CP1500');
 });
-test('Papier leer', async () => assert.strictEqual((await ask(5, ['media-empty-error', 'media-needed'])).problems[0].code, 'papier'));
-test('Farbband leer', async () => assert.strictEqual((await ask(5, ['marker-supply-empty-error'])).problems[0].code, 'farbband'));
-test('Papierstau', async () => assert.strictEqual((await ask(5, ['media-jam-error'])).problems[0].code, 'stau'));
-test('Fehler nur als Text', async () => {
+test('out of paper', async () => assert.strictEqual((await ask(5, ['media-empty-error', 'media-needed'])).problems[0].code, 'papier'));
+test('ink ribbon empty', async () => assert.strictEqual((await ask(5, ['marker-supply-empty-error'])).problems[0].code, 'farbband'));
+test('paper jam', async () => assert.strictEqual((await ask(5, ['media-jam-error'])).problems[0].code, 'stau'));
+test('error only as text', async () => {
   assert.strictEqual((await ask(5, ['other-error'], 'OUT OF PAPER')).problems[0].code, 'papier');
   assert.strictEqual((await ask(5, ['other-error'], 'INK USED UP')).problems[0].code, 'farbband');
   assert.strictEqual((await ask(5, ['other-error'], 'PAPER JAM')).problems[0].code, 'stau');
   assert.strictEqual((await ask(5, ['other-error'], 'WRONG INK OR PAPER')).problems[0].code, 'falsch');
 });
-test('unbekannter Fehler wird trotzdem gemeldet', async () => assert.strictEqual((await ask(5, ['other-error'], 'E-07')).problems[0].code, 'sonstiges'));
-test('Drucker aus', async () => { await assert.rejects(ipp.getPrinterAttributes('127.0.0.1:9', 1000)); });
-test('Adresse prüfen', () => {
+test('an unknown error is still reported', async () => assert.strictEqual((await ask(5, ['other-error'], 'E-07')).problems[0].code, 'sonstiges'));
+test('printer off', async () => { await assert.rejects(ipp.getPrinterAttributes('127.0.0.1:9', 1000)); });
+test('check the address', () => {
   assert.ok(ipp.validHost('192.168.1.50'));
   assert.ok(ipp.validHost('selphy.fritz.box:631'));
   assert.ok(!ipp.validHost('192.168.1.50/ipp; rm -rf'));
   assert.ok(!ipp.validHost(''));
 });
-test('Papiergröße wählen', () => {
+test('choose the paper size', () => {
   assert.strictEqual(ipp.pickMedia(['na_index-4x6_4x6in', 'jpn_hagaki_100x148mm', 'oe_card_54x86mm'], { model: 'Canon SELPHY CP1500' }), 'jpn_hagaki_100x148mm');
   assert.strictEqual(ipp.pickMedia(['iso_a4_210x297mm']), null);
 });
 
-test('Papierwahl: SELPHY nimmt die Postkarte, Tintendrucker das Fotopapier 4 x 6 Zoll, eingelegtes Papier geht vor', () => {
+test('paper choice: SELPHY takes the postcard, inkjets the 4 x 6 inch photo paper, loaded paper wins', () => {
   const both = ['iso_a4_210x297mm', 'jpn_hagaki_100x148mm', 'na_index-4x6_4x6in'];
   assert.strictEqual(ipp.pickMedia(both, { model: 'Canon SELPHY CP1500' }), 'jpn_hagaki_100x148mm');
   assert.strictEqual(ipp.pickMedia(both, { model: 'EPSON ET-2720 Series' }), 'na_index-4x6_4x6in');

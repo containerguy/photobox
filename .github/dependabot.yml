@@ -1,4 +1,4 @@
-# Hält Abhängigkeiten aktuell: Node-Pakete, Basis-Image und die Actions der Pipeline.
+# Keeps dependencies current: Node packages, base image and the actions of the pipeline.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -9,7 +9,7 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
-      kleine-updates:
+      minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /

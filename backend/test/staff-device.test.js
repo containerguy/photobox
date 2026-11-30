@@ -1,5 +1,5 @@
 'use strict';
-// Angemeldete Admins und Helfer brauchen auf ihrem Gerät keinen Code, solange die Anmeldung gilt.
+// Signed-in admins and helpers need no code on their device while the sign-in is valid.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -25,7 +25,7 @@ test.before(async () => { await new Promise((r) => server.listen(0, '127.0.0.1',
 test.after(() => server.close());
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-// Anmeldung wie nach dem Entra-Login: Zeile in sessions plus Cookie
+// Sign-in as after the Entra login: row in sessions plus cookie
 function login(name, role = 'admin') {
   const sid = crypto.randomBytes(16).toString('hex');
   db.prepare('INSERT INTO sessions (id_hash,user,name,role,created_at,expires_at) VALUES (?,?,?,?,?,?)').run(sha(sid), `${name}@example.org`, name, role, now(), now() + 3600_000);
@@ -37,13 +37,13 @@ async function call(method, url, { cookie, token, body } = {}) {
 }
 const devices = () => db.prepare('SELECT COUNT(*) AS c FROM devices').get().c;
 
-test('Ohne Anmeldung bleibt alles beim Alten: kein Beitritt und keine Kopplung ohne Code', async () => {
+test('Without sign-in nothing changes: no joining and no pairing without a code', async () => {
   assert.strictEqual((await call('POST', '/devices/join', { body: {} })).status, 400);
   assert.strictEqual((await call('POST', '/devices/pair', { body: {} })).status, 400);
   assert.strictEqual(devices(), 0);
 });
 
-test('Angemeldet: Gästeseite ohne Code, auch bei gesperrtem Gäste-Zugang, ohne Limits', async () => {
+test('Signed in: guest page without a code, also with closed guest access, without limits', async () => {
   const s = login('Ada');
   db.prepare('UPDATE parties SET guest_open = 0').run();
   const j = await call('POST', '/devices/join', { cookie: s.cookie, body: {} });
@@ -51,23 +51,23 @@ test('Angemeldet: Gästeseite ohne Code, auch bei gesperrtem Gäste-Zugang, ohne
   assert.match(j.body.device.name, /· Ada$/);
   const info = await call('GET', '/info', { cookie: s.cookie, token: j.body.token });
   assert.deepStrictEqual([info.body.device.kind, info.body.device.staff, info.body.party.open], ['gast', true, true]);
-  // Name setzen braucht ein Gäste-Gerät: klappt trotz gesperrtem Zugang
+  // Setting a name needs a guest device: works despite closed access
   assert.strictEqual((await call('PUT', '/devices/me/name', { cookie: s.cookie, token: j.body.token, body: { name: 'Ada' } })).status, 200);
   db.prepare('UPDATE parties SET guest_open = 1').run();
   s.end();
 });
 
-test('Das Gerät gilt nur mit genau dieser Anmeldung', async () => {
+test('The device is only valid with exactly this sign-in', async () => {
   const s = login('Bea');
   const j = await call('POST', '/devices/join', { cookie: s.cookie, body: {} });
   const ok = await call('GET', '/info', { cookie: s.cookie, token: j.body.token });
   assert.strictEqual(ok.body.device.staff, true);
-  // Schlüssel allein, ohne Anmeldung: kein Gerät
+  // Token alone, without sign-in: no device
   assert.strictEqual((await call('GET', '/info', { token: j.body.token })).body.device, null);
-  // Fremde Anmeldung mit diesem Schlüssel: kein Gerät
+  // Another sign-in with this token: no device
   const other = login('Cem', 'helfer');
   assert.strictEqual((await call('GET', '/info', { cookie: other.cookie, token: j.body.token })).body.device, null);
-  // Abgemeldet oder abgelaufen: kein Gerät mehr, der Code wird wieder gebraucht
+  // Signed out or expired: no device any more, the code is needed again
   s.end();
   assert.strictEqual((await call('GET', '/info', { cookie: s.cookie, token: j.body.token })).body.device, null);
   assert.strictEqual((await call('POST', '/devices/join', { cookie: s.cookie, body: {} })).status, 400);
@@ -75,7 +75,7 @@ test('Das Gerät gilt nur mit genau dieser Anmeldung', async () => {
   other.end();
 });
 
-test('Box ohne Kopplungscode, und beim Wechsel zwischen Gästeseite und Box entstehen keine neuen Geräte', async () => {
+test('Box without pairing code, and switching between guest page and box creates no new devices', async () => {
   const s = login('Dia', 'helfer');
   const before = devices();
   const b1 = await call('POST', '/devices/pair', { cookie: s.cookie, body: {} });
@@ -84,15 +84,15 @@ test('Box ohne Kopplungscode, und beim Wechsel zwischen Gästeseite und Box ents
   const g1 = await call('POST', '/devices/join', { cookie: s.cookie, body: {} });
   const b2 = await call('POST', '/devices/pair', { cookie: s.cookie, body: {} });
   const g2 = await call('POST', '/devices/join', { cookie: s.cookie, body: {} });
-  assert.strictEqual(devices(), before + 2, 'ein Box- und ein Gäste-Gerät pro Anmeldung');
+  assert.strictEqual(devices(), before + 2, 'one box and one guest device per sign-in');
   assert.notStrictEqual(b1.body.token, b2.body.token);
-  // Der alte Schlüssel gilt nach dem erneuten Öffnen nicht mehr, der neue schon
+  // The old token is invalid after opening again, the new one works
   assert.strictEqual((await call('GET', '/info', { cookie: s.cookie, token: g1.body.token })).body.device, null);
   assert.strictEqual((await call('GET', '/info', { cookie: s.cookie, token: g2.body.token })).body.device.kind, 'gast');
   s.end();
 });
 
-test('Mit Code läuft der Beitritt für Angemeldete wie für alle anderen', async () => {
+test('With a code, joining works for signed-in users as for everyone else', async () => {
   const s = login('Eli');
   const j = await call('POST', '/devices/join', { cookie: s.cookie, body: { code: activeParty().code } });
   assert.strictEqual(j.status, 200);
@@ -100,7 +100,7 @@ test('Mit Code läuft der Beitritt für Angemeldete wie für alle anderen', asyn
   s.end();
 });
 
-test('Keine Bremse für Angemeldete beim Fotografieren, Drucken und Verschicken, wohl aber bei Anmeldung und Codes', () => {
+test('No throttling for signed-in users when taking, printing and sending photos, but for sign-in and codes', () => {
   const { limit } = require('../src/security');
   const run = (name, user, n) => {
     let passed = 0;
@@ -111,18 +111,18 @@ test('Keine Bremse für Angemeldete beim Fotografieren, Drucken und Verschicken,
   const admin = { role: 'admin' };
   assert.strictEqual(run('upload', admin, 6), 6);
   assert.strictEqual(run('print', { role: 'helfer' }, 6), 6);
-  assert.strictEqual(run('mail', null, 6), 2, 'Gäste bleiben begrenzt');
-  assert.strictEqual(run('emergency', admin, 6), 2, 'Notfall-Zugang bleibt für alle begrenzt');
+  assert.strictEqual(run('mail', null, 6), 2, 'guests stay limited');
+  assert.strictEqual(run('emergency', admin, 6), 2, 'emergency access stays limited for everyone');
   assert.strictEqual(run('join', admin, 6), 2);
 });
 
-test('Angemeldet mit einem Gerät, das früher per Code beigetreten ist: keine Limits, keine Anzeige, auch bei gesperrtem Zugang', async () => {
+test('Signed in with a device that joined with a code earlier: no limits, no display, also with closed access', async () => {
   const party = activeParty();
   const j = await call('POST', '/devices/join', { body: { code: party.code } });
   assert.strictEqual(j.status, 200);
   const id = j.body.token.split('.')[0];
   db.prepare('UPDATE devices SET prints_used = 99, mails_used = 99 WHERE id = ?').run(id);
-  // Ohne Anmeldung: ganz normaler Gast mit verbrauchtem Limit
+  // Without sign-in: a normal guest with a used-up limit
   let info = await call('GET', '/info', { token: j.body.token });
   assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed], [false, 99]);
   const s = login('Zoë');
@@ -134,21 +134,21 @@ test('Angemeldet mit einem Gerät, das früher per Code beigetreten ist: keine L
     info = await call('GET', '/info', { cookie: s.cookie, token: j.body.token });
     assert.strictEqual(info.body.party.open, true);
     assert.strictEqual((await call('PUT', '/devices/me/name', { cookie: s.cookie, token: j.body.token, body: { name: 'Zoë' } })).status, 200);
-    assert.strictEqual((await call('PUT', '/devices/me/name', { token: j.body.token, body: { name: 'x' } })).status, 403, 'ohne Anmeldung bleibt der Zugang zu');
+    assert.strictEqual((await call('PUT', '/devices/me/name', { token: j.body.token, body: { name: 'x' } })).status, 403, 'without sign-in the access stays closed');
   } finally { db.prepare('UPDATE parties SET guest_open = 1').run(); }
   s.end();
   info = await call('GET', '/info', { token: j.body.token });
-  assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed], [false, 99], 'nach der Abmeldung gelten die Limits wieder');
+  assert.deepStrictEqual([info.body.device.staff, info.body.device.printsUsed], [false, 99], 'after signing out the limits apply again');
 });
 
-test('Der gemerkte Name wandert beim Beitritt ohne Code mit', async () => {
+test('The remembered name moves along when joining without a code', async () => {
   const s = login('Grace');
   const j = await call('POST', '/devices/join', { cookie: s.cookie, body: { name: 'Grace <b>' } });
   assert.strictEqual(j.body.device.nick, 'Grace b');
   s.end();
 });
 
-test('Vorname aus der Anmeldung', () => {
+test('First name from the sign-in', () => {
   const { firstName } = require('../src/auth');
   assert.strictEqual(firstName({ given_name: ' Zoë ', name: 'Doe, Zoë' }), 'Zoë');
   assert.strictEqual(firstName({ name: 'Zoë Doe' }), 'Zoë');

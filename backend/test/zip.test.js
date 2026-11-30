@@ -7,14 +7,14 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { writeZip } = require('../src/zip');
 
-test('ZIP lässt sich entpacken und enthält die Dateien unverändert', async () => {
+test('ZIP can be extracted and contains the files unchanged', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbzip-'));
   const a = path.join(dir, 'a.jpg'); const b = path.join(dir, 'b.jpg');
-  fs.writeFileSync(a, Buffer.from('erstes foto'.repeat(1000)));
+  fs.writeFileSync(a, Buffer.from('first photo'.repeat(1000)));
   fs.writeFileSync(b, require('crypto').randomBytes(70000));
   const zip = path.join(dir, 'out.zip');
   const out = fs.createWriteStream(zip);
-  const n = await writeZip(out, [{ name: 'foto-0001.jpg', path: a }, { name: 'fehlt.jpg', path: path.join(dir, 'gibt-es-nicht') }, { name: '../böse/foto-0002.jpg', path: b }]);
+  const n = await writeZip(out, [{ name: 'foto-0001.jpg', path: a }, { name: 'missing.jpg', path: path.join(dir, 'does-not-exist') }, { name: '../evil/foto-0002.jpg', path: b }]);
   await new Promise((r) => out.end(r));
   assert.strictEqual(n, 2);
   let unzip = true;

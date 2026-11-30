@@ -1,14 +1,16 @@
 'use strict';
-// Speicherplatz des Datenordners überwachen. Wird er knapp, bekommt der Admin eine Mail
-// und in der Verwaltung erscheint ein Hinweis. Pro Stufe gibt es genau eine Mail, bis wieder Platz ist.
+// Watch the free space of the data folder. When it runs low, the admin gets a mail
+// and the admin UI shows a notice. There is exactly one mail per level until space is freed again.
+// The level names are stored values and stay as they are.
 
 const fs = require('fs');
 const cfg = require('./config');
 const settings = require('./settings');
 const { logEvent } = require('./db');
+const { serverLanguage } = require('./i18n');
 
 const LEVELS = ['ok', 'warnung', 'kritisch'];
-const HYSTERESIS = 2; // Prozentpunkte, die wieder frei sein müssen, bevor eine Stufe als erledigt gilt
+const HYSTERESIS = 2; // percentage points that must be free again before a level counts as resolved
 
 function usage(dir = cfg.dataDir) {
   try {
@@ -18,18 +20,18 @@ function usage(dir = cfg.dataDir) {
     if (!total) return null;
     return { total, free, freePct: Math.round((free / total) * 1000) / 10 };
   } catch {
-    return null; // Dateisystem meldet nichts (z. B. unter Windows mit altem Node)
+    return null; // the file system reports nothing (e.g. on Windows with an old Node)
   }
 }
 
-// Schwellen aus den Einstellungen, immer sinnvoll sortiert (kritisch liegt unter der Warnung)
+// Thresholds from the settings, always in a sensible order (critical is below the warning)
 function thresholds(s = settings.getAll()) {
   const warn = Math.min(90, Math.max(0, Number(s.diskWarnFreePct) || 0));
   const crit = Math.min(warn, Math.max(0, Number(s.diskCritFreePct) || 0));
   return { warn, crit };
 }
 
-// Stufe 0 = genug Platz, 1 = Warnung, 2 = kritisch. "prev" sorgt dafür, dass die Stufe nicht an der Grenze flackert.
+// Level 0 = enough space, 1 = warning, 2 = critical. "prev" keeps the level from flickering at the limit.
 function levelFor(freePct, t, prev = 0) {
   const below = (limit, wasBelow) => limit > 0 && freePct < limit + (wasBelow ? HYSTERESIS : 0);
   if (below(t.crit, prev >= 2)) return 2;
@@ -37,7 +39,8 @@ function levelFor(freePct, t, prev = 0) {
   return 0;
 }
 
-const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1).replace('.', ',') + ' GB';
+const num = (n, lang = serverLanguage()) => (lang === 'de' ? String(n).replace('.', ',') : String(n));
+const gb = (bytes) => num((bytes / 1024 ** 3).toFixed(1)) + ' GB';
 
 function status(u = usage()) {
   const t = thresholds();
@@ -46,23 +49,39 @@ function status(u = usage()) {
   return { known: true, level, state: LEVELS[level], total: u.total, free: u.free, freePct: u.freePct, freeText: gb(u.free), totalText: gb(u.total), warnPct: t.warn, critPct: t.crit };
 }
 
-function mailText(st) {
-  const kind = st.level === 2 ? 'fast voll' : 'wird knapp';
+// Warning mail in the server language (FOTOBOX_LANG)
+function mailText(st, lang = serverLanguage()) {
+  if (lang === 'de') {
+    const kind = st.level === 2 ? 'fast voll' : 'wird knapp';
+    return {
+      subject: `Fotobox: Speicherplatz ${kind} (${st.freeText} frei)`,
+      text: [
+        `Der Speicher der Fotobox ${kind}.`,
+        '',
+        `Frei: ${st.freeText} von ${st.totalText} (${num(st.freePct, lang)} %).`,
+        `Warnung ab weniger als ${st.warnPct} % frei, kritisch ab weniger als ${st.critPct} %.`,
+        '',
+        'Was hilft: In der Verwaltung alte Partys als ZIP herunterladen und Fotos löschen, die Aufbewahrungsdauer unter „Einstellungen“ verkürzen oder der VM mehr Speicher geben.',
+        'Ist der Speicher voll, können keine neuen Fotos mehr gespeichert werden.',
+      ].join('\n'),
+    };
+  }
+  const kind = st.level === 2 ? 'almost full' : 'running low';
   return {
-    subject: `Fotobox: Speicherplatz ${kind} (${st.freeText} frei)`,
+    subject: `Fotobox: disk space ${kind} (${st.freeText} free)`,
     text: [
-      `Der Speicher der Fotobox ${kind}.`,
+      `The storage of the Fotobox is ${kind}.`,
       '',
-      `Frei: ${st.freeText} von ${st.totalText} (${String(st.freePct).replace('.', ',')} %).`,
-      `Warnung ab weniger als ${st.warnPct} % frei, kritisch ab weniger als ${st.critPct} %.`,
+      `Free: ${st.freeText} of ${st.totalText} (${num(st.freePct, lang)} %).`,
+      `Warning below ${st.warnPct} % free, critical below ${st.critPct} %.`,
       '',
-      'Was hilft: In der Verwaltung alte Partys als ZIP herunterladen und Fotos löschen, die Aufbewahrungsdauer unter „Einstellungen“ verkürzen oder der VM mehr Speicher geben.',
-      'Ist der Speicher voll, können keine neuen Fotos mehr gespeichert werden.',
+      'What helps: download old parties as ZIP in the admin UI and delete their photos, shorten the retention period under "Settings" or give the VM more storage.',
+      'Once the storage is full, no new photos can be saved.',
     ].join('\n'),
   };
 }
 
-// Regelmäßig aufgerufen. "send" verschickt die Mail (mailer.sendNotice), in Tests wird es ersetzt.
+// Called regularly. "send" sends the mail (mailer.sendNotice); tests replace it.
 let busy = false;
 let failLogged = 0;
 async function check(send, read = usage) {
@@ -75,16 +94,16 @@ async function check(send, read = usage) {
     if (st.level > prev) {
       const m = mailText(st);
       let mailed = false;
-      try { mailed = await send(m.subject, m.text); } catch (e) { console.error('Speicherwarnung per Mail:', e.message); }
-      // Ohne Mail bleibt die alte Stufe stehen: beim nächsten Durchlauf wird es erneut versucht.
-      // Im Protokoll steht der Fehlversuch höchstens einmal pro Stunde.
+      try { mailed = await send(m.subject, m.text); } catch (e) { console.error('Disk warning mail:', e.message); }
+      // Without a mail the old level stays: the next run tries again.
+      // The log shows the failed attempt at most once per hour.
       if (mailed || Date.now() - failLogged >= 3600_000) {
-        logEvent({ actor: 'System', action: 'speicher', detail: `Speicherplatz ${st.level === 2 ? 'fast voll' : 'wird knapp'}: ${st.freeText} frei (${st.freePct} %)${mailed ? ', Mail verschickt' : ', Mail nicht verschickt'}` });
+        logEvent({ actor: 'System', action: 'speicher', detail: `Disk space ${st.level === 2 ? 'almost full' : 'running low'}: ${st.freeText} free (${st.freePct} %)${mailed ? ', mail sent' : ', mail not sent'}` });
       }
       if (mailed) { settings.setInternal('diskLevel', st.level); failLogged = 0; } else if (Date.now() - failLogged >= 3600_000) failLogged = Date.now();
     } else if (st.level < prev) {
       settings.setInternal('diskLevel', st.level);
-      logEvent({ actor: 'System', action: 'speicher', detail: `Wieder mehr Speicherplatz frei: ${st.freeText} (${st.freePct} %)` });
+      logEvent({ actor: 'System', action: 'speicher', detail: `More disk space free again: ${st.freeText} (${st.freePct} %)` });
     }
     return st;
   } finally {

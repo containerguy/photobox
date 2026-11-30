@@ -1,62 +1,62 @@
 'use strict';
-// Einstellungen, die der Admin in der Web-UI ändern kann (liegen in der Datenbank).
+// Settings the admin can change in the web UI (stored in the database).
 
 const { db } = require('./db');
 const box = require('./secretbox');
 
-// Das SMTP-Passwort liegt verschlüsselt in der Datenbank
+// The SMTP password is stored encrypted in the database
 const MAIL = 'fotobox-smtp';
 
 const DEFAULTS = {
-  maxCopies: 2,              // höchstens so viele Abzüge pro Druckauftrag
-  guestPrintLimit: 3,        // Abzüge pro Gäste-Handy
-  guestMailLimit: 5,         // Mails pro Gäste-Handy
-  partyPrintLimit: 150,      // Abzüge pro Party gesamt (Gäste)
-  partyMailLimit: 300,       // Mails pro Party gesamt
-  maxRecipients: 3,          // Empfänger pro Mail
-  approveExternalPrints: false, // Gäste-Drucke von außerhalb des Heimnetzes erst nach Freigabe
-  fixedCodeEnabled: false,   // Fester Code, der immer zur aktiven Party führt (für einen Aushang, der hängen bleibt)
-  fixedCode: '',             // wird beim Einschalten erzeugt, nur über setInternal änderbar
-  boxEnabled: true,          // Box-Ansicht fürs Tablet. Aus = nur noch die Gästeseite auf den Handys
-  overlay: true,             // alt: Leiste an/aus. Wirkt nur noch, solange kein Standard-Design gewählt ist
-  designs: [],               // erlaubte Designs für den Abzug (leer = alle), siehe designs.js
-  defaultDesign: '',         // voreingestelltes Design (leer = Klassisch)
-  bannerText: '{party}  ·  {datum}', // Text auf dem Banner, {party} und {datum} werden ersetzt
-  bannerMode: 'party',       // voreingestellter Text: 'party' = Vorlage oben (Name + Datum), 'datum' = nur das Datum
-  bannerChoice: true,        // Gäste dürfen zwischen beiden Texten wählen
-  orientation: 'wahl',       // wahl = Gäste wählen Quer- oder Hochformat, sonst fest 'quer' oder 'hoch'
+  maxCopies: 2,              // at most this many prints per print job
+  guestPrintLimit: 3,        // prints per guest phone
+  guestMailLimit: 5,         // mails per guest phone
+  partyPrintLimit: 150,      // prints per party in total (guests)
+  partyMailLimit: 300,       // mails per party in total
+  maxRecipients: 3,          // recipients per mail
+  approveExternalPrints: false, // guest prints from outside the home network only after approval
+  fixedCodeEnabled: false,   // fixed code that always leads to the active party (for a poster that stays up)
+  fixedCode: '',             // created when switched on, only changeable via setInternal
+  boxEnabled: true,          // box view for the tablet. Off = only the guest page on the phones
+  overlay: true,             // legacy: banner on/off. Only applies while no default design is chosen
+  designs: [],               // designs allowed for the print (empty = all), see designs.js
+  defaultDesign: '',         // default design (empty = classic)
+  bannerText: '{party}  ·  {date}', // text on the banner, {party} and {date} (or {datum}) are replaced
+  bannerMode: 'party',       // default text: 'party' = template above (name + date), 'datum' = date only
+  bannerChoice: true,        // guests may choose between both texts
+  orientation: 'wahl',       // wahl = guests choose landscape or portrait, otherwise fixed 'quer' (landscape) or 'hoch' (portrait)
   defaultOrientation: 'quer',
-  dateRollHour: 5,           // automatisches Party-Datum: bis zu dieser Uhrzeit zählt noch der Vortag
-  diskWarnFreePct: 15,       // Speicherwarnung per Mail, wenn weniger als so viel Prozent frei sind (0 = aus)
-  diskCritFreePct: 5,        // zweite, dringende Warnung
-  diskWarnMail: '',          // Empfänger der Warnung (leer = Absenderadresse der Fotobox)
-  diskLevel: 0,              // zuletzt gemeldete Stufe (intern)
-  nextcloud: {},             // Sicherung in die Nextcloud, siehe nextcloud.js (eigene Prüfung, Passwort verschlüsselt)
-  uiTheme: 'standard',       // Aussehen der Oberfläche, siehe UI_THEMES
-  uiAccent: '',              // eigene Akzentfarbe als #RRGGBB (leer = Farbe des gewählten Aussehens)
-  ipRetentionDays: 7,        // IP-Adressen im Protokoll nach so vielen Tagen kürzen (0 = nie)
-  logRetentionDays: 90,      // Protokoll, erledigte Aufträge und alte Gäste-Geräte nach so vielen Tagen löschen (0 = nie)
+  dateRollHour: 5,           // automatic party date: until this hour the previous day still counts
+  diskWarnFreePct: 15,       // storage warning by mail when less than this percentage is free (0 = off)
+  diskCritFreePct: 5,        // second, urgent warning
+  diskWarnMail: '',          // recipient of the warning (empty = sender address of the Fotobox)
+  diskLevel: 0,              // last reported level (internal)
+  nextcloud: {},             // backup to Nextcloud, see nextcloud.js (own validation, password encrypted)
+  uiTheme: 'standard',       // look of the UI, see UI_THEMES
+  uiAccent: '',              // custom accent color as #RRGGBB (empty = color of the chosen look)
+  ipRetentionDays: 7,        // shorten IP addresses in the log after this many days (0 = never)
+  logRetentionDays: 90,      // delete log, finished jobs and old guest devices after this many days (0 = never)
   printingPaused: false,
-  activePrinter: '',         // leer = CUPS-Standarddrucker
-  printerHost: '',           // Adresse des aktiven Druckers (Druck über IPP, ohne Treiber)
-  printers: [],              // alle angelegten Drucker, siehe printers.js
+  activePrinter: '',         // empty = CUPS default printer
+  printerHost: '',           // address of the active printer (printing via IPP, no driver)
+  printers: [],              // all configured printers, see printers.js
   activePrinterId: '',
-  // Zusätzliche Optionen für "lp". Papiergröße und randlos sind an der Druckerwarteschlange hinterlegt.
+  // Extra options for "lp". Paper size and borderless are set on the printer queue.
   printOptions: ['-o', 'print-scaling=fill'],
-  // Eigener Zähler für das Verbrauchsmaterial (der Drucker meldet keinen Füllstand)
-  setCapacity: 108,          // Abzüge pro Set (z. B. RP-108)
-  cassetteCapacity: 54,      // Abzüge pro Farbkassette
-  supplyWarnAt: 10,          // ab so wenigen verbleibenden Abzügen warnen
+  // Own counter for supplies (the printer doesn't report a fill level)
+  setCapacity: 108,          // prints per set (e.g. RP-108)
+  cassetteCapacity: 54,      // prints per ink cassette
+  supplyWarnAt: 10,          // warn when this few prints are left
   setUsed: 0,
   cassetteUsed: 0,
-  retentionDays: 30,         // Fotos so viele Tage nach dem Upload löschen (0 = nie)
+  retentionDays: 30,         // delete photos this many days after upload (0 = never)
   wifi: { ssid: '', password: '', security: 'WPA' },
-  // Impressum und Datenschutzerklärung als einfacher Text (Zeilen mit „# “ sind Überschriften). Leer = Vorlage, siehe legal.js
+  // Imprint and privacy policy as plain text (lines starting with "# " are headings). Empty = template, see legal.js
   legal: { impressum: '', datenschutz: '' },
   mail: {
     from: '',
-    subject: 'Dein Foto von der Party',
-    text: 'Hallo!\n\nHier ist dein Foto aus der Fotobox.\n\nViel Spaß damit!',
+    subject: '', // empty = default subject in the guest's language (mailer.js)
+    text: '',    // empty = default text in the guest's language (mailer.js)
     host: '',
     port: 587,
     secure: false,
@@ -65,9 +65,9 @@ const DEFAULTS = {
   },
 };
 
-// Aussehen der Web-Oberfläche (Box, Gästeseite, Verwaltung). Die Farben selbst stehen in frontend/css/app.css.
+// Look of the web UI (box, guest page, admin). The colors themselves are in frontend/css/app.css.
 const UI_THEMES = ['standard', 'terminal', 'nacht', 'hell'];
-// Schlüssel mit festen erlaubten Werten: alles andere wird beim Speichern verworfen
+// Keys with fixed allowed values: anything else is dropped when saving
 const CHECKS = {
   dateRollHour: (v) => v <= 23,
   diskWarnFreePct: (v) => v <= 90,
@@ -84,7 +84,7 @@ function getAll() {
       const v = JSON.parse(row.value);
       if (out[row.key] && typeof out[row.key] === 'object' && !Array.isArray(out[row.key])) Object.assign(out[row.key], v);
       else out[row.key] = v;
-    } catch { /* kaputte Zeile ignorieren */ }
+    } catch { /* ignore a broken row */ }
   }
   if (box.isSealed(out.mail.pass)) out.mail.pass = box.open(out.mail.pass, MAIL);
   if (process.env.FOTOBOX_SMTP_PASS) out.mail.pass = process.env.FOTOBOX_SMTP_PASS;
@@ -95,10 +95,10 @@ function get(key) {
   return getAll()[key];
 }
 
-// Schlüssel mit eigener Prüfung (printers.js). Sie lassen sich nicht über update() setzen.
+// Keys with their own validation (printers.js). They can't be set via update().
 const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode']);
 function setInternal(key, value) {
-  if (!INTERNAL.has(key)) throw new Error('Kein interner Schlüssel');
+  if (!INTERNAL.has(key)) throw new Error('Not an internal key');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }
 
@@ -106,7 +106,7 @@ function storedMailPass() {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'mail'").get();
   try { return (row && JSON.parse(row.value).pass) || ''; } catch { return ''; }
 }
-// Bestehende Installationen: ein noch im Klartext gespeichertes SMTP-Passwort einmalig verschlüsseln
+// Existing installations: encrypt an SMTP password still stored in plain text, once
 (function sealStoredMailPass() {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'mail'").get();
   if (!row) return;
@@ -116,10 +116,10 @@ function storedMailPass() {
       m.pass = box.seal(m.pass, MAIL);
       db.prepare("UPDATE settings SET value = ? WHERE key = 'mail'").run(JSON.stringify(m));
     }
-  } catch { /* kaputte Zeile ignorieren */ }
+  } catch { /* ignore a broken row */ }
 })();
 
-// Nur bekannte Schlüssel mit passendem Typ übernehmen
+// Only accept known keys with a matching type
 function update(patch) {
   const cur = getAll();
   const stmt = db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
@@ -145,20 +145,20 @@ function update(patch) {
       val = { ...cur[k] };
       for (const [sk, sv] of Object.entries(v)) {
         if (!(sk in def)) continue;
-        if (k === 'mail' && sk === 'pass' && (sv === '' || sv == null)) continue; // leeres Passwortfeld = unverändert
+        if (k === 'mail' && sk === 'pass' && (sv === '' || sv == null)) continue; // empty password field = unchanged
         if (k === 'mail' && sk === 'pass') { val[sk] = String(sv).slice(0, 2000); continue; }
         val[sk] = typeof def[sk] === 'number' ? Number(sv) || def[sk] : typeof def[sk] === 'boolean' ? !!sv : String(sv ?? '').slice(0, k === 'legal' ? 12000 : 2000);
       }
     }
-    // getAll() liefert das SMTP-Passwort im Klartext (auch eines aus der Umgebung). Gespeichert wird nur verschlüsselt,
-    // und ein Passwort aus der Umgebung gar nicht.
+    // getAll() returns the SMTP password in plain text (also one from the environment). It is only stored encrypted,
+    // and a password from the environment not at all.
     if (k === 'mail') val.pass = process.env.FOTOBOX_SMTP_PASS && !('pass' in v && v.pass) ? storedMailPass() : box.seal(val.pass, MAIL);
     stmt.run(k, JSON.stringify(val));
   }
   return getAll();
 }
 
-// Aussehen für die Web-UI, immer mit gültigen Werten (auch wenn in der Datenbank etwas anderes steht)
+// Look for the web UI, always with valid values (even if the database says otherwise)
 function uiView(s = getAll()) {
   return {
     theme: CHECKS.uiTheme(s.uiTheme) ? s.uiTheme : 'standard',
@@ -166,11 +166,11 @@ function uiView(s = getAll()) {
   };
 }
 
-// Für die Web-UI: Passwörter nie zurückgeben
+// For the web UI: never return passwords
 function publicView() {
   const s = getAll();
   s.mail = { ...s.mail, pass: '', passSet: !!s.mail.pass };
-  delete s.nextcloud; // hat eine eigene Ansicht ohne Passwörter (nextcloud.view)
+  delete s.nextcloud; // has its own view without passwords (nextcloud.view)
   return s;
 }
 

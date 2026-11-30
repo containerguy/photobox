@@ -1,5 +1,5 @@
 'use strict';
-// Druck direkt per IPP gegen den nachgebauten Drucker
+// Printing directly via IPP against the simulated printer
 const test = require('node:test');
 const assert = require('node:assert');
 const sharp = require('sharp');
@@ -14,14 +14,14 @@ async function withPrinter(opts, fn) {
 const jpeg = () => sharp({ create: { width: 1872, height: 1248, channels: 3, background: '#48a' } }).jpeg().toBuffer();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('Fähigkeiten des Druckers lesen', () => withPrinter({}, async (uri) => {
+test('Read the printer capabilities', () => withPrinter({}, async (uri) => {
   const c = await ipp.getCapabilities(uri);
   assert.strictEqual(c.jpeg, true);
   assert.strictEqual(c.media, 'jpn_hagaki_100x148mm');
   assert.strictEqual(c.maxCopies, 99);
 }));
 
-test('JPEG drucken und auf Fertigmeldung warten', () => withPrinter({}, async (uri, state) => {
+test('Print a JPEG and wait until done', () => withPrinter({}, async (uri, state) => {
   const img = await jpeg();
   const id = await ipp.printJob(uri, img, { copies: 2, media: 'jpn_hagaki_100x148mm' });
   assert.deepStrictEqual(state.received[0], { id, copies: 2, bytes: img.length, media: 'jpn_hagaki_100x148mm' });
@@ -31,31 +31,31 @@ test('JPEG drucken und auf Fertigmeldung warten', () => withPrinter({}, async (u
   assert.strictEqual(await ipp.jobState(uri, 999), 'unbekannt');
 }));
 
-test('Abbrechen', () => withPrinter({ printMs: 5000 }, async (uri) => {
+test('Cancel', () => withPrinter({ printMs: 5000 }, async (uri) => {
   const id = await ipp.printJob(uri, await jpeg());
   await ipp.cancelJob(uri, id);
   assert.strictEqual(await ipp.jobState(uri, id), 'abgebrochen');
 }));
 
-test('kein JPEG wird abgelehnt', () => withPrinter({}, async (uri) => {
-  await assert.rejects(ipp.printJob(uri, Buffer.from('kein Bild')), /Bildformat/);
+test('Non-JPEG data is refused', () => withPrinter({}, async (uri) => {
+  await assert.rejects(ipp.printJob(uri, Buffer.from('not an image')), /image format/);
 }));
 
-test('Adressen', () => {
+test('Addresses', () => {
   assert.strictEqual(ipp.normalizeUri('192.168.1.50'), 'ipp://192.168.1.50/ipp/print');
   assert.strictEqual(ipp.normalizeUri('ipp://192.168.1.50:631/ipp/print'), 'ipp://192.168.1.50:631/ipp/print');
-  assert.strictEqual(ipp.normalizeUri('http://boese.example/'), null);
+  assert.strictEqual(ipp.normalizeUri('http://evil.example/'), null);
   assert.strictEqual(ipp.normalizeUri('192.168.1.50/../x y'), null);
 });
 
-test('Netzfehler beim Drucken gilt als vorübergehend', async () => {
+test('A network error while printing counts as temporary', async () => {
   await assert.rejects(ipp.printJob('127.0.0.1:9', Buffer.from([0xff, 0xd8])), (e) => e.retry === true);
 });
-test('Ablehnung durch den Drucker ist endgültig', () => withPrinter({}, async (uri) => {
-  await assert.rejects(ipp.printJob(uri, Buffer.from('kein Bild')), (e) => e.retry === false);
+test('A refusal by the printer is final', () => withPrinter({}, async (uri) => {
+  await assert.rejects(ipp.printJob(uri, Buffer.from('not an image')), (e) => e.retry === false);
 }));
 
-test('Tintendrucker ohne Postkarte: Format bleibt dem Drucker überlassen, Liste und Skalierung werden gelesen', () =>
+test('Inkjet without postcard: the size is left to the printer, list and scaling are read', () =>
   withPrinter({ media: ['iso_a4_210x297mm', 'iso_a5_148x210mm'], scaling: ['auto', 'fit', 'fill'], model: 'EPSON ET-2720 Series' }, async (uri, state) => {
     const c = await ipp.getCapabilities(uri);
     assert.strictEqual(c.media, null);

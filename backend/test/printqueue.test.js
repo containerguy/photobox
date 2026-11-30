@@ -1,5 +1,5 @@
 'use strict';
-// Druckwarteschlange pro Abzug: übersteht Neustarts ohne fehlende und ohne doppelte Abzüge.
+// Print queue per copy: survives restarts without missing and without duplicate copies.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -26,7 +26,7 @@ function newJob(copies, status = 'wartet') {
   db.prepare('INSERT INTO print_jobs (id,photo_id,requested_by,copies,status,created_at) VALUES (?,?,?,?,?,?)').run(id, 'foto', 'Test', copies, status, now());
   return () => db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(id);
 }
-// Treiber wie in printing.js, aber direkt gegen den nachgebauten Drucker
+// Driver as in printing.js, but directly against the simulated printer
 function driver(uri, { atOnce = 1, counted = [], notes = [], failSend = null } = {}) {
   return {
     counted, notes,
@@ -41,7 +41,7 @@ function driver(uri, { atOnce = 1, counted = [], notes = [], failSend = null } =
     note: (t) => notes.push(t),
   };
 }
-// Schritte, bis der Auftrag fertig ist oder scheitert. Jeder Schritt bekommt einen neuen Treiber, wie nach einem Neustart.
+// Steps until the job is done or fails. Each step gets a new driver, as after a restart.
 async function runToEnd(job, make, max = 60) {
   for (let i = 0; i < max; i++) {
     const r = await printqueue.step(job(), make());
@@ -49,11 +49,11 @@ async function runToEnd(job, make, max = 60) {
     if (r.state !== 'aktiv') return r;
     await sleep(25);
   }
-  throw new Error('Auftrag wurde nicht fertig');
+  throw new Error('Job did not finish');
 }
 const statuses = (job) => printqueue.rows(job().id).map((r) => r.status);
 
-test('Drucker druckt einzeln: drei Abzüge, drei Sendungen, jede mit eigenem Namen', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
+test('Printer prints one at a time: three copies, three submissions, each with its own name', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
   const job = newJob(3);
   const counted = [];
   const r = await runToEnd(job, () => driver(uri, { counted }));
@@ -64,7 +64,7 @@ test('Drucker druckt einzeln: drei Abzüge, drei Sendungen, jede mit eigenem Nam
   assert.deepStrictEqual(counted, [1, 1, 1]);
 }));
 
-test('Drucker kann mehrere Abzüge: eine Sendung für alle', () => withPrinter({}, async (uri, state) => {
+test('Printer handles several copies: one submission for all', () => withPrinter({}, async (uri, state) => {
   const job = newJob(3);
   const counted = [];
   assert.strictEqual((await runToEnd(job, () => driver(uri, { atOnce: 99, counted }))).state, 'fertig');
@@ -72,23 +72,23 @@ test('Drucker kann mehrere Abzüge: eine Sendung für alle', () => withPrinter({
   assert.deepStrictEqual(counted, [3]);
 }));
 
-test('Neustart mitten im Auftrag: der Rest wird gedruckt, nichts doppelt', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
+test('Restart in the middle of a job: the rest is printed, nothing twice', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
   const job = newJob(3);
-  // Erster Abzug geht raus, dann „stürzt der Dienst ab“: Es bleibt nur, was in der Datenbank steht.
+  // The first copy goes out, then the service "crashes": only what is in the database remains.
   const first = await printqueue.step(job(), driver(uri));
   assert.strictEqual(first.started, true);
   db.prepare("UPDATE print_jobs SET status = 'druckt', cups_job = ? WHERE id = ?").run(first.cupsJob, job().id);
   assert.deepStrictEqual(statuses(job), ['gesendet', 'wartet', 'wartet']);
   await sleep(80);
   assert.strictEqual((await runToEnd(job, () => driver(uri))).state, 'fertig');
-  assert.strictEqual(state.received.length, 3, 'genau drei Drucke beim Drucker');
+  assert.strictEqual(state.received.length, 3, 'exactly three prints at the printer');
   assert.deepStrictEqual(statuses(job), ['fertig', 'fertig', 'fertig']);
 }));
 
-test('Absturz während des Sendens, Drucker hat den Auftrag bekommen: wird wiedergefunden und nicht noch einmal gedruckt', () => withPrinter({ maxCopies: 1, printMs: 60 }, async (uri, state) => {
+test('Crash while sending, the printer got the job: it is found again and not printed twice', () => withPrinter({ maxCopies: 1, printMs: 60 }, async (uri, state) => {
   const job = newJob(2);
   printqueue.ensureCopies(job());
-  // Zustand wie nach einem Absturz: In der Datenbank steht „sendet“, der Drucker hat die Sendung aber schon.
+  // State as after a crash: the database says "sendet" (sending), but the printer already has the submission.
   const name = `Fotobox ${job().id}-1`;
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ?, sent_at = ? WHERE job_id = ? AND no = 1").run(name, now(), job().id);
   const atPrinter = await ipp.printJob(uri, await jpeg, { copies: 1, name });
@@ -96,14 +96,14 @@ test('Absturz während des Sendens, Drucker hat den Auftrag bekommen: wird wiede
   const r = await printqueue.step(job(), d);
   assert.strictEqual(r.started, true);
   assert.strictEqual(r.cupsJob, `ipp:${atPrinter}`);
-  assert.match(d.notes[0], /wiedergefunden/);
-  assert.strictEqual(state.received.length, 1, 'kein zweiter Druck');
+  assert.match(d.notes[0], /found submission/i);
+  assert.strictEqual(state.received.length, 1, 'no second print');
   db.prepare("UPDATE print_jobs SET status = 'druckt' WHERE id = ?").run(job().id);
   assert.strictEqual((await runToEnd(job, () => driver(uri))).state, 'fertig');
-  assert.strictEqual(state.received.length, 2, 'insgesamt genau zwei Drucke');
+  assert.strictEqual(state.received.length, 2, 'exactly two prints in total');
 }));
 
-test('Wiederfinden klappt auch, wenn der Drucker inzwischen fertig ist', () => withPrinter({ maxCopies: 1, printMs: 10 }, async (uri, state) => {
+test('Finding again also works when the printer has finished meanwhile', () => withPrinter({ maxCopies: 1, printMs: 10 }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
   const name = `Fotobox ${job().id}-1`;
@@ -114,7 +114,7 @@ test('Wiederfinden klappt auch, wenn der Drucker inzwischen fertig ist', () => w
   assert.strictEqual(state.received.length, 1);
 }));
 
-test('Absturz während des Sendens, Drucker hat nichts bekommen: wird neu gesendet', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
+test('Crash while sending, the printer got nothing: it is sent again', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Fotobox ${job().id}-1`, job().id);
@@ -122,7 +122,7 @@ test('Absturz während des Sendens, Drucker hat nichts bekommen: wird neu gesend
   assert.strictEqual(state.received.length, 1);
 }));
 
-test('Drucker nicht erreichbar bei unklarer Sendung: es wird gewartet, nicht blind neu gedruckt', async () => {
+test('Printer unreachable with an unclear submission: wait, do not blindly print again', async () => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = 'Fotobox x-1' WHERE job_id = ?").run(job().id);
@@ -132,25 +132,25 @@ test('Drucker nicht erreichbar bei unklarer Sendung: es wird gewartet, nicht bli
   assert.deepStrictEqual(statuses(job), ['sendet']);
 });
 
-test('Netzfehler beim Senden lässt den Abzug auf „sendet“, endgültige Ablehnung beendet den Auftrag', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
+test('A network error while sending leaves the copy on "sendet", a final refusal ends the job', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
   const job = newJob(1);
-  const netz = () => Object.assign(new Error('Verbindung weg'), { retry: true });
-  const r = await printqueue.step(job(), driver(uri, { failSend: netz }));
+  const network = () => Object.assign(new Error('Connection lost'), { retry: true });
+  const r = await printqueue.step(job(), driver(uri, { failSend: network }));
   assert.strictEqual(r.state, 'aktiv');
   assert.ok(r.retry && !r.started);
   assert.deepStrictEqual(statuses(job), ['sendet']);
-  // Danach ist der Drucker wieder da: Er kennt die Sendung nicht, also wird sie jetzt gedruckt.
+  // Then the printer is back: it does not know the submission, so it is printed now.
   assert.strictEqual((await runToEnd(job, () => driver(uri))).state, 'fertig');
   assert.strictEqual(state.received.length, 1);
 
   const job2 = newJob(2);
-  const r2 = await printqueue.step(job2(), driver(uri, { failSend: () => new Error('Bildformat wird nicht unterstützt') }));
-  assert.deepStrictEqual([r2.state, r2.error], ['fehler', 'Bildformat wird nicht unterstützt']);
+  const r2 = await printqueue.step(job2(), driver(uri, { failSend: () => new Error('image format not supported') }));
+  assert.deepStrictEqual([r2.state, r2.error], ['fehler', 'image format not supported']);
   printqueue.close(job2().id, 'fehler');
   assert.deepStrictEqual(statuses(job2), ['fehler', 'fehler']);
 }));
 
-test('Drucker ohne Auftragsliste: unklare Sendung wird neu gesendet', () => withPrinter({ maxCopies: 1, getJobs: false }, async (uri, state) => {
+test('Printer without a job list: an unclear submission is sent again', () => withPrinter({ maxCopies: 1, getJobs: false }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Fotobox ${job().id}-1`, job().id);
@@ -158,7 +158,7 @@ test('Drucker ohne Auftragsliste: unklare Sendung wird neu gesendet', () => with
   assert.strictEqual(state.received.length, 1);
 }));
 
-test('Auftrag von vor dieser Version, der gerade druckt: gilt als eine Sendung', () => withPrinter({}, async (uri, state) => {
+test('A job from before this version that is printing right now counts as one submission', () => withPrinter({}, async (uri, state) => {
   const id = await ipp.printJob(uri, await jpeg, { copies: 2 });
   const job = newJob(2, 'druckt');
   db.prepare('UPDATE print_jobs SET cups_job = ?, started_at = ? WHERE id = ?').run(`ipp:${id}`, now(), job().id);
@@ -167,10 +167,10 @@ test('Auftrag von vor dieser Version, der gerade druckt: gilt als eine Sendung',
   assert.deepStrictEqual(printqueue.progress(job().id), { total: 2, done: 2 });
 }));
 
-test('Abbruch durch den Drucker beendet den Auftrag mit Fehler', () => withPrinter({ maxCopies: 1, printMs: 5000 }, async (uri) => {
+test('A cancel by the printer ends the job with an error', () => withPrinter({ maxCopies: 1, printMs: 5000 }, async (uri) => {
   const job = newJob(2);
   const first = await printqueue.step(job(), driver(uri));
   await ipp.cancelJob(uri, parseInt(first.cupsJob.slice(4), 10));
   const r = await printqueue.step(job(), driver(uri));
-  assert.deepStrictEqual([r.state, r.error], ['fehler', 'Der Drucker hat den Auftrag abgebrochen']);
+  assert.deepStrictEqual([r.state, r.error], ['fehler', 'The printer cancelled the job']);
 }));

@@ -1,8 +1,10 @@
 'use strict';
-// Drucken über CUPS: Warteschlange in der Datenbank, ein Auftrag nach dem anderen,
-// echter Auftragsstatus über lpstat. Druckerverwaltung über lpadmin/lpinfo.
-// Der SELPHY hängt im WLAN und wird ohne Treiber über IPP angesprochen (Warteschlange "selphy").
-// Fehler wie "Papier leer" fragt die Fotobox direkt beim Drucker ab (ipp.js).
+// Printing: queue in the database, one job after another.
+// Default is IPP straight to the printer (ipp.js); alternatively via CUPS with lpstat/lpadmin/lpinfo.
+// A SELPHY in the Wi-Fi is addressed without a driver via IPP (CUPS queue "selphy").
+// Errors such as "out of paper" are queried directly from the printer (ipp.js).
+// Job states are stored values and stay in German: wartet (waiting), freigabe (needs approval), druckt (printing),
+// fertig (done), fehler (failed), abgebrochen (cancelled).
 
 const { execFile } = require('child_process');
 const cfg = require('./config');
@@ -11,6 +13,7 @@ const { db, now, newId, logEvent } = require('./db');
 const { printFile, testImage } = require('./images');
 const ipp = require('./ipp');
 const printers = require('./printers');
+const { serverLanguage } = require('./i18n');
 
 const run = (cmd, args, timeout = 20000) =>
   new Promise((resolve, reject) => {
@@ -22,13 +25,13 @@ const run = (cmd, args, timeout = 20000) =>
 
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const QUEUE = 'selphy';
-// 'ipp': JPEG direkt an den Drucker (kein CUPS nötig, Standard). 'cups': über eine CUPS-Warteschlange, z. B. für USB.
+// 'ipp': JPEG straight to the printer (no CUPS needed, default). 'cups': via a CUPS queue, e.g. for USB.
 const MODE = cfg.printMode === 'cups' ? 'cups' : 'ipp';
 
-// ---------- Testmodus: simulierter Drucker ----------
+// ---------- Dry run: simulated printer ----------
 const fake = { printers: [{ name: 'selphy', state: 'idle', enabled: true, uri: 'ipp://192.168.1.50/ipp/print', isDefault: true }], jobs: new Map(), n: 0 };
 
-// ---------- Druckerverwaltung ----------
+// ---------- Printer management ----------
 async function listPrinters() {
   if (MODE === 'ipp') {
     const act = printers.activeId();
@@ -49,13 +52,13 @@ async function listPrinters() {
       const p = m && cups.find((x) => x.name === m[1]);
       if (p) p.uri = m[2];
     }
-  } catch { /* egal */ }
+  } catch { /* ignore */ }
   try {
     const d = await run('lpstat', ['-d']);
     const m = /destination: (\S+)/.exec(d);
     const p = m && cups.find((x) => x.name === m[1]);
     if (p) p.isDefault = true;
-  } catch { /* kein Standarddrucker */ }
+  } catch { /* no default printer */ }
   return cups;
 }
 
@@ -73,7 +76,7 @@ async function discover() {
       const i = /^info = (.+)$/.exec(line.trim());
       if (i && cur) cur.info = i[1];
     }
-  } catch (e) { throw new Error('Geräte konnten nicht gesucht werden: ' + e.message); }
+  } catch (e) { throw new Error('Could not search for devices: ' + e.message); }
   const drivers = [];
   try {
     const m = await run('lpinfo', ['-m'], 60000);
@@ -82,33 +85,33 @@ async function discover() {
       const i = line.indexOf(' ');
       if (i > 0) drivers.push({ model: line.slice(0, i), name: line.slice(i + 1) });
     }
-  } catch { /* ohne Treiberliste weiter */ }
+  } catch { /* go on without a driver list */ }
   return { devices: devices.filter((d) => d.uri.includes('://')), drivers };
 }
 
 async function addPrinter({ name, uri, model }) {
-  if (!NAME_RE.test(name || '')) throw new Error('Name: nur Buchstaben, Ziffern, - und _');
-  if (!/^[a-z]+:\/\/\S+$/i.test(uri || '')) throw new Error('Ungültige Geräteadresse');
-  if (!/^[\w.:/@+-]+$/.test(model || '')) throw new Error('Ungültiger Treiber');
+  if (!NAME_RE.test(name || '')) throw new Error('Name: only letters, digits, - and _');
+  if (!/^[a-z]+:\/\/\S+$/i.test(uri || '')) throw new Error('Invalid device address');
+  if (!/^[\w.:/@+-]+$/.test(model || '')) throw new Error('Invalid driver');
   if (cfg.dryRun) { fake.printers.push({ name, state: 'idle', enabled: true, uri, isDefault: false }); return; }
   await run('lpadmin', ['-p', name, '-E', '-v', uri, '-m', model], 60000);
 }
 
 async function removePrinter(name) {
-  if (!NAME_RE.test(name)) throw new Error('Ungültiger Name');
+  if (!NAME_RE.test(name)) throw new Error('Invalid name');
   if (cfg.dryRun) { fake.printers = fake.printers.filter((p) => p.name !== name); return; }
   await run('lpadmin', ['-x', name]);
 }
 
 async function enablePrinter(name) {
-  if (!NAME_RE.test(name)) throw new Error('Ungültiger Name');
+  if (!NAME_RE.test(name)) throw new Error('Invalid name');
   if (cfg.dryRun) { const p = fake.printers.find((x) => x.name === name); if (p) { p.enabled = true; p.state = 'idle'; } return; }
   await run('cupsenable', [name]).catch(() => run('/usr/sbin/cupsenable', [name]));
   await run('cupsaccept', [name]).catch(() => run('/usr/sbin/cupsaccept', [name])).catch(() => {});
 }
 
-// ---------- SELPHY im WLAN: Warteschlange über IPP (ohne Treiber) ----------
-// Sucht in den Papiergrößen der Warteschlange die Postkarte 100 x 148 mm, am liebsten randlos.
+// ---------- SELPHY in the Wi-Fi: queue via IPP (without a driver) ----------
+// Looks for the 100 x 148 mm postcard among the paper sizes of the queue, preferably borderless.
 function pickPageSize(lpoptionsOutput) {
   const line = lpoptionsOutput.split('\n').find((l) => /^PageSize\//.test(l));
   if (!line) return null;
@@ -120,13 +123,13 @@ function pickPageSize(lpoptionsOutput) {
 }
 
 let queueInfo = { ok: false, pageSize: null, maxCopies: 1, error: null, checkedAt: 0, mediaList: [], scaling: null };
-const FAKE_CAPS = { jpeg: true, media: 'jpn_hagaki_100x148mm', mediaList: ['jpn_hagaki_100x148mm', 'na_index-4x6_4x6in', 'iso_a4_210x297mm'], mediaDefault: 'jpn_hagaki_100x148mm', scaling: ['auto', 'fit', 'fill'], maxCopies: 99, model: 'Testdrucker' };
+const FAKE_CAPS = { jpeg: true, media: 'jpn_hagaki_100x148mm', mediaList: ['jpn_hagaki_100x148mm', 'na_index-4x6_4x6in', 'iso_a4_210x297mm'], mediaDefault: 'jpn_hagaki_100x148mm', scaling: ['auto', 'fit', 'fill'], maxCopies: 99, model: 'Test printer' };
 
-// Papierformat und Skalierung: was am Drucker eingestellt ist, sonst was der Drucker für die Postkarte anbietet
+// Paper size and scaling: what is set for the printer, otherwise what the printer offers for the postcard
 function jobOptions(caps) {
   const p = printers.active() || {};
   const list = caps.mediaList || [];
-  // Ein eingestelltes Format, das der Drucker nicht kennt, würde jeden Auftrag scheitern lassen
+  // A configured size the printer does not know would make every job fail
   const wanted = p.media && (!list.length || list.includes(p.media)) ? p.media : null;
   return {
     pageSize: wanted || caps.media || null,
@@ -136,7 +139,7 @@ function jobOptions(caps) {
   };
 }
 
-// Fragt die Fähigkeiten ab. Verlangt der Drucker Verschlüsselung (HTTP 426), wird auf ipps:// gewechselt.
+// Queries the capabilities. If the printer demands encryption (HTTP 426), switch to ipps://.
 async function probe(uri) {
   try { return { uri, caps: await ipp.getCapabilities(uri) }; } catch (e) {
     if (e.httpStatus !== 426 || ipp.isTls(uri)) throw e;
@@ -144,21 +147,21 @@ async function probe(uri) {
     return { uri: secure, caps: await ipp.getCapabilities(secure) };
   }
 }
-const probeError = (uri, e) => (e.code === 'TLS_PIN' ? e.message : `Der Drucker unter ${uri} antwortet nicht. Ist er eingeschaltet und im WLAN? (${e.message.slice(0, 100)})`);
+const probeError = (uri, e) => (e.code === 'TLS_PIN' ? e.message : `The printer at ${uri} does not answer. Is it switched on and in the Wi-Fi? (${e.message.slice(0, 100)})`);
 
-// Fragt einen Drucker, ob er erreichbar ist und JPEG annimmt. Liefert die Adresse, unter der er wirklich antwortet.
+// Asks a printer whether it is reachable and accepts JPEG. Returns the address it really answers at.
 async function checkPrinter(uri) {
   if (cfg.dryRun) return { uri, caps: FAKE_CAPS };
   if (MODE !== 'ipp') return { uri, caps: null };
   let r;
   try { r = await probe(uri); } catch (e) { throw new Error(probeError(uri, e)); }
-  if (!r.caps.jpeg) throw new Error('Der Drucker nimmt über IPP keine JPEG-Bilder an. Dann den Druck über CUPS einrichten (FOTOBOX_PRINT_MODE=cups, siehe README).');
+  if (!r.caps.jpeg) throw new Error('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (FOTOBOX_PRINT_MODE=cups, see README).');
   return r;
 }
 
 async function setupIppPrinter(input) {
   let uri = ipp.normalizeUri(input);
-  if (!uri) throw new Error('Bitte die IP-Adresse des Druckers eingeben, zum Beispiel 192.168.1.50');
+  if (!uri) throw new Error('Please enter the IP address of the printer, for example 192.168.1.50');
   const fail = (msg, detail) => {
     queueInfo = { ok: false, pageSize: null, maxCopies: 1, error: String(detail || msg).slice(0, 200), checkedAt: now(), mediaList: [], scaling: null };
     throw new Error(msg);
@@ -172,23 +175,23 @@ async function setupIppPrinter(input) {
     try {
       const r = await probe(uri);
       caps = r.caps;
-      // Erster verschlüsselter Kontakt: Adresse und Zertifikat beim Drucker festhalten
+      // First encrypted contact: keep the address and the certificate with the printer
       const act = printers.active();
       if (act && act.uri === uri && (r.uri !== uri || (caps.tlsFingerprint && !act.tlsFingerprint))) {
         printers.setTls(act.id, r.uri, caps.tlsFingerprint || act.tlsFingerprint);
-        if (caps.tlsFingerprint) logEvent({ actor: 'System', action: 'drucker', detail: `Zertifikat von ${act.name} gemerkt (${caps.tlsFingerprint.slice(0, 23)}…)` });
+        if (caps.tlsFingerprint) logEvent({ actor: 'System', action: 'drucker', detail: `Remembered certificate of ${act.name} (${caps.tlsFingerprint.slice(0, 23)}…)` });
       }
       uri = r.uri;
     } catch (e) {
       fail(probeError(uri, e), e.message);
     }
-    if (!caps.jpeg) fail('Der Drucker nimmt über IPP keine JPEG-Bilder an. Dann den Druck über CUPS einrichten (FOTOBOX_PRINT_MODE=cups, siehe README).');
+    if (!caps.jpeg) fail('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (FOTOBOX_PRINT_MODE=cups, see README).');
     queueInfo = { ok: true, maxCopies: caps.maxCopies || 1, error: null, checkedAt: now(), ...jobOptions(caps) };
   } else {
     try {
       await run('lpadmin', ['-p', QUEUE, '-E', '-v', uri, '-m', 'everywhere'], 90000);
     } catch (e) {
-      fail(`Der Drucker unter ${uri} ist nicht erreichbar oder antwortet nicht per IPP. Ist er eingeschaltet und im WLAN? (${e.message.slice(0, 120)})`, e.message);
+      fail(`The printer at ${uri} is not reachable or does not answer via IPP. Is it switched on and in the Wi-Fi? (${e.message.slice(0, 120)})`, e.message);
     }
     let pageSize = null;
     try {
@@ -196,7 +199,7 @@ async function setupIppPrinter(input) {
       if (pageSize) await run('lpadmin', ['-p', QUEUE, '-o', `PageSize=${pageSize}`]);
       else await run('lpadmin', ['-p', QUEUE, '-o', 'media=jpn_hagaki_100x148mm']);
       await run('lpadmin', ['-d', QUEUE]).catch(() => {});
-    } catch (e) { console.error('Papiergröße setzen:', e.message); }
+    } catch (e) { console.error('Setting the paper size:', e.message); }
     queueInfo = { ok: true, pageSize, maxCopies: 99, error: null, checkedAt: now(), mediaList: [], scaling: null };
   }
   settings.update({ printerHost: uri, activePrinter: QUEUE });
@@ -204,15 +207,15 @@ async function setupIppPrinter(input) {
   return queueInfo;
 }
 
-// Nach einer Änderung am aktiven Drucker: Fähigkeiten und Zustand neu abfragen
+// After a change to the active printer: query capabilities and state again
 function invalidate() {
   queueInfo = { ok: false, pageSize: null, maxCopies: 1, error: null, checkedAt: 0, mediaList: [], scaling: null };
   printerStatus = { configured: !!settings.get('printerHost'), reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: 0 };
 }
 
-// Macht einen angelegten Drucker zum Fotobox-Drucker. Nicht, während gerade gedruckt wird.
+// Makes a configured printer the Fotobox printer. Not while printing.
 async function switchTo(id) {
-  if (db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) throw new Error('Gerade wird gedruckt. Bitte warten, bis der Auftrag fertig ist.');
+  if (db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) throw new Error('Printing right now. Please wait until the job is done.');
   const p = printers.setActive(id);
   invalidate();
   await ensureQueue().catch(() => {});
@@ -220,7 +223,7 @@ async function switchTo(id) {
   return p;
 }
 
-// Prüft regelmäßig, ob der Drucker da ist. Im CUPS-Betrieb wird die Warteschlange nach einem Neustart neu angelegt.
+// Checks regularly whether the printer is there. In CUPS mode the queue is recreated after a restart.
 let ensuring = null;
 function ensureQueue() {
   if (!ensuring) ensuring = ensureQueueOnce().finally(() => { ensuring = null; });
@@ -237,22 +240,22 @@ async function ensureQueueOnce() {
       if (q && q.uri === ipp.normalizeUri(host)) { queueInfo = { ...queueInfo, ok: true, error: null, checkedAt: now() }; return; }
     }
     await setupIppPrinter(host);
-    console.log(`Drucker ${host} bereit (Papier: ${queueInfo.pageSize || 'Standard des Druckers'})`);
-  } catch (e) { /* queueInfo enthält den Fehler, nächster Versuch in 20 Sekunden */ }
+    console.log(`Printer ${host} ready (paper: ${queueInfo.pageSize || 'printer default'})`);
+  } catch (e) { /* queueInfo holds the error, next attempt in 20 seconds */ }
 }
-// Wartet der Druck auf einen Drucker, der gerade nicht erreichbar ist?
+// Is printing waiting for a printer that is unreachable right now?
 const waitingForPrinter = () => !cfg.dryRun && !!settings.get('printerHost') && !queueInfo.ok;
 
-// ---------- Druckerzustand per IPP ----------
+// ---------- Printer state via IPP ----------
 let printerStatus = { configured: false, reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: 0 };
-let fakeProblem = null; // nur Testmodus: FOTOBOX_FAKE_PROBLEM=papier
+let fakeProblem = null; // dry run only: FOTOBOX_FAKE_PROBLEM=papier
 
 async function pollPrinter() {
   const host = settings.get('printerHost');
   if (!host) { printerStatus = { configured: false, reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: now() }; return; }
   if (cfg.dryRun) {
     fakeProblem = process.env.FOTOBOX_FAKE_PROBLEM || null;
-    const attrs = { 'printer-state': [fakeProblem ? 5 : 3], 'printer-state-reasons': [fakeProblem === 'papier' ? 'media-empty-error' : fakeProblem === 'farbband' ? 'marker-supply-empty-error' : 'none'], 'printer-make-and-model': ['Canon SELPHY CP1500 (Testmodus)'] };
+    const attrs = { 'printer-state': [fakeProblem ? 5 : 3], 'printer-state-reasons': [fakeProblem === 'papier' ? 'media-empty-error' : fakeProblem === 'farbband' ? 'marker-supply-empty-error' : 'none'], 'printer-make-and-model': ['Canon SELPHY CP1500 (dry run)'] };
     printerStatus = { configured: true, reachable: true, host, ...ipp.interpret(attrs), checkedAt: now() };
     return;
   }
@@ -262,20 +265,20 @@ async function pollPrinter() {
     if (!queueInfo.ok) ensureQueue().catch(() => {});
   } catch (e) {
     printerStatus = { configured: true, reachable: false, host, state: 'unknown', reasons: [], message: '', model: printerStatus.model || '',
-      problems: [e.code === 'TLS_PIN' ? { code: 'zertifikat', text: e.message } : { code: 'offline', text: 'Der Drucker ist nicht erreichbar. Ist er eingeschaltet und im WLAN?' }], checkedAt: now() };
-    if (MODE === 'ipp') queueInfo = { ...queueInfo, ok: false, error: 'nicht erreichbar', checkedAt: now() - 15_000 };
+      problems: [e.code === 'TLS_PIN' ? { code: 'zertifikat', text: e.message } : { code: 'offline', text: 'The printer is not reachable. Is it switched on and in the Wi-Fi?' }], checkedAt: now() };
+    if (MODE === 'ipp') queueInfo = { ...queueInfo, ok: false, error: 'not reachable', checkedAt: now() - 15_000 };
   }
   const after = printerStatus.problems.map((p) => p.code).join(',');
-  if (after && after !== before) logEvent({ actor: 'System', action: 'drucker', detail: `Drucker meldet: ${printerStatus.problems.map((p) => p.text).join(' ')}`.slice(0, 200) });
-  if (!after && before) logEvent({ actor: 'System', action: 'drucker', detail: 'Drucker ist wieder bereit' });
+  if (after && after !== before) logEvent({ actor: 'System', action: 'drucker', detail: `Printer reports: ${printerStatus.problems.map((p) => p.text).join(' ')}`.slice(0, 200) });
+  if (!after && before) logEvent({ actor: 'System', action: 'drucker', detail: 'Printer is ready again' });
 }
 setInterval(() => { pollPrinter().catch(() => {}); }, 10_000).unref();
 
 const status = () => ({ ...printerStatus, mode: MODE, tls: ipp.isTls(settings.get('printerHost') || ''), queue: { ok: queueInfo.ok, pageSize: queueInfo.pageSize, error: queueInfo.error, mediaUnknown: !!queueInfo.mediaUnknown, mediaList: queueInfo.mediaList || [], scaling: queueInfo.scaling || null } });
 const problemText = () => (printerStatus.problems[0] ? printerStatus.problems[0].text : null);
 
-// ---------- Zähler für Papier und Farbe (pro Drucker) ----------
-// Ohne angelegten IPP-Drucker (Betrieb über CUPS, z. B. USB) gilt weiter der eine Zähler aus den Einstellungen.
+// ---------- Counters for paper and ink (per printer) ----------
+// Without a configured IPP printer (CUPS mode, e.g. USB) the single counter from the settings still applies.
 const legacy = () => { const s = settings.getAll(); return { setCapacity: s.setCapacity, cassetteCapacity: s.cassetteCapacity, setUsed: s.setUsed, cassetteUsed: s.cassetteUsed }; };
 const supplies = () => printers.supplies(printers.active() || legacy());
 function countPrints(n) {
@@ -291,35 +294,35 @@ function resetSupplies(what, id) {
   return supplies();
 }
 
-// ---------- Druckauftrag abschicken ----------
+// ---------- Sending a print job ----------
 const fs = require('fs');
 const printqueue = require('./printqueue');
 
-// Schickt eine Sendung (ein oder mehrere Abzüge) an den Drucker. Der Name macht sie beim Drucker wiederauffindbar.
+// Sends one submission (one or more copies) to the printer. The name makes it findable at the printer again.
 async function sendToPrinter(file, copies, name) {
   const s = settings.getAll();
   if (cfg.dryRun) {
     const id = `${s.activePrinter || QUEUE}-${++fake.n}`;
     fake.jobs.set(id, now() + 3000 * copies);
-    console.log(`[Testmodus] Druck ${copies}× ${file}`);
+    console.log(`[dry run] Print ${copies}× ${file}`);
     return { cupsJob: id, printer: (printers.active() || {}).name || s.activePrinter || QUEUE };
   }
   if (MODE === 'ipp') {
-    if (!s.printerHost) throw new Error('Es ist noch kein Drucker eingerichtet');
+    if (!s.printerHost) throw new Error('No printer has been set up yet');
     const id = await ipp.printJob(s.printerHost, fs.readFileSync(file), { copies, media: queueInfo.pageSize, scaling: queueInfo.scaling, name });
     return { cupsJob: `ipp:${id}`, printer: (printers.active() || {}).name || QUEUE };
   }
   const args = [];
   if (s.activePrinter) args.push('-d', s.activePrinter);
-  // Nur harmlose Optionen an lp durchreichen (keine Dateipfade, keine weiteren Schalter)
+  // Pass only harmless options to lp (no file paths, no further switches)
   const extra = (s.printOptions || []).filter((o) => o === '-o' || /^[A-Za-z0-9][\w.:=,+-]*$/.test(o));
   args.push('-n', String(copies), ...extra, '--', file);
   const out = await run('lp', args);
   const m = /request id is (\S+)/.exec(out);
-  return { cupsJob: m ? m[1] : null, printer: s.activePrinter || '(Standard)' };
+  return { cupsJob: m ? m[1] : null, printer: s.activePrinter || '(default)' };
 }
 
-// Sucht eine Sendung beim Drucker über ihren Namen. Nur per IPP möglich, sonst gilt sie als nicht angekommen.
+// Looks up a submission at the printer by its name. Only possible via IPP, otherwise it counts as not arrived.
 async function findSent(name) {
   if (cfg.dryRun || MODE !== 'ipp' || !name) return null;
   const host = settings.get('printerHost');
@@ -328,15 +331,15 @@ async function findSent(name) {
   return id == null ? null : `ipp:${id}`;
 }
 
-// Liefert 'fertig', 'aktiv' oder 'abgebrochen'
+// Returns 'fertig' (done), 'aktiv' (active) or 'abgebrochen' (cancelled)
 async function printerJobState(cupsJob) {
   if (!cupsJob) return 'fertig';
   if (cfg.dryRun) return (fake.jobs.get(cupsJob) || 0) <= now() ? 'fertig' : 'aktiv';
   if (cupsJob.startsWith('ipp:')) {
     try {
       const st = await ipp.jobState(settings.get('printerHost'), parseInt(cupsJob.slice(4), 10));
-      return st === 'unbekannt' ? 'fertig' : st; // der Drucker vergisst erledigte Aufträge
-    } catch { return 'aktiv'; } // Drucker gerade nicht erreichbar: später noch einmal fragen
+      return st === 'unbekannt' ? 'fertig' : st; // the printer forgets finished jobs
+    } catch { return 'aktiv'; } // printer not reachable right now: ask again later
   }
   const out = await run('lpstat', ['-W', 'not-completed', '-o']).catch(() => '');
   return out.split('\n').some((l) => l.startsWith(cupsJob + ' ')) ? 'aktiv' : 'fertig';
@@ -349,7 +352,7 @@ async function cancelCupsJob(cupsJob) {
   await run('cancel', [cupsJob]).catch(() => {});
 }
 
-// ---------- Warteschlange ----------
+// ---------- Queue ----------
 function enqueue({ photoId, deviceId, requestedBy, copies, needsApproval }) {
   const id = newId(8);
   db.prepare('INSERT INTO print_jobs (id,photo_id,device_id,requested_by,copies,status,created_at) VALUES (?,?,?,?,?,?,?)')
@@ -358,7 +361,7 @@ function enqueue({ photoId, deviceId, requestedBy, copies, needsApproval }) {
   return id;
 }
 
-// Anzahl Aufträge vor diesem (0 = wird gerade gedruckt)
+// Number of jobs ahead of this one (0 = printing right now)
 function position(jobId) {
   const job = db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(jobId);
   if (!job) return null;
@@ -372,12 +375,12 @@ async function tick() {
   if (busy) return;
   busy = true;
   try {
-    // Erst den laufenden Auftrag weiterführen, sonst den nächsten wartenden beginnen
+    // First continue the running job, otherwise start the next waiting one
     let job = db.prepare("SELECT * FROM print_jobs WHERE status = 'druckt' ORDER BY started_at LIMIT 1").get();
     if (!job) {
       if (settings.get('printingPaused')) return;
       await ensureQueue();
-      if (waitingForPrinter()) return; // Aufträge bleiben stehen, bis der Drucker wieder da ist
+      if (waitingForPrinter()) return; // jobs wait until the printer is back
       job = db.prepare("SELECT * FROM print_jobs WHERE status = 'wartet' ORDER BY created_at LIMIT 1").get();
       if (!job) return;
     }
@@ -389,7 +392,7 @@ async function tick() {
     let r;
     try {
       r = await printqueue.step(job, {
-        print: async (copies, name) => sendToPrinter(job.photo_id === 'test' ? await testImage(new Date().toLocaleString('de-DE')) : printFile(job.photo_id), copies, name),
+        print: async (copies, name) => sendToPrinter(job.photo_id === 'test' ? await testImage(new Date().toLocaleString(serverLanguage() === 'de' ? 'de-DE' : 'en-GB')) : printFile(job.photo_id), copies, name),
         find: findSent,
         state: printerJobState,
         atOnce: (n) => (cfg.dryRun || MODE !== 'ipp' || queueInfo.maxCopies >= n ? n : 1),
@@ -398,24 +401,24 @@ async function tick() {
       });
     } catch (e) { fail(e.message); return; }
     if (r.started) {
-      // Der Drucker hat (mindestens) eine Sendung: Ab jetzt gilt der Auftrag als „druckt“
+      // The printer has (at least) one submission: from now on the job counts as "druckt" (printing)
       db.prepare("UPDATE print_jobs SET status = 'druckt', started_at = COALESCE(started_at, ?), cups_job = ?, printer = COALESCE(?, printer) WHERE id = ?").run(now(), r.cupsJob, r.printer || null, job.id);
     }
     if (r.state === 'fertig') {
       db.prepare("UPDATE print_jobs SET status = 'fertig', finished_at = ? WHERE id = ?").run(now(), job.id);
-      logEvent({ actor: 'System', action: 'druck_fertig', photoId: job.photo_id, deviceId: job.device_id, detail: `${job.copies}× gedruckt` });
+      logEvent({ actor: 'System', action: 'druck_fertig', photoId: job.photo_id, deviceId: job.device_id, detail: `${job.copies}× printed` });
       setImmediate(tick);
     } else if (r.state === 'fehler') {
       fail(r.error);
     } else if (r.retry) {
-      // Drucker kurz nicht erreichbar oder beschäftigt: der Auftrag bleibt stehen und wird fortgesetzt
+      // Printer briefly unreachable or busy: the job waits and is continued
       queueInfo = { ...queueInfo, ok: false, error: r.retry.message.slice(0, 200), checkedAt: now() - 10_000 };
     } else if (r.since && now() - r.since > 10 * 60_000 && !printerStatus.problems.length) {
-      // Meldet der Drucker ein Problem (Papier leer usw.), wartet der Auftrag, bis es behoben ist.
-      fail('Zeitüberschreitung (Papier/Farbe prüfen)');
+      // If the printer reports a problem (out of paper etc.), the job waits until it is fixed.
+      fail('Timeout (check paper/ink)');
     }
   } catch (e) {
-    console.error('Druckwarteschlange:', e.message);
+    console.error('Print queue:', e.message);
   } finally {
     busy = false;
   }
@@ -425,7 +428,7 @@ setInterval(tick, 3000).unref();
 async function cancelJob(jobId) {
   const job = db.prepare('SELECT * FROM print_jobs WHERE id = ?').get(jobId);
   if (!job || ['fertig', 'fehler', 'abgebrochen'].includes(job.status)) return false;
-  // Was schon beim Drucker liegt, dort abbrechen. Auch bei einem Auftrag, der nach einem Netzfehler noch als wartend gilt.
+  // Cancel at the printer what is already there. Also for a job that still counts as waiting after a network error.
   const sent = printqueue.rows(jobId).filter((r) => r.status === 'gesendet').map((r) => r.printer_job);
   for (const c of new Set(job.status === 'druckt' ? [job.cups_job, ...sent] : sent)) await cancelCupsJob(c);
   printqueue.close(jobId, 'abgebrochen');

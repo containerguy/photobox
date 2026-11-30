@@ -1,5 +1,5 @@
 'use strict';
-// Anmeldung über Entra ID mit openid-client 6: kompletter Ablauf gegen einen nachgebauten Anmeldedienst auf diesem Rechner.
+// Sign-in via Entra ID with openid-client 6: complete flow against a simulated identity provider on this machine.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -19,7 +19,7 @@ const cfg = require('../src/config');
 const { db } = require('../src/db');
 const auth = require('../src/auth');
 
-// ---------- Nachgebauter Anmeldedienst ----------
+// ---------- Simulated identity provider ----------
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const b64 = (x) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url');
 const idp = { issuer: '', claims: {}, last: null, codes: new Map() };
@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
       const p = new URLSearchParams(raw);
       idp.last = Object.fromEntries(p);
       const want = idp.codes.get(p.get('code'));
-      // PKCE prüfen wie der echte Dienst: SHA-256 des Verifiers muss zur Challenge passen
+      // Check PKCE like the real service: the SHA-256 of the verifier must match the challenge
       const ok = want && crypto.createHash('sha256').update(p.get('code_verifier') || '').digest('base64url') === want.challenge;
       if (!ok) return json({ error: 'invalid_grant' }, 400);
       json({ token_type: 'Bearer', access_token: 'zugriff', expires_in: 300, id_token: idToken({ nonce: want.nonce, ...idp.claims }) });
@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
   return json({ error: 'not_found' }, 404);
 });
 
-// ---------- Hilfen: Anfrage und Antwort wie bei Express ----------
+// ---------- Helpers: request and response as in Express ----------
 function fakeRes() {
   return { cookies: [], location: null, append(k, v) { if (k === 'Set-Cookie') this.cookies.push(v); }, redirect(u) { this.location = u; } };
 }
@@ -78,7 +78,7 @@ test.before(async () => {
 });
 test.after(() => server.close());
 
-test('Start: Weiterleitung mit PKCE, state und nonce, ohne Secret', async () => {
+test('Start: redirect with PKCE, state and nonce, without secret', async () => {
   assert.strictEqual(cfg.oidc.ready, true);
   const { url, cookie } = await start();
   assert.strictEqual(url.origin + url.pathname, `${idp.issuer}/authorize`);
@@ -92,7 +92,7 @@ test('Start: Weiterleitung mit PKCE, state und nonce, ohne Secret', async () => 
   assert.match(cookie, /^fb_oidc=/);
 });
 
-test('Rückruf: Admin-Rolle ergibt eine Sitzung, Token-Abruf ohne Secret mit Verifier', async () => {
+test('Callback: admin role yields a session, token request without secret but with verifier', async () => {
   idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org', name: 'Ada Admin' };
   const s = await start();
   const { u, res } = await callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') });
@@ -102,21 +102,21 @@ test('Rückruf: Admin-Rolle ergibt eine Sitzung, Token-Abruf ohne Secret mit Ver
   assert.strictEqual(idp.last.redirect_uri, 'https://fotobox.example.org/api/v1/auth/callback');
   assert.ok(idp.last.code_verifier.length >= 43);
   assert.strictEqual(idp.last.client_secret, undefined);
-  assert.ok(res.cookies.some((c) => c.startsWith('fb_oidc=;') && c.includes('Max-Age=0')), 'Anmelde-Cookie wird gelöscht');
+  assert.ok(res.cookies.some((c) => c.startsWith('fb_oidc=;') && c.includes('Max-Age=0')), 'the sign-in cookie is deleted');
   assert.strictEqual(db.prepare("SELECT role, name FROM sessions WHERE user = 'admin@example.org'").get().role, 'admin');
 });
 
-test('Rückruf: Helfer-Rolle, und ohne Rolle gibt es keine Sitzung', async () => {
+test('Callback: helper role, and without a role there is no session', async () => {
   idp.claims = { roles: [cfg.oidc.helperRole], preferred_username: 'helfer@example.org' };
   let s = await start();
   assert.strictEqual((await callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') })).u.role, 'helfer');
-  idp.claims = { roles: [], preferred_username: 'fremd@example.org' };
+  idp.claims = { roles: [], preferred_username: 'stranger@example.org' };
   s = await start();
-  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), (e) => e.public === true && /keine Fotobox-Rolle/.test(e.message) && e.user === 'fremd@example.org');
-  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user = 'fremd@example.org'").get().n, 0);
+  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), (e) => e.public === true && /no Fotobox role/.test(e.message) && e.user === 'stranger@example.org');
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user = 'stranger@example.org'").get().n, 0);
 });
 
-test('Rückruf wird abgewiesen: falscher state, falsche nonce, fremder Mandant, fehlendes oder verändertes Cookie', async () => {
+test('Callback is refused: wrong state, wrong nonce, foreign tenant, missing or modified cookie', async () => {
   idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org' };
   let s = await start();
   await assert.rejects(callback(s.cookie, { code: s.code, state: 'falsch' }), (e) => !e.public);
@@ -125,9 +125,9 @@ test('Rückruf wird abgewiesen: falscher state, falsche nonce, fremder Mandant, 
   await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), (e) => !e.public);
   s = await start();
   idp.claims = { ...idp.claims, tid: '99999999-0000-0000-0000-000000000000' };
-  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), /richtigen Mandanten/);
+  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), /right tenant/);
   idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org' };
   s = await start();
-  await assert.rejects(callback('', { code: s.code, state: s.url.searchParams.get('state') }), /abgelaufen/);
-  await assert.rejects(callback(s.cookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), { code: s.code, state: s.url.searchParams.get('state') }), /abgelaufen/);
+  await assert.rejects(callback('', { code: s.code, state: s.url.searchParams.get('state') }), /expired/);
+  await assert.rejects(callback(s.cookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), { code: s.code, state: s.url.searchParams.get('state') }), /expired/);
 });

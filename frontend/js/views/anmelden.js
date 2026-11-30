@@ -1,5 +1,6 @@
-// Anmelden: Gastgeber/Helfer über Microsoft (Entra ID), Box-Tablet über Kopplungscode.
+// Sign in: hosts/helpers via Microsoft (Entra ID), the box tablet via pairing code.
 import { h, mount, logo, icon, legalLinks } from '../ui.js';
+import { t, serverText } from '../i18n.js';
 import { get, post, setToken, apiUrl } from '../api.js';
 
 export default async function anmelden(root, { params }) {
@@ -7,11 +8,12 @@ export default async function anmelden(root, { params }) {
   try { info = await get('/info'); } catch { /* offline */ }
   if (info && info.user && !params.get('fehler')) { location.hash = '#/admin'; return; }
   const login = (info && info.login) || {};
-  const fehler = params.get('fehler');
+  // Error message from the sign-in redirect (English from the server, shown in the UI language)
+  const fehler = params.get('fehler') ? serverText(params.get('fehler')) : '';
 
-  // ---- Box koppeln ----
+  // ---- Pair the box ----
   const pairErr = h('div', { class: 'err', role: 'alert' });
-  const pairCode = h('input', { class: 'input', id: 'pair', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, placeholder: '6 Ziffern', style: { fontSize: '22px', letterSpacing: '.2em', textAlign: 'center' } });
+  const pairCode = h('input', { class: 'input', id: 'pair', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, placeholder: t('signin.sixDigits'), style: { fontSize: '22px', letterSpacing: '.2em', textAlign: 'center' } });
   async function pair(e) {
     e.preventDefault();
     pairErr.textContent = '';
@@ -22,7 +24,7 @@ export default async function anmelden(root, { params }) {
     } catch (ex) { pairErr.textContent = ex.message; }
   }
 
-  // ---- Notfall-Zugang (nur im Heimnetz sichtbar) ----
+  // ---- Emergency access (only visible in the home network) ----
   const emErr = h('div', { class: 'err', role: 'alert' });
   const emPass = h('input', { class: 'input', id: 'empass', type: 'password', autocomplete: 'current-password' });
   async function emergency(e) {
@@ -38,37 +40,37 @@ export default async function anmelden(root, { params }) {
     h('header', { class: 'topbar' },
       h('div', { class: 'topbar-inner' },
         h('a', { class: 'brand', href: '#/' }, logo(), 'Fotobox'),
-        h('a', { class: 'btn btn-sm', href: '#/' }, 'Zur Startseite')),
+        h('a', { class: 'btn btn-sm', href: '#/' }, t('signin.toStart'))),
       h('div', { class: 'hero' },
-        h('h1', null, 'Anmelden'),
-        h('p', null, 'Gäste brauchen keine Anmeldung. Sie scannen einfach den QR-Code an der Fotobox.'))),
+        h('h1', null, t('signin.title')),
+        h('p', null, t('signin.guestsNoLogin')))),
     h('main', { class: 'page' },
       fehler ? h('div', { class: 'card', role: 'alert', style: { borderColor: '#F1C0C0', color: 'var(--danger)', fontWeight: 600 } }, fehler) : null,
       h('div', { class: 'cards' },
         h('section', { class: 'card' },
-          h('div', { class: 'kicker' }, 'Gastgeber und Helfer'),
-          h('h2', null, 'Mit Microsoft anmelden'),
-          h('p', { class: 'muted' }, 'Die Anmeldung läuft über dein Microsoft-Konto (Entra ID). Was du darfst, hängt von deiner Rolle ab.'),
+          h('div', { class: 'kicker' }, t('signin.hostsHelpers')),
+          h('h2', null, t('signin.withMicrosoft')),
+          h('p', { class: 'muted' }, t('signin.microsoftText')),
           login.entra
-            ? h('a', { class: 'btn btn-dark btn-block', href: apiUrl('/api/v1/auth/login') }, msLogo(), 'Mit Microsoft anmelden')
-            : h('div', { class: 'badge warn', style: { whiteSpace: 'normal', padding: '10px 12px', borderRadius: '10px' } }, 'Die Microsoft-Anmeldung ist auf dem Server noch nicht eingerichtet (tenantId und clientId in config.json).'),
+            ? h('a', { class: 'btn btn-dark btn-block', href: apiUrl('/api/v1/auth/login') }, msLogo(), t('signin.withMicrosoft'))
+            : h('div', { class: 'badge warn', style: { whiteSpace: 'normal', padding: '10px 12px', borderRadius: '10px' } }, t('signin.entraMissing')),
           h('ul', { class: 'small muted', style: { margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' } },
-            h('li', null, h('b', null, 'Admin: '), 'alles. Fotos, Protokoll, Geräte, Drucker, Party, Einstellungen.'),
-            h('li', null, h('b', null, 'Helfer: '), 'Übersicht, Fotos ansehen und nachdrucken.'))),
+            h('li', null, h('b', null, t('signin.adminRole')), t('signin.adminRights')),
+            h('li', null, h('b', null, t('signin.helperRole')), t('signin.helperRights')))),
         h('section', { class: 'card' },
-          h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Fotobox-Tablet'),
-          h('h2', null, 'Tablet koppeln'),
-          h('p', { class: 'muted' }, 'Den Kopplungscode erzeugt ein Admin unter „Geräte“. Er gilt 10 Minuten und nur einmal.'),
+          h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, t('signin.tablet')),
+          h('h2', null, t('signin.pairTablet')),
+          h('p', { class: 'muted' }, t('signin.pairText')),
           h('form', { onsubmit: pair, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
-            h('label', { class: 'field', for: 'pair' }, 'Kopplungscode'), pairCode,
-            h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, icon('camera', 20), 'Tablet koppeln'), pairErr)),
+            h('label', { class: 'field', for: 'pair' }, t('signin.pairCode')), pairCode,
+            h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, icon('camera', 20), t('signin.pairTablet')), pairErr)),
         login.emergency ? h('section', { class: 'card' },
-          h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, 'Nur im Heimnetz'),
-          h('h2', null, 'Notfall-Zugang'),
-          h('p', { class: 'muted' }, 'Falls Microsoft nicht erreichbar ist. Funktioniert nur aus dem eigenen Netz.'),
+          h('div', { class: 'kicker', style: { color: 'var(--muted)' } }, t('signin.homeOnly')),
+          h('h2', null, t('signin.emergency')),
+          h('p', { class: 'muted' }, t('signin.emergencyText')),
           h('form', { onsubmit: emergency, style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
-            h('label', { class: 'field', for: 'empass' }, 'Notfall-Passwort'), emPass,
-            h('button', { class: 'btn btn-ghost btn-block', type: 'submit' }, icon('shield', 20), 'Anmelden'), emErr)) : null),
+            h('label', { class: 'field', for: 'empass' }, t('signin.emergencyPassword')), emPass,
+            h('button', { class: 'btn btn-ghost btn-block', type: 'submit' }, icon('shield', 20), t('signin.title')), emErr)) : null),
       legalLinks()));
 }
 

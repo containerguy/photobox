@@ -1,7 +1,7 @@
 'use strict';
-// Datum einer Party. Steht bei der Party kein festes Datum, gilt automatisch das aktuelle Datum.
-// Besonderheit: Bis zum Tageswechsel am frühen Morgen (Standard 5 Uhr) zählt noch der Vortag,
-// damit eine Feier über Mitternacht hinweg ihr Datum behält.
+// Date of a party. If the party has no fixed date, today's date applies automatically.
+// Special case: until the day change early in the morning (default 5 a.m.) the previous day still counts,
+// so a party keeps its date past midnight.
 
 const settings = require('./settings');
 
@@ -13,18 +13,18 @@ function zone() {
 
 const pad = (n) => String(n).padStart(2, '0');
 
-// Kalendertag der Feier zum Zeitpunkt "at" als TT.MM.JJJJ.
-// Gerechnet wird mit der Uhrzeit vor Ort (nicht mit "minus 5 Stunden"), damit es auch bei der Zeitumstellung stimmt.
+// Calendar day of the party at time "at" as DD.MM.YYYY.
+// Calculated with the local time (not "minus 5 hours"), so it is also right when the clocks change.
 function autoDate(at = Date.now(), rollHour = 5, tz = zone()) {
   const parts = {};
   for (const p of new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(at))) parts[p.type] = Number(p.value);
   const roll = Number.isFinite(Number(rollHour)) ? Math.min(23, Math.max(0, Math.floor(Number(rollHour)))) : 5;
-  // Der Kalendertag wird in UTC weitergerechnet: dort gibt es keine Zeitumstellung
+  // The calendar day is calculated further in UTC: there is no daylight saving time there
   const day = new Date(Date.UTC(parts.year, parts.month - 1, parts.day - (parts.hour < roll ? 1 : 0)));
   return `${pad(day.getUTCDate())}.${pad(day.getUTCMonth() + 1)}.${day.getUTCFullYear()}`;
 }
 
-// Derselbe Tag als JJJJ-MM-TT, für Ordner- und Dateinamen
+// The same day as YYYY-MM-DD, for folder and file names
 function autoIso(at = Date.now(), rollHour = 5, tz = zone()) {
   const [d, m, y] = autoDate(at, rollHour, tz).split('.');
   return `${y}-${m}-${d}`;
@@ -37,7 +37,7 @@ function dateLabel(party, at = Date.now()) {
   return isAuto(party) ? autoDate(at, settings.get('dateRollHour')) : String(party.date_label).trim();
 }
 
-// Party mit ausgefülltem Datum, für Banner und Mail. "at" = Zeitpunkt der Aufnahme.
+// Party with the date filled in, for banner and mail. "at" = time the photo was taken.
 function withDate(party, at = Date.now()) {
   return party ? { ...party, date_label: dateLabel(party, at) } : null;
 }

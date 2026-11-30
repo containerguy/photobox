@@ -1,5 +1,5 @@
-// Adresse der Fotobox-API. Leer lassen, wenn das Backend die Web-UI selbst ausliefert (Normalfall).
-// Wird die Web-UI woanders gehostet: z. B. 'https://fotobox.example.org' (dann dort corsOrigins setzen).
+// Address of the Fotobox API. Leave empty when the backend serves the web UI itself (the normal case).
+// If the web UI is hosted elsewhere: e.g. 'https://fotobox.example.org' (then set corsOrigins there).
 window.FOTOBOX_CONFIG = {
   apiBase: '',
 };

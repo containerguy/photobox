@@ -1,7 +1,7 @@
 'use strict';
-// Passwörter verschlüsselt in der Datenbank ablegen (AES-256-GCM).
-// Der Schlüssel wird aus dem Geheimnis der Installation (data/secret.key) und einem Zweck abgeleitet.
-// Wer nur die Datenbank oder ein Backup davon hat, kann die Passwörter nicht lesen.
+// Store passwords encrypted in the database (AES-256-GCM).
+// The key is derived from the installation secret (data/secret.key) and a purpose.
+// Someone holding only the database or a backup of it cannot read the passwords.
 
 const crypto = require('crypto');
 const cfg = require('./config');

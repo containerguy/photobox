@@ -1,11 +1,12 @@
-// Aussehen der Oberfläche. Der Admin wählt unter „Einstellungen“ eine Vorlage und auf Wunsch eine eigene Akzentfarbe.
-// Die Farben der Vorlagen stehen in css/app.css (body.theme-dark, body.theme-light, body.ui-terminal).
+// Look of the UI. The admin picks a template under "Settings" and optionally a custom accent color.
+// The template colors live in css/app.css (body.theme-dark, body.theme-light, body.ui-terminal).
+// Names and descriptions of the templates are in the language files (theme.<id>.name / theme.<id>.text).
 
 export const THEMES = [
-  { id: 'standard', name: 'Standard', text: 'Dunkel für Gäste und Box, hell in der Verwaltung', accent: '#E0457B', demo: ['#12161F', '#F6F7F9'] },
-  { id: 'terminal', name: 'Terminal', text: 'Dunkel und kantig mit Festbreitenschrift und Leuchtfarbe', accent: '#2EE6A6', demo: ['#05090B', '#0B1216'] },
-  { id: 'nacht', name: 'Nacht', text: 'Überall dunkel, auch in der Verwaltung', accent: '#E0457B', demo: ['#12161F', '#1B2230'] },
-  { id: 'hell', name: 'Hell', text: 'Überall hell, nur die Kamera an der Box bleibt dunkel', accent: '#C8336A', demo: ['#F6F7F9', '#FFFFFF'] },
+  { id: 'standard', accent: '#E0457B', demo: ['#12161F', '#F6F7F9'] },
+  { id: 'terminal', accent: '#2EE6A6', demo: ['#05090B', '#0B1216'] },
+  { id: 'nacht', accent: '#E0457B', demo: ['#12161F', '#1B2230'] },
+  { id: 'hell', accent: '#C8336A', demo: ['#F6F7F9', '#FFFFFF'] },
 ];
 export const ACCENTS = ['#E0457B', '#2EE6A6', '#38BDF8', '#F59E0B', '#A78BFA', '#EF4444'];
 
@@ -18,14 +19,14 @@ export function cleanUi(ui) {
   return { theme, accent };
 }
 
-// Dunkle oder helle Farben für diese Seite?
+// Dark or light colors for this page?
 export function modeFor(path, theme) {
   if (theme === 'terminal' || theme === 'nacht') return 'dark';
   if (theme === 'hell') return path === '/box' ? 'dark' : 'light';
   return path.startsWith('/admin') || path === '/' || path === '/anmelden' ? 'light' : 'dark';
 }
 
-// ---------- Farbrechnung für die eigene Akzentfarbe ----------
+// ---------- Color math for the custom accent color ----------
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const toHex = (c) => '#' + c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -38,13 +39,13 @@ export function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// Aus einer Akzentfarbe die abgeleiteten Farben berechnen, sodass Schrift lesbar bleibt
+// Derive the related colors from an accent color so that text stays readable
 export function accentVars(accent, mode) {
   const c = rgb(accent);
   const dark = mode === 'dark';
-  // Schrift auf der Akzentfarbe: Schwarz oder Weiß, je nachdem, was besser lesbar ist
+  // Text on the accent color: black or white, whichever is easier to read
   const onAccent = contrast(accent, '#000000') >= contrast(accent, '#ffffff') ? '#05090b' : '#ffffff';
-  // Akzent als Schriftfarbe: so weit aufhellen (dunkel) oder abdunkeln (hell), bis sie auf dem Hintergrund lesbar ist
+  // Accent as text color: lighten (dark) or darken (light) until it is readable on the background
   const ground = dark ? '#1b2230' : '#ffffff';
   const target = dark ? [255, 255, 255] : [0, 0, 0];
   let text = accent;
@@ -57,7 +58,7 @@ export function accentVars(accent, mode) {
   };
 }
 
-// ---------- Anwenden ----------
+// ---------- Apply ----------
 function stored() {
   try { return cleanUi(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return cleanUi(null); }
 }
@@ -78,10 +79,10 @@ export function paint() {
   if (meta && bg) meta.setAttribute('content', bg);
 }
 
-// Vom Server gemeldetes Aussehen übernehmen (und fürs nächste Öffnen merken, damit nichts aufblitzt)
+// Apply the look reported by the server (and remember it for next time, so nothing flashes)
 export function applyUi(ui, { remember = true } = {}) {
   current = cleanUi(ui);
-  if (remember) { try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* privater Modus */ } }
+  if (remember) { try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* private mode */ } }
   paint();
 }
 

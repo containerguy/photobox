@@ -1,7 +1,8 @@
-// Bilder im Browser verkleinern, bevor sie hochgeladen werden (Handyfotos sind oft 10+ MB).
+// Shrink images in the browser before uploading them (phone photos are often 10+ MB).
+import { t } from './i18n.js';
 
 export function canvasToBlob(canvas, quality = 0.9) {
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht erzeugt werden'))), 'image/jpeg', quality));
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('photo.encodeFailed')))), 'image/jpeg', quality));
 }
 
 export function shrinkFile(file, max = 2400) {
@@ -17,15 +18,15 @@ export function shrinkFile(file, max = 2400) {
       URL.revokeObjectURL(url);
       canvasToBlob(c).then(resolve, reject);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Dieses Bildformat geht leider nicht.')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(t('photo.badFormat'))); };
     img.src = url;
   });
 }
 
-// Foto aufs Gerät: iPhone über das Teilen-Menü (direkt "Bild sichern"), sonst normaler Download
+// Save a photo to the device: on iPhone via the share sheet (straight to "Save Image"), otherwise a normal download
 export async function saveToDevice(url, filename) {
   const res = await fetch(url, { credentials: 'include' });
-  if (!res.ok) throw new Error('Download fehlgeschlagen');
+  if (!res.ok) throw new Error(t('photo.downloadFailed'));
   const blob = await res.blob();
   const file = new File([blob], filename, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -40,7 +41,7 @@ export async function saveToDevice(url, filename) {
   return 'downloaded';
 }
 
-// Tippfehler in Mail-Domains erkennen ("gmial.com" -> "gmail.com")
+// Spot typos in mail domains ("gmial.com" -> "gmail.com")
 export const DOMAINS = ['gmail.com', 'web.de', 'gmx.de', 't-online.de', 'icloud.com', 'outlook.de', 'outlook.com', 'hotmail.com', 'hotmail.de', 'yahoo.de', 'yahoo.com', 'gmx.net', 'freenet.de', 'posteo.de', 'me.com', 'live.de', 'mail.de', 'arcor.de'];
 function dist(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);

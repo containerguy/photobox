@@ -1,5 +1,6 @@
-// Router der Web-UI. Eine App, Ansichten je nach Rolle.
+// Router of the web UI. One app, views depending on the role.
 import { toast } from './ui.js';
+import { loadLanguage, t } from './i18n.js';
 import { paint, applyUi } from './theme.js';
 import { get } from './api.js';
 
@@ -24,14 +25,14 @@ async function render() {
   for (const [re, load, mode] of routes) {
     const m = re.exec(path);
     if (!m) continue;
-    if (cleanup) { try { cleanup(); } catch { /* egal */ } cleanup = null; }
+    if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
     paint();
     try {
       const mod = await load();
       cleanup = (await mod.default(root, { match: m, params, mode })) || null;
     } catch (e) {
       console.error(e);
-      toast('Die Seite konnte nicht geladen werden.', true);
+      toast(t('app.loadFailed'), true);
     }
     window.scrollTo(0, 0);
     return;
@@ -40,8 +41,9 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render);
-render();
-// Aussehen, das der Admin gewählt hat. Bis die Antwort da ist, gilt das zuletzt gemerkte.
+// Load the language files first, so every view is built in the right language
+loadLanguage().catch(() => {}).then(render);
+// Look chosen by the admin. Until the answer arrives, the last remembered one applies.
 get('/info').then((info) => { if (info && info.ui) applyUi(info.ui); }).catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

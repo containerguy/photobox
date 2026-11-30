@@ -1,4 +1,5 @@
-// Kleine DOM-Helfer ohne Framework. Texte werden immer als Text eingefügt (kein innerHTML mit Daten).
+// Small DOM helpers without a framework. Texts are always inserted as text (no innerHTML with data).
+import { t, locale, LANGUAGES, currentLanguage, setLanguage } from './i18n.js';
 
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -28,7 +29,7 @@ export function mount(root, ...children) {
   append(root, children);
 }
 
-// Strich-Icons (inline SVG)
+// Line icons (inline SVG)
 const PATHS = {
   camera: ['M4 8h3l2-3h6l2 3h3v11H4z', 'circle:12,13,3.5'],
   print: ['M7 9V3h10v6', 'rect:3,9,18,8,2', 'M7 14h10v7H7z'],
@@ -64,9 +65,16 @@ export function logo(size = 36, iconSize = 20) {
 }
 
 let toastTimer;
-// Kleine Fußzeile mit Impressum und Datenschutz
+// Small footer with imprint, privacy policy and the language switch
 export function legalLinks(cls = '') {
-  return h('nav', { class: 'legal-links' + (cls ? ' ' + cls : ''), 'aria-label': 'Rechtliches' }, h('a', { href: '#/impressum' }, 'Impressum'), h('a', { href: '#/datenschutz' }, 'Datenschutz'));
+  return h('nav', { class: 'legal-links' + (cls ? ' ' + cls : ''), 'aria-label': t('legal.nav') }, h('a', { href: '#/impressum' }, t('legal.imprint')), h('a', { href: '#/datenschutz' }, t('legal.privacy')), languageSwitch());
+}
+
+// Language selection (remembered on the device)
+export function languageSwitch() {
+  const sel = h('select', { class: 'lang-switch', 'aria-label': t('lang.choose'), onchange: () => setLanguage(sel.value) },
+    Object.entries(LANGUAGES).map(([code, name]) => h('option', { value: code, selected: code === currentLanguage() }, name)));
+  return sel;
 }
 
 export function toast(text, isError = false) {
@@ -94,20 +102,20 @@ export function modal(title, body, actions) {
   });
 }
 
-export function confirmBox(text, okLabel = 'OK', danger = false) {
+export function confirmBox(text, okLabel = t('common.ok'), danger = false) {
   return modal(text, null, [
-    { label: 'Abbrechen', value: false },
+    { label: t('common.cancel'), value: false },
     { label: okLabel, value: true, class: danger ? 'btn-danger' : 'btn-primary' },
   ]);
 }
 
-export const fmtTime = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-export const fmtDateTime = (ts) => new Date(ts).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export const fmtTime = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+export const fmtDateTime = (ts) => new Date(ts).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const photoNo = (n) => '#' + String(n).padStart(4, '0');
 export function ago(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
-  if (m < 1) return 'gerade eben';
-  if (m < 60) return `vor ${m} Min.`;
+  if (m < 1) return t('time.justNow');
+  if (m < 60) return t('time.minutesAgo', { n: m });
   const hh = Math.round(m / 60);
-  return hh < 24 ? `vor ${hh} Std.` : new Date(ts).toLocaleDateString('de-DE');
+  return hh < 24 ? t('time.hoursAgo', { n: hh }) : new Date(ts).toLocaleDateString(locale());
 }

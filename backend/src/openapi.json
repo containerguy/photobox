@@ -3,7 +3,7 @@
   "info": {
     "title": "Fotobox API",
     "version": "1.0.0",
-    "description": "Gäste und Box-Tablets authentifizieren sich mit 'Authorization: Device <token>'. Admin/Helfer per Session-Cookie nach Anmeldung über Entra ID; ändernde Admin-Anfragen brauchen den Header 'X-Fotobox: 1'."
+    "description": "Guests and box tablets authenticate with 'Authorization: Device <token>'. Admins/helpers use a session cookie after signing in via Entra ID; changing admin requests need the header 'X-Fotobox: 1'."
   },
   "servers": [
     {
@@ -27,7 +27,7 @@
   "paths": {
     "/info": {
       "get": {
-        "summary": "Party, Limits, angemeldetes Gerät/Benutzer",
+        "summary": "Party, limits, signed-in device/user",
         "security": [],
         "responses": {
           "200": {
@@ -38,18 +38,18 @@
     },
     "/legal": {
       "get": {
-        "summary": "Impressum und Datenschutzerklärung als Text (Zeilen mit „# “ sind Überschriften)",
+        "summary": "Legal notice and privacy policy as text (lines starting with \"# \" are headings). Query lang=de|en",
         "security": [],
         "responses": {
           "200": {
-            "description": "OK: impressum, datenschutz, datenschutzIsTemplate"
+            "description": "OK: impressum (legal notice), datenschutz (privacy policy), datenschutzIsTemplate"
           }
         }
       }
     },
     "/devices/join": {
       "post": {
-        "summary": "Gast tritt mit Party-Code bei → Geräte-Token",
+        "summary": "Guest joins with the party code → device token",
         "security": [],
         "responses": {
           "200": {
@@ -61,13 +61,13 @@
             "application/json": {}
           }
         },
-        "description": "Optional \"name\": freiwilliger Name des Gastes (höchstens 30 Zeichen), nur in der Verwaltung sichtbar."
+        "description": "Optional \"name\": voluntary name of the guest (at most 30 characters), only visible in the admin UI."
       }
     },
     "/devices/me/name": {
       "put": {
-        "summary": "Gast gibt sich selbst einen Namen (freiwillig, leer = entfernen)",
-        "description": "Nur für Gäste-Handys. Der Name ist nur in der Verwaltung und im Protokoll sichtbar.",
+        "summary": "Guest gives themselves a name (optional, empty = remove)",
+        "description": "Guest phones only. The name is only visible in the admin UI and the log.",
         "requestBody": {
           "content": {
             "application/json": {}
@@ -82,7 +82,7 @@
     },
     "/devices/pair": {
       "post": {
-        "summary": "Box-Tablet mit Kopplungscode koppeln → Geräte-Token",
+        "summary": "Pair a box tablet with a pairing code → device token",
         "security": [],
         "responses": {
           "200": {
@@ -98,7 +98,7 @@
     },
     "/photos": {
       "post": {
-        "summary": "Foto hochladen (JPEG/PNG/WebP, max. 15 MB). Metadaten werden entfernt. Design und Format des Abzugs optional.",
+        "summary": "Upload a photo (JPEG/PNG/WebP, max. 15 MB). Metadata is removed. Design and orientation of the print are optional.",
         "security": [
           {
             "device": []
@@ -121,7 +121,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Design des Abzugs, siehe layout.designs in /info"
+            "description": "Design of the print, see layout.designs in /info"
           },
           {
             "name": "o",
@@ -133,14 +133,14 @@
                 "hoch"
               ]
             },
-            "description": "Format. Fehlt es, entscheidet das Seitenverhältnis des Fotos."
+            "description": "Orientation (quer = landscape, hoch = portrait). If missing, the aspect ratio of the photo decides."
           }
         ]
       }
     },
     "/photos/{id}": {
       "get": {
-        "summary": "Eigenes Foto mit signierten Links",
+        "summary": "Own photo with signed links",
         "security": [
           {
             "device": []
@@ -155,7 +155,7 @@
     },
     "/photos/{id}/layout": {
       "patch": {
-        "summary": "Design, Format und Ausschnitt des Abzugs ändern. cx/cy = Mitte des Ausschnitts (0 bis 1), zoom = 1 bis 4.",
+        "summary": "Change design, orientation and crop of the print. cx/cy = center of the crop (0 to 1), zoom = 1 to 4.",
         "security": [
           {
             "device": []
@@ -193,14 +193,14 @@
         },
         "responses": {
           "200": {
-            "description": "Foto mit neuen signierten Links"
+            "description": "Photo with new signed links"
           }
         }
       }
     },
     "/designs/{id}/overlay.png": {
       "get": {
-        "summary": "Banner oder Rahmen eines Designs als PNG (durchsichtig, wo das Foto liegt). t = party (Name + Datum) oder datum",
+        "summary": "Banner or frame of a design as PNG (transparent where the photo goes). t = party (name + date) or datum (date only)",
         "parameters": [
           {
             "name": "o",
@@ -223,7 +223,7 @@
     },
     "/photos/{id}/print": {
       "post": {
-        "summary": "Druck anfordern {copies}",
+        "summary": "Request a print {copies}",
         "security": [
           {
             "device": []
@@ -243,7 +243,7 @@
     },
     "/print-jobs/{id}": {
       "get": {
-        "summary": "Status und Platz in der Warteschlange",
+        "summary": "Status and position in the queue",
         "security": [
           {
             "device": []
@@ -258,7 +258,7 @@
     },
     "/photos/{id}/mail": {
       "post": {
-        "summary": "Per Mail senden {recipients: [..]}",
+        "summary": "Send by mail {recipients: [..]}",
         "security": [
           {
             "device": []
@@ -278,7 +278,7 @@
     },
     "/photos/{id}/share": {
       "post": {
-        "summary": "QR-Code + Link zum Herunterladen (15 min)",
+        "summary": "QR code + download link (15 min)",
         "security": [
           {
             "device": []
@@ -293,7 +293,7 @@
     },
     "/share/{id}": {
       "get": {
-        "summary": "Foto über QR-Link abrufen (exp, sig)",
+        "summary": "Fetch a photo via QR link (exp, sig)",
         "security": [],
         "responses": {
           "200": {
@@ -304,7 +304,7 @@
     },
     "/files/{id}/{variant}": {
       "get": {
-        "summary": "Bilddatei (print|thumb|orig), signiert oder als Admin",
+        "summary": "Image file (print|thumb|orig), signed or as admin",
         "security": [],
         "responses": {
           "200": {
@@ -315,7 +315,7 @@
     },
     "/auth/login": {
       "get": {
-        "summary": "Weiterleitung zu Microsoft Entra ID (PKCE)",
+        "summary": "Redirect to Microsoft Entra ID (PKCE)",
         "security": [],
         "responses": {
           "200": {
@@ -326,7 +326,7 @@
     },
     "/auth/callback": {
       "get": {
-        "summary": "Rücksprung von Entra ID",
+        "summary": "Callback from Entra ID",
         "security": [],
         "responses": {
           "200": {
@@ -337,7 +337,7 @@
     },
     "/auth/logout": {
       "post": {
-        "summary": "Abmelden",
+        "summary": "Sign out",
         "security": [
           {
             "session": []
@@ -352,7 +352,7 @@
     },
     "/auth/emergency": {
       "post": {
-        "summary": "Notfall-Admin (nur Heimnetz)",
+        "summary": "Emergency admin (home network only)",
         "security": [],
         "responses": {
           "200": {
@@ -368,7 +368,7 @@
     },
     "/auth/me": {
       "get": {
-        "summary": "Angemeldeter Benutzer",
+        "summary": "Signed-in user",
         "security": [
           {
             "session": []
@@ -383,7 +383,7 @@
     },
     "/admin/stats": {
       "get": {
-        "summary": "Übersicht (Admin, Helfer)",
+        "summary": "Overview (admin, helper)",
         "security": [
           {
             "session": []
@@ -398,7 +398,7 @@
     },
     "/admin/parties": {
       "get": {
-        "summary": "Partys",
+        "summary": "Parties",
         "security": [
           {
             "session": []
@@ -411,7 +411,7 @@
         }
       },
       "post": {
-        "summary": "Neue Party anlegen und aktivieren",
+        "summary": "Create and activate a new party",
         "security": [
           {
             "session": []
@@ -431,7 +431,7 @@
     },
     "/admin/parties/{id}": {
       "patch": {
-        "summary": "Party ändern (Name, Datum, Zeitfenster, Gäste-Zugang, aktiv)",
+        "summary": "Change a party (name, date, time window, guest access, active)",
         "security": [
           {
             "session": []
@@ -451,7 +451,7 @@
     },
     "/admin/parties/{id}/rotate-code": {
       "post": {
-        "summary": "Neuen Party-Code erzeugen",
+        "summary": "Create a new party code",
         "security": [
           {
             "session": []
@@ -466,7 +466,7 @@
     },
     "/admin/parties/{id}/poster": {
       "get": {
-        "summary": "QR-Aushang (WLAN + App)",
+        "summary": "QR poster (Wi-Fi + app)",
         "security": [
           {
             "session": []
@@ -481,7 +481,7 @@
     },
     "/admin/photos": {
       "get": {
-        "summary": "Fotos mit Filtern (Admin, Helfer)",
+        "summary": "Photos with filters (admin, helper)",
         "security": [
           {
             "session": []
@@ -496,7 +496,7 @@
     },
     "/admin/photos/{id}": {
       "get": {
-        "summary": "Fotodetails mit Verlauf",
+        "summary": "Photo details with history",
         "security": [
           {
             "session": []
@@ -509,7 +509,7 @@
         }
       },
       "delete": {
-        "summary": "Foto löschen",
+        "summary": "Delete a photo",
         "security": [
           {
             "session": []
@@ -524,8 +524,8 @@
     },
     "/admin/photos/{id}/layout": {
       "patch": {
-        "summary": "Banner eines gespeicherten Fotos ändern oder entfernen (Admin)",
-        "description": "design (auch \"ohne\"), orientation (quer|hoch), text (party|datum), cx, cy, zoom. Der Abzug wird aus dem Original neu erzeugt.",
+        "summary": "Change or remove the banner of a saved photo (admin)",
+        "description": "design (also \"ohne\" = none), orientation (quer|hoch), text (party|datum), cx, cy, zoom. The print is re-rendered from the original.",
         "security": [
           {
             "session": []
@@ -545,7 +545,7 @@
     },
     "/admin/photos/{id}/reprint": {
       "post": {
-        "summary": "Nachdruck (Admin, Helfer)",
+        "summary": "Reprint (admin, helper)",
         "security": [
           {
             "session": []
@@ -565,7 +565,7 @@
     },
     "/admin/photos/{id}/mail": {
       "post": {
-        "summary": "Foto per Mail senden",
+        "summary": "Send a photo by mail",
         "security": [
           {
             "session": []
@@ -585,7 +585,7 @@
     },
     "/admin/photos-export.zip": {
       "get": {
-        "summary": "Alle Fotos einer Party als ZIP",
+        "summary": "All photos of a party as ZIP",
         "security": [
           {
             "session": []
@@ -600,7 +600,7 @@
     },
     "/admin/log": {
       "get": {
-        "summary": "Protokoll (q, action, limit, offset)",
+        "summary": "Log (q, action, limit, offset)",
         "security": [
           {
             "session": []
@@ -615,7 +615,7 @@
     },
     "/admin/log.csv": {
       "get": {
-        "summary": "Protokoll als CSV",
+        "summary": "Log as CSV",
         "security": [
           {
             "session": []
@@ -630,7 +630,7 @@
     },
     "/admin/devices": {
       "get": {
-        "summary": "Geräte",
+        "summary": "Devices",
         "security": [
           {
             "session": []
@@ -645,7 +645,7 @@
     },
     "/admin/devices/{id}": {
       "patch": {
-        "summary": "Umbenennen, sperren, Limits zurücksetzen",
+        "summary": "Rename, block, reset limits",
         "security": [
           {
             "session": []
@@ -665,7 +665,7 @@
     },
     "/admin/pairing-codes": {
       "post": {
-        "summary": "Kopplungscode für Box (10 min)",
+        "summary": "Pairing code for a box (10 min)",
         "security": [
           {
             "session": []
@@ -680,7 +680,7 @@
     },
     "/admin/printers": {
       "get": {
-        "summary": "CUPS-Drucker",
+        "summary": "CUPS printers",
         "security": [
           {
             "session": []
@@ -693,7 +693,7 @@
         }
       },
       "post": {
-        "summary": "Drucker hinzufügen {name, uri, model}",
+        "summary": "Add a printer {name, uri, model}",
         "security": [
           {
             "session": []
@@ -713,7 +713,7 @@
     },
     "/admin/printers/ipp/{id}": {
       "put": {
-        "summary": "Drucker ändern. Body: name, host, media, scaling, setCapacity, cassetteCapacity",
+        "summary": "Change a printer. Body: name, host, media, scaling, setCapacity, cassetteCapacity",
         "security": [
           {
             "session": []
@@ -726,7 +726,7 @@
         }
       },
       "delete": {
-        "summary": "Drucker entfernen (nicht den aktiven)",
+        "summary": "Remove a printer (not the active one)",
         "security": [
           {
             "session": []
@@ -741,7 +741,7 @@
     },
     "/admin/printers/ipp/{id}/activate": {
       "post": {
-        "summary": "Als Fotobox-Drucker wählen",
+        "summary": "Choose as Fotobox printer",
         "security": [
           {
             "session": []
@@ -756,7 +756,7 @@
     },
     "/admin/printers/discover": {
       "get": {
-        "summary": "Geräte und Treiber suchen",
+        "summary": "Search devices and drivers",
         "security": [
           {
             "session": []
@@ -771,7 +771,7 @@
     },
     "/admin/printers/{name}": {
       "delete": {
-        "summary": "Drucker entfernen",
+        "summary": "Remove a printer",
         "security": [
           {
             "session": []
@@ -786,7 +786,7 @@
     },
     "/admin/printers/{name}/activate": {
       "post": {
-        "summary": "Als Fotobox-Drucker nutzen",
+        "summary": "Use as Fotobox printer",
         "security": [
           {
             "session": []
@@ -801,7 +801,7 @@
     },
     "/admin/printers/{name}/enable": {
       "post": {
-        "summary": "Drucker wieder aktivieren (cupsenable)",
+        "summary": "Re-enable a printer (cupsenable)",
         "security": [
           {
             "session": []
@@ -816,7 +816,7 @@
     },
     "/admin/printers/test": {
       "post": {
-        "summary": "Testdruck",
+        "summary": "Test print",
         "security": [
           {
             "session": []
@@ -831,7 +831,7 @@
     },
     "/admin/printing/pause": {
       "post": {
-        "summary": "Druck pausieren/fortsetzen {paused}",
+        "summary": "Pause/resume printing {paused}",
         "security": [
           {
             "session": []
@@ -851,7 +851,7 @@
     },
     "/admin/print-jobs": {
       "get": {
-        "summary": "Druckwarteschlange (Admin, Helfer)",
+        "summary": "Print queue (admin, helper)",
         "security": [
           {
             "session": []
@@ -866,7 +866,7 @@
     },
     "/admin/print-jobs/{id}/approve": {
       "post": {
-        "summary": "Gäste-Druck freigeben",
+        "summary": "Approve a guest print",
         "security": [
           {
             "session": []
@@ -881,7 +881,7 @@
     },
     "/admin/print-jobs/{id}/cancel": {
       "post": {
-        "summary": "Druckauftrag abbrechen",
+        "summary": "Cancel a print job",
         "security": [
           {
             "session": []
@@ -896,7 +896,7 @@
     },
     "/admin/settings": {
       "get": {
-        "summary": "Einstellungen",
+        "summary": "Settings",
         "security": [
           {
             "session": []
@@ -909,7 +909,7 @@
         }
       },
       "put": {
-        "summary": "Einstellungen ändern",
+        "summary": "Change settings",
         "security": [
           {
             "session": []
@@ -929,7 +929,7 @@
     },
     "/admin/mail/test": {
       "post": {
-        "summary": "Testmail senden {to}",
+        "summary": "Send a test mail {to, lang}",
         "security": [
           {
             "session": []
@@ -949,20 +949,20 @@
     },
     "/health": {
       "get": {
-        "summary": "Zustand für Überwachung und HEALTHCHECK (ohne Anmeldung)",
+        "summary": "State for monitoring and HEALTHCHECK (no sign-in)",
         "responses": {
           "200": {
             "description": "status, uptimeSeconds, printer {configured, reachable, state, problems[]}, mailReady"
           },
           "503": {
-            "description": "Datenbank nicht erreichbar"
+            "description": "Database not reachable"
           }
         }
       }
     },
     "/admin/printers/ipp": {
       "post": {
-        "summary": "SELPHY im WLAN einrichten (Admin). Body: { host } als IP oder ipp://-Adresse",
+        "summary": "Set up a network printer (admin). Body: { host } as IP or ipp:// address",
         "responses": {
           "200": {
             "description": "ok, pageSize"
@@ -972,17 +972,17 @@
     },
     "/admin/supplies/reset": {
       "post": {
-        "summary": "Zähler für Papier und Farbband zurücksetzen (Admin). Body: { what: 'set' | 'kassette' }",
+        "summary": "Reset the paper and ink counters (admin). Body: { what: 'set' | 'kassette' (cassette only) }",
         "responses": {
           "200": {
-            "description": "Neue Zählerstände"
+            "description": "New counter values"
           }
         }
       }
     },
     "/admin/nextcloud": {
       "get": {
-        "summary": "Nextcloud-Sicherung: Einstellungen (ohne Passwörter) und Stand",
+        "summary": "Nextcloud backup: settings (without passwords) and status",
         "security": [
           {
             "session": []
@@ -995,7 +995,7 @@
         }
       },
       "put": {
-        "summary": "Nextcloud-Sicherung einstellen",
+        "summary": "Configure the Nextcloud backup",
         "security": [
           {
             "session": []
@@ -1006,7 +1006,7 @@
             "description": "OK"
           }
         },
-        "description": "enabled, mode (user|share), url, user, pass, folder, dayFolders, shareUrl, sharePass. Leeres Passwort = unverändert.",
+        "description": "enabled, mode (user|share), url, user, pass, folder, dayFolders, shareUrl, sharePass. Empty password = unchanged.",
         "requestBody": {
           "content": {
             "application/json": {}
@@ -1016,7 +1016,7 @@
     },
     "/admin/nextcloud/test": {
       "post": {
-        "summary": "Anmeldung bzw. Freigabelink testen",
+        "summary": "Test the credentials or the share link",
         "security": [
           {
             "session": []
@@ -1031,7 +1031,7 @@
     },
     "/admin/nextcloud/folders": {
       "get": {
-        "summary": "Ordner in der Nextcloud auflisten (Parameter path)",
+        "summary": "List folders in the Nextcloud (parameter path)",
         "security": [
           {
             "session": []
@@ -1046,7 +1046,7 @@
     },
     "/admin/nextcloud/retry": {
       "post": {
-        "summary": "Wartende und fehlgeschlagene Uploads sofort erneut versuchen",
+        "summary": "Retry waiting and failed uploads right away",
         "security": [
           {
             "session": []
@@ -1061,7 +1061,7 @@
     },
     "/admin/nextcloud/backfill": {
       "post": {
-        "summary": "Alle vorhandenen Fotos zum Hochladen einreihen",
+        "summary": "Queue all existing photos for upload",
         "security": [
           {
             "session": []
@@ -1076,7 +1076,7 @@
     },
     "/admin/fixed-code": {
       "put": {
-        "summary": "Festen Code ein- oder ausschalten (Body: enabled). Er führt immer zur aktiven Party",
+        "summary": "Switch the fixed code on or off (body: enabled). It always leads to the active party",
         "security": [
           {
             "session": []
@@ -1091,7 +1091,7 @@
     },
     "/admin/fixed-code/rotate": {
       "post": {
-        "summary": "Neuen festen Code erzeugen, der alte wird ungültig",
+        "summary": "Create a new fixed code, the old one becomes invalid",
         "security": [
           {
             "session": []

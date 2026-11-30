@@ -1,5 +1,5 @@
 'use strict';
-// Die Box-Ansicht lässt sich abschalten: gekoppelte Tablets dürfen dann nichts mehr auslösen, Gäste schon.
+// The box view can be switched off: paired tablets may then not trigger anything, guests still can.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -20,13 +20,13 @@ function call(device, user) {
 const box = { id: 'b1', kind: 'box', blocked: 0 };
 const gast = () => ({ id: 'g1', kind: 'gast', blocked: 0, party_id: activeParty().id });
 
-test('Box-Ansicht an: Tablet und Gast dürfen', () => {
-  assert.strictEqual(settings.get('boxEnabled'), true, 'Standard ist an');
+test('Box view on: tablet and guest are allowed', () => {
+  assert.strictEqual(settings.get('boxEnabled'), true, 'on by default');
   assert.ok(call(box).next);
   assert.ok(call(gast()).next);
 });
 
-test('Box-Ansicht aus: Tablet wird abgewiesen, Gast und Verwaltung nicht', () => {
+test('Box view off: tablet is refused, guest and admin are not', () => {
   settings.update({ boxEnabled: false });
   const r = call(box);
   assert.deepStrictEqual([r.next, r.status, r.body.code], [false, 403, 'box_off']);

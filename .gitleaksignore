@@ -1,8 +1,8 @@
-# Bekannte Falschmeldungen der Geheimnis-Prüfung. Jede Zeile gilt für genau eine Stelle in genau einem Commit.
+# Known false positives of the secret scan. Each line applies to exactly one place in exactly one commit.
 #
-# Erfundener Freigabe-Code "AbCd…" in einem Test (backend/test/nextcloud.test.js) im alten Branch "nextcloud".
-# Kein echtes Geheimnis: Der Code gehört zu keiner Nextcloud und wurde im gemergten Stand ersetzt.
-# Die Prüfung liest alle Branches, deshalb schlägt sie auf den alten Commit an.
-# Sobald der Branch "nextcloud" gelöscht ist, können diese beiden Zeilen wieder weg.
+# Made-up share code "AbCd…" in a test (backend/test/nextcloud.test.js) on the old branch "nextcloud".
+# Not a real secret: the code belongs to no Nextcloud and was replaced in the merged state.
+# The scan reads all branches, which is why it flags the old commit.
+# Once the branch "nextcloud" is deleted, these two lines can go.
 08bac7d69ea71c57f88d6fcb6102818629deb0ea:backend/test/nextcloud.test.js:generic-api-key:95
 08bac7d69ea71c57f88d6fcb6102818629deb0ea:backend/test/nextcloud.test.js:generic-api-key:96

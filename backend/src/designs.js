@@ -1,13 +1,14 @@
 'use strict';
-// Designs für den Abzug: Banner unten (oder Rahmen), je für Querformat und Hochformat.
-// Ein Design liefert die Fläche fürs Foto und eine SVG-Ebene, die über das Foto gelegt wird.
-// Dieselbe SVG-Ebene zeigt die Web-UI schon über dem Kamerabild, damit der Ausschnitt vorher stimmt.
+// Designs for the print: banner at the bottom (or a frame), each for landscape and portrait.
+// A design provides the area for the photo and an SVG layer that is placed over the photo.
+// The web UI shows the same SVG layer over the camera picture, so the crop is right beforehand.
+// Ids ('klassisch', 'quer', 'hoch', ...) are stored with each photo and stay as they are; names are translated in the web UI.
 
-// Postkarte 100 x 148 mm bei 300 dpi. Genau diese Größe erwartet der SELPHY für randlosen Druck.
+// Postcard 100 x 148 mm at 300 dpi. The SELPHY expects exactly this size for borderless printing.
 const SIZES = { quer: { w: 1872, h: 1248 }, hoch: { w: 1248, h: 1872 } };
 const ORIENTATIONS = Object.keys(SIZES);
 
-// Schriften aus backend/fonts (freie Lizenzen). k = mittlere Zeichenbreite als Anteil der Schriftgröße, großzügig geschätzt.
+// Fonts from backend/fonts (free licenses). k = average character width as a share of the font size, estimated generously.
 const FALLBACK = 'DejaVu Sans, Arial, Helvetica, sans-serif';
 const font = (family, weight, k) => ({ family: `${family}, ${FALLBACK}`, weight, k });
 const FONTS = {
@@ -27,18 +28,18 @@ function escapeXml(s) {
   return String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 }
 
-// Fester Pseudozufall: dasselbe Design sieht immer gleich aus (Vorschau = Abzug).
+// Fixed pseudo-randomness: the same design always looks the same (preview = print).
 function rng(seed) {
   let x = seed >>> 0;
   return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
 }
 
-// Schriftgröße so wählen, dass der Text sicher in die Breite passt
+// Choose the font size so the text safely fits the width
 function fit(text, width, base, f, spacing = 0) {
   const len = Math.max(1, [...String(text)].length);
   return Math.max(24, Math.min(base, Math.floor((width - len * spacing) / (len * f.k))));
 }
-// Halbe Breite des Textes: so viel Platz halten Verzierungen in der Mitte frei
+// Half the width of the text: decorations keep this much space free in the middle
 const halfWidth = (text, size, f, pad) => ([...String(text)].length * size * f.k) / 2 + pad;
 
 function label(text, { x, y, size, fill, f, spacing = 0 }) {
@@ -85,7 +86,7 @@ function bat(cx, cy, s, fill) {
   return `<path transform="translate(${cx} ${cy}) scale(${s / 40})" d="M0 -6 L4 -12 L6 -5 C 14 -14 30 -12 40 -2 C 32 -4 28 0 26 6 C 22 0 16 0 13 6 C 10 2 4 4 0 12 C -4 4 -10 2 -13 6 C -16 0 -22 0 -26 6 C -28 0 -32 -4 -40 -2 C -30 -12 -14 -14 -6 -5 L-4 -12 Z" fill="${fill}"/>`;
 }
 
-// Standardaufbau: Foto oben, Banner unten über die ganze Breite
+// Standard layout: photo on top, banner at the bottom across the full width
 function band({ heights, bg, draw }) {
   return {
     rect(o) {
@@ -105,23 +106,23 @@ const H = { quer: 150, hoch: 170 };
 
 const DESIGNS = [
   {
-    id: 'klassisch', name: 'Klassisch', group: 'Schlicht',
+    id: 'klassisch', name: 'Classic', group: 'Simple',
     ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, cy, text }) => label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 66, FONTS.poppins), fill: '#222222', f: FONTS.poppins }) }),
   },
   {
-    id: 'ohne', name: 'Ohne Banner', group: 'Schlicht',
+    id: 'ohne', name: 'No banner', group: 'Simple',
     rect(o) { const { w, h } = SIZES[o]; return { x: 0, y: 0, w, h }; },
     svg() { return ''; },
   },
   {
-    id: 'dunkel', name: 'Dunkel', group: 'Modern',
+    id: 'dunkel', name: 'Dark', group: 'Modern',
     ...band({ heights: H, bg: '#111111', draw: ({ w, cy, text }) => {
       const t = text.toUpperCase();
       return label(t, { x: w / 2, y: cy, size: fit(t, w - 200, 48, FONTS.montserrat, 8), fill: '#FFFFFF', f: FONTS.montserrat, spacing: 8 });
     } }),
   },
   {
-    id: 'linie', name: 'Feine Linie', group: 'Modern',
+    id: 'linie', name: 'Fine line', group: 'Modern',
     ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, top, cy, text }) => {
       const t = text.toUpperCase();
       return `<rect x="${w / 2 - 60}" y="${top + 26}" width="120" height="6" rx="3" fill="#E0457B"/>` +
@@ -129,13 +130,13 @@ const DESIGNS = [
     } }),
   },
   {
-    id: 'verlauf', name: 'Farbverlauf', group: 'Modern',
+    id: 'verlauf', name: 'Gradient', group: 'Modern',
     ...band({ heights: H, bg: 'url(#g-verlauf)', draw: ({ w, cy, text }) =>
       '<defs><linearGradient id="g-verlauf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E0457B"/><stop offset="1" stop-color="#FF9F43"/></linearGradient></defs>' +
       label(text, { x: w / 2, y: cy, size: fit(text, w - 160, 64, FONTS.poppinsBold), fill: '#FFFFFF', f: FONTS.poppinsBold }) }),
   },
   {
-    id: 'polaroid', name: 'Sofortbild', group: 'Modern',
+    id: 'polaroid', name: 'Instant photo', group: 'Modern',
     rect(o) {
       const { w, h } = SIZES[o];
       const m = 48, b = o === 'quer' ? 190 : 230;
@@ -150,7 +151,7 @@ const DESIGNS = [
     },
   },
   {
-    id: 'geburtstag', name: 'Geburtstag', group: 'Anlass',
+    id: 'geburtstag', name: 'Birthday', group: 'Occasion',
     ...band({ heights: H, bg: '#FFFFFF', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(7);
       const colors = ['#E0457B', '#FFB703', '#3A86FF', '#06D6A0', '#8338EC'];
@@ -160,7 +161,7 @@ const DESIGNS = [
       for (let i = 0; i < 70; i++) {
         const x = rnd() * w, y = top + 10 + rnd() * (bh - 20), c = colors[Math.floor(rnd() * colors.length)], r = 6 + rnd() * 9, rot = Math.floor(rnd() * 180);
         const round = rnd() > 0.5;
-        if (Math.abs(x - w / 2) < half) continue; // Text bleibt frei
+        if (Math.abs(x - w / 2) < half) continue; // keep the text free
         s += round ? `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(0)}" fill="${c}"/>`
           : `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(r * 2.2).toFixed(0)}" height="${(r * 0.9).toFixed(0)}" rx="3" fill="${c}" transform="rotate(${rot} ${x.toFixed(0)} ${y.toFixed(0)})"/>`;
       }
@@ -168,7 +169,7 @@ const DESIGNS = [
     } }),
   },
   {
-    id: 'hochzeit', name: 'Hochzeit', group: 'Anlass',
+    id: 'hochzeit', name: 'Wedding', group: 'Occasion',
     ...band({ heights: H, bg: '#FBF6EE', draw: ({ w, top, cy, text }) => {
       const size = fit(text, w * 0.76, 92, FONTS.greatVibes);
       const half = halfWidth(text, size, FONTS.greatVibes, 70);
@@ -178,7 +179,7 @@ const DESIGNS = [
     } }),
   },
   {
-    id: 'weihnachten', name: 'Weihnachten', group: 'Anlass',
+    id: 'weihnachten', name: 'Christmas', group: 'Occasion',
     ...band({ heights: H, bg: '#14452F', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(24);
       const size = fit(text, w * 0.72, 80, FONTS.christmas);
@@ -193,7 +194,7 @@ const DESIGNS = [
     } }),
   },
   {
-    id: 'silvester', name: 'Silvester', group: 'Anlass',
+    id: 'silvester', name: "New Year's Eve", group: 'Occasion',
     ...band({ heights: H, bg: '#0E1530', draw: ({ w, top, bh, cy, text }) => {
       const rnd = rng(31);
       const size = fit(text, w * 0.72, 62, FONTS.limelight);
@@ -208,7 +209,7 @@ const DESIGNS = [
     } }),
   },
   {
-    id: 'halloween', name: 'Halloween', group: 'Anlass',
+    id: 'halloween', name: 'Halloween', group: 'Occasion',
     ...band({ heights: H, bg: '#15101C', draw: ({ w, top, bh, cy, text }) => {
       const size = fit(text, w * 0.64, 84, FONTS.creepster);
       const half = halfWidth(text, size, FONTS.creepster, 30);
@@ -224,15 +225,15 @@ const BY_ID = new Map(DESIGNS.map((d) => [d.id, d]));
 const get = (id) => BY_ID.get(String(id)) || null;
 const validOrientation = (o) => ORIENTATIONS.includes(o);
 
-// Ganze Ebene für den Abzug (durchsichtig, wo das Foto liegt)
+// Whole layer for the print (transparent where the photo is)
 function overlaySvg(id, orientation, text) {
   const d = get(id);
-  if (!d || !validOrientation(orientation)) throw new Error('Unbekanntes Design');
+  if (!d || !validOrientation(orientation)) throw new Error('Unknown design');
   const { w, h } = SIZES[orientation];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${d.svg(orientation, String(text || '').slice(0, 80))}</svg>`;
 }
 
-// Für die Web-UI: Fläche des Fotos als Anteil der Abzugsfläche
+// For the web UI: area of the photo as a share of the print area
 function describe(d) {
   const rect = {};
   for (const o of ORIENTATIONS) {
@@ -243,12 +244,12 @@ function describe(d) {
   return { id: d.id, name: d.name, group: d.group, rect };
 }
 
-// Einstellungen auswerten: welche Designs sind erlaubt, was ist voreingestellt
+// Evaluate the settings: which designs are allowed, what is the default
 function resolve(s) {
   const wanted = Array.isArray(s.designs) ? s.designs.filter((id) => BY_ID.has(id)) : [];
   const enabled = wanted.length ? DESIGNS.filter((d) => wanted.includes(d.id)) : DESIGNS.slice();
   const ids = enabled.map((d) => d.id);
-  // Alte Einstellung "Leiste aus" bleibt wirksam, solange kein Design gewählt wurde
+  // The old setting "banner off" stays in effect as long as no design was chosen
   const def = ids.includes(s.defaultDesign) ? s.defaultDesign
     : s.overlay === false && ids.includes('ohne') ? 'ohne'
       : ids.includes('klassisch') ? 'klassisch' : ids[0];
@@ -257,16 +258,17 @@ function resolve(s) {
   return { enabled, ids, defaultDesign: def, orientation, defaultOrientation };
 }
 
-// Text auf dem Banner: Vorlage des Admins (Name + Datum) oder nur das Datum
+// Text on the banner: the admin's template (name + date) or the date only.
+// Placeholders: {party} = party name, {date} = date ({datum} is the older German spelling and still works).
 const TEXT_MODES = ['party', 'datum'];
 function bannerText(template, party, mode = 'party') {
   if (!party) return '';
   if (mode === 'datum') return String(party.date_label).slice(0, 80);
-  const t = String(template || '').trim() || '{party}  ·  {datum}';
-  return t.replace(/\{party\}/gi, party.name).replace(/\{datum\}/gi, party.date_label).slice(0, 80);
+  const t = String(template || '').trim() || '{party}  ·  {date}';
+  return t.replace(/\{party\}/gi, party.name).replace(/\{(?:date|datum)\}/gi, party.date_label).slice(0, 80);
 }
 
-// Welcher Text gilt: der Wunsch des Gastes nur, wenn der Admin die Wahl erlaubt
+// Which text applies: the guest's wish only if the admin allows the choice
 function resolveText(s, want) {
   const def = TEXT_MODES.includes(s.bannerMode) ? s.bannerMode : 'party';
   const choice = s.bannerChoice !== false;

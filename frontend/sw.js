@@ -1,7 +1,7 @@
-// Service Worker: hält nur die App-Hülle bereit, damit die Fotobox als App startet.
-// API-Aufrufe und Fotos gehen immer direkt ans Backend und werden nie zwischengespeichert.
-const CACHE = 'fotobox-v17';
-const SHELL = ['/', '/css/app.css', '/config.js', '/js/app.js', '/js/ui.js', '/js/api.js', '/js/photo.js', '/js/layout.js', '/js/theme.js',
+// Service worker: only keeps the app shell, so the Fotobox starts like an app.
+// API calls and photos always go straight to the backend and are never cached.
+const CACHE = 'fotobox-v18';
+const SHELL = ['/', '/css/app.css', '/config.js', '/js/app.js', '/js/ui.js', '/js/api.js', '/js/photo.js', '/js/layout.js', '/js/theme.js', '/js/i18n.js', '/i18n/de.json', '/i18n/en.json',
   '/js/views/start.js', '/js/views/gast.js', '/js/views/box.js', '/js/views/anmelden.js', '/js/views/foto.js', '/js/views/admin.js', '/js/views/recht.js',
   '/icons/icon-192.png'];
 
@@ -14,7 +14,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  // Erst das Netz (damit Updates sofort ankommen), sonst die gespeicherte Hülle
+  // Network first (so updates arrive right away), otherwise the stored shell
   e.respondWith(fetch(e.request).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return res;

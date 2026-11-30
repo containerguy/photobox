@@ -1,6 +1,6 @@
 'use strict';
-// Kleiner ZIP-Schreiber ohne Kompression (JPEGs sind schon komprimiert) und ohne fremde Pakete.
-// Schreibt Datei für Datei in den Antwort-Stream. Grenzen des klassischen ZIP-Formats: 4 GB, 65535 Dateien.
+// Small ZIP writer without compression (JPEGs are compressed already) and without third-party packages.
+// Writes file by file into the response stream. Limits of the classic ZIP format: 4 GB, 65535 files.
 
 const fs = require('fs');
 const zlib = require('zlib');
@@ -15,11 +15,11 @@ function dosTime(d) {
   };
 }
 const write = (out, buf) => new Promise((resolve, reject) => {
-  if (out.destroyed) return reject(new Error('Verbindung beendet'));
+  if (out.destroyed) return reject(new Error('Connection closed'));
   if (out.write(buf)) resolve(); else out.once('drain', resolve);
 });
 
-// entries: [{ name, path }]. Fehlende Dateien werden übersprungen. Liefert die Anzahl der geschriebenen Dateien.
+// entries: [{ name, path }]. Missing files are skipped. Returns the number of files written.
 async function writeZip(out, entries) {
   const central = [];
   let offset = 0;
@@ -29,13 +29,13 @@ async function writeZip(out, entries) {
     let data;
     try { data = await fs.promises.readFile(e.path); } catch { continue; }
     if (offset + data.length > MAX_BYTES) break;
-    const name = Buffer.from(String(e.name).replace(/[^\w.-]/g, '_').replace(/^\.+/, '') || 'datei');
+    const name = Buffer.from(String(e.name).replace(/[^\w.-]/g, '_').replace(/^\.+/, '') || 'file');
     const crc = zlib.crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);           // benötigte Version
-    local.writeUInt16LE(0x0800, 6);       // Namen in UTF-8
-    local.writeUInt16LE(0, 8);            // Methode: gespeichert
+    local.writeUInt16LE(20, 4);           // version needed
+    local.writeUInt16LE(0x0800, 6);       // names in UTF-8
+    local.writeUInt16LE(0, 8);            // method: stored
     local.writeUInt16LE(time, 10);
     local.writeUInt16LE(date, 12);
     local.writeUInt32LE(crc, 14);

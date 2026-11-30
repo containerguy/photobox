@@ -1,13 +1,13 @@
 'use strict';
-// Kleiner IPP-Client: fragt den Drucker direkt nach seinem Zustand (Get-Printer-Attributes).
-// So sieht die Fotobox Fehler wie "Papier leer" oder "Farbband leer", die CUPS nicht meldet.
+// Small IPP client: asks the printer directly for its state (Get-Printer-Attributes).
+// This way the Fotobox sees errors such as "out of paper" or "ink ribbon empty" that CUPS does not report.
 
 const http = require('http');
 const tls = require('tls');
 const net = require('net');
 
-// Adresse des Druckers: IP, IP:Port oder vollständige URI (ipp://192.168.1.50:631/ipp/print).
-// ipps:// steht für die verschlüsselte Verbindung (TLS), die manche Drucker verlangen.
+// Printer address: IP, IP:port or full URI (ipp://192.168.1.50:631/ipp/print).
+// ipps:// stands for the encrypted connection (TLS) that some printers require.
 const URI_RE = /^ipp:\/\/([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::(\d{1,5}))?(\/[A-Za-z0-9._\/-]{0,100})?$/;
 function normalizeUri(input) {
   let v = String(input || '').trim();
@@ -23,7 +23,7 @@ const validHost = (h) => !!normalizeUri(h);
 const printerUri = (h) => normalizeUri(h);
 const isTls = (uri) => String(uri).startsWith('ipps://');
 const toTls = (uri) => (isTls(uri) ? uri : `ipps://${String(uri).slice(6)}`);
-// Dasselbe Gerät, egal ob verschlüsselt oder nicht und ob der Standardport 631 dasteht
+// The same device, whether encrypted or not and whether the default port 631 is given
 function deviceKey(input) {
   const uri = normalizeUri(input);
   if (!uri) return null;
@@ -33,26 +33,26 @@ function deviceKey(input) {
 const sameDevice = (a, b) => { const k = deviceKey(a); return !!k && k === deviceKey(b); };
 function target(input) {
   const uri = normalizeUri(input);
-  if (!uri) throw new Error('Ungültige Druckeradresse');
+  if (!uri) throw new Error('Invalid printer address');
   const secure = isTls(uri);
   const m = URI_RE.exec(secure ? `ipp://${uri.slice(7)}` : uri);
   return { uri, tls: secure, hostname: m[1], port: m[3] ? parseInt(m[3], 10) : 631, path: m[4] };
 }
 
-// Drucker haben selbst ausgestellte Zertifikate. Statt einer Zertifizierungsstelle zu vertrauen, merkt sich die
-// Fotobox beim ersten Kontakt den Fingerabdruck des Zertifikats und lässt danach nur noch genau dieses zu.
+// Printers have self-signed certificates. Instead of trusting a certificate authority, the Fotobox remembers
+// the certificate fingerprint at the first contact and from then on accepts only exactly that one.
 let pinLookup = () => null;
 const setPinLookup = (fn) => { pinLookup = fn; };
 
-// Baut die TLS-Verbindung auf und prüft das Zertifikat, bevor irgendetwas gesendet wird.
+// Opens the TLS connection and checks the certificate before anything is sent.
 function tlsConnect(t, timeout) {
   return new Promise((resolve, reject) => {
-    // Die Kette lässt sich bei einem selbst ausgestellten Zertifikat nicht prüfen. Geprüft wird der gemerkte Fingerabdruck.
-    // Die Prüfung gegen Zertifizierungsstellen ist hier bewusst aus. An ihre Stelle tritt gleich darunter der Vergleich
-    // mit dem gemerkten Fingerabdruck. Ungeschützt ist nur der allererste Kontakt, wie bei SSH.
+    // The chain of a self-signed certificate cannot be verified. The remembered fingerprint is checked instead.
+    // Verification against certificate authorities is deliberately off here. It is replaced right below by the
+    // comparison with the remembered fingerprint. Only the very first contact is unprotected, as with SSH.
     // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
     const sock = tls.connect({ host: t.hostname, port: t.port, servername: net.isIP(t.hostname) ? undefined : t.hostname, rejectUnauthorized: false });
-    const timer = setTimeout(() => sock.destroy(new Error('Drucker antwortet nicht')), timeout);
+    const timer = setTimeout(() => sock.destroy(new Error('Printer does not answer')), timeout);
     sock.once('error', (e) => { clearTimeout(timer); reject(e); });
     sock.once('secureConnect', () => {
       clearTimeout(timer);
@@ -60,7 +60,7 @@ function tlsConnect(t, timeout) {
       const fingerprint = cert && cert.fingerprint256 ? String(cert.fingerprint256).toUpperCase() : '';
       const expected = pinLookup(t.uri);
       if (!fingerprint || (expected && expected !== fingerprint)) {
-        const err = new Error(fingerprint ? 'Das Zertifikat des Druckers hat sich geändert. Wenn das beabsichtigt war, in der Verwaltung beim Drucker „Neues Zertifikat übernehmen“ wählen.' : 'Der Drucker hat kein Zertifikat geliefert');
+        const err = new Error(fingerprint ? 'The certificate of the printer has changed. If that was intended, choose "Accept new certificate" for the printer in the admin UI.' : 'The printer did not provide a certificate');
         err.code = 'TLS_PIN';
         sock.destroy();
         return reject(err);
@@ -85,7 +85,7 @@ function attr(tag, name, value) {
   v.copy(b, 5 + n.length);
   return b;
 }
-// Mehrere Werte: der Name steht nur beim ersten
+// Several values: the name is only on the first one
 const attrs = (tag, name, values) => values.map((v, i) => attr(tag, i === 0 ? name : '', v));
 
 let requestId = 0;
@@ -94,7 +94,7 @@ function buildRequest(op, uri, opAttrs = [], jobAttrs = [], data = null) {
   head.writeUInt16BE(0x0200, 0); // IPP 2.0
   head.writeUInt16BE(op, 2);
   head.writeUInt32BE((requestId = (requestId % 0x7fffffff) + 1), 4);
-  head.writeUInt8(0x01, 8); // Operation-Attribute
+  head.writeUInt8(0x01, 8); // operation attributes
   const parts = [head, attr(TAG.charset, 'attributes-charset', 'utf-8'), attr(TAG.lang, 'attributes-natural-language', 'en'), attr(TAG.uri, 'printer-uri', uri), ...opAttrs];
   if (jobAttrs.length) parts.push(Buffer.from([0x02]), ...jobAttrs);
   parts.push(Buffer.from([0x03]));
@@ -102,16 +102,16 @@ function buildRequest(op, uri, opAttrs = [], jobAttrs = [], data = null) {
   return Buffer.concat(parts);
 }
 
-// Antwort lesen: Name -> Liste der Werte
+// Read a response: name -> list of values
 function parseResponse(buf) {
-  if (buf.length < 9) throw new Error('Antwort zu kurz');
+  if (buf.length < 9) throw new Error('Response too short');
   const out = { statusCode: buf.readUInt16BE(2), attrs: {} };
   let i = 8;
   let last = null;
   while (i < buf.length) {
     const tag = buf.readUInt8(i); i += 1;
     if (tag === 0x03) break;
-    if (tag < 0x10) continue; // Gruppenanfang
+    if (tag < 0x10) continue; // start of a group
     if (i + 2 > buf.length) break;
     const nl = buf.readUInt16BE(i); i += 2;
     const name = buf.toString('utf8', i, i + nl); i += nl;
@@ -122,7 +122,7 @@ function parseResponse(buf) {
     if ((tag === TAG.int || tag === TAG.enum) && vl === 4) value = raw.readInt32BE(0);
     else if (tag === TAG.bool) value = raw[0] === 1;
     else if (tag === 0x33 && vl === 8) value = { min: raw.readInt32BE(0), max: raw.readInt32BE(4) }; // rangeOfInteger
-    else if (tag === 0x34 || tag === 0x37 || tag === 0x4a) continue; // Collections werden nicht gebraucht
+    else if (tag === 0x34 || tag === 0x37 || tag === 0x4a) continue; // collections are not needed
     else value = raw.toString('utf8');
     const key = name || last;
     if (!key) continue;
@@ -137,22 +137,22 @@ async function send(input, body, timeout = 8000) {
   const secure = t.tls ? await tlsConnect(t, Math.min(timeout, 8000)) : null;
   return new Promise((resolve, reject) => {
     const opts = { hostname: t.hostname, port: t.port, path: t.path, method: 'POST', timeout, headers: { 'Content-Type': 'application/ipp', 'Content-Length': body.length, Connection: 'close' } };
-    // Die geprüfte TLS-Verbindung wird direkt benutzt. Ohne "agent" nimmt Node dafür createConnection.
+    // The verified TLS connection is used directly. Without "agent" Node uses createConnection for it.
     if (secure) opts.createConnection = () => secure.sock; else opts.agent = false;
     const req = http.request(opts, (res) => {
       const chunks = [];
       let size = 0;
-      res.on('data', (c) => { size += c.length; if (size > 500_000) req.destroy(new Error('Antwort zu groß')); else chunks.push(c); });
+      res.on('data', (c) => { size += c.length; if (size > 500_000) req.destroy(new Error('Response too large')); else chunks.push(c); });
       res.on('end', () => {
         if (res.statusCode !== 200) {
-          const err = new Error(res.statusCode === 426 ? 'Der Drucker verlangt eine verschlüsselte Verbindung (HTTP 426)' : `Drucker antwortet mit HTTP ${res.statusCode}`);
+          const err = new Error(res.statusCode === 426 ? 'The printer requires an encrypted connection (HTTP 426)' : `Printer answers with HTTP ${res.statusCode}`);
           err.httpStatus = res.statusCode;
           return reject(err);
         }
         try { const raw = Buffer.concat(chunks); resolve({ ...parseResponse(raw), raw, fingerprint: secure ? secure.fingerprint : null }); } catch (e) { reject(e); }
       });
     });
-    req.on('timeout', () => req.destroy(new Error('Drucker antwortet nicht')));
+    req.on('timeout', () => req.destroy(new Error('Printer does not answer')));
     req.on('error', (e) => { if (secure) secure.sock.destroy(); reject(e); });
     req.on('close', () => { if (secure) secure.sock.destroy(); });
     req.end(body);
@@ -168,10 +168,10 @@ async function queryPrinter(input, timeout, requested) {
 }
 const getPrinterAttributes = async (input, timeout = 5000, requested = STATUS_ATTRS) => (await queryPrinter(input, timeout, requested)).attrs;
 
-// Was der Drucker kann: nimmt er JPEG an, wie heißt bei ihm die Postkarte, kann er mehrere Abzüge auf einmal?
-// Zwei Formate heißen im Alltag beide "10 x 15": die Postkarte 100 x 148 mm (SELPHY) und das Fotopapier 4 x 6 Zoll,
-// also 101,6 x 152,4 mm (Tintendrucker). Gewählt wird in dieser Reihenfolge: was der Drucker als eingelegt meldet,
-// dann beim SELPHY die Postkarte und bei allen anderen das Fotopapier, dann randlos vor mit Rand.
+// What the printer can do: does it accept JPEG, what does it call the postcard, can it print several copies at once?
+// Two sizes are both commonly called "10 x 15": the postcard 100 x 148 mm (SELPHY) and the 4 x 6 inch photo paper,
+// i.e. 101.6 x 152.4 mm (inkjet printers). The choice goes in this order: what the printer reports as loaded,
+// then the postcard for a SELPHY and the photo paper for all others, then borderless before bordered.
 function pickMedia(list, { ready = [], model = '' } = {}) {
   const isPostcard = (c) => /100x148|hagaki|postcard/i.test(c);
   const cands = (list || []).map(String).filter((c) => isPostcard(c) || /4x6/i.test(c));
@@ -199,9 +199,9 @@ async function getCapabilities(input) {
   };
 }
 
-const IPP_ERRORS = { 0x0400: 'Anfrage ungültig', 0x0401: 'verboten', 0x0403: 'nicht berechtigt', 0x0406: 'Drucker nicht gefunden', 0x040a: 'Bildformat wird nicht unterstützt', 0x040b: 'Einstellung wird nicht unterstützt', 0x0506: 'Drucker nimmt gerade keine Aufträge an', 0x0507: 'Drucker ist beschäftigt' };
+const IPP_ERRORS = { 0x0400: 'invalid request', 0x0401: 'forbidden', 0x0403: 'not authorized', 0x0406: 'printer not found', 0x040a: 'image format not supported', 0x040b: 'setting not supported', 0x0506: 'printer is not accepting jobs right now', 0x0507: 'printer is busy' };
 
-// JPEG direkt an den Drucker schicken. Liefert die Auftragsnummer des Druckers.
+// Send a JPEG straight to the printer. Returns the printer's job number.
 async function printJob(input, jpeg, { copies = 1, media = null, scaling = null, name = 'Fotobox' } = {}) {
   const t = target(input);
   const op = [attr(TAG.name, 'requesting-user-name', 'fotobox'), attr(TAG.name, 'job-name', name), attr(TAG.mime, 'document-format', 'image/jpeg')];
@@ -210,18 +210,18 @@ async function printJob(input, jpeg, { copies = 1, media = null, scaling = null,
   if (media) job.push(attr(TAG.keyword, 'media', media));
   if (scaling) job.push(attr(TAG.keyword, 'print-scaling', scaling));
   let r;
-  try { r = await send(input, buildRequest(OP.printJob, t.uri, op, job, jpeg), 60000); } catch (e) { e.retry = true; throw e; } // Netzproblem: später noch einmal
+  try { r = await send(input, buildRequest(OP.printJob, t.uri, op, job, jpeg), 60000); } catch (e) { e.retry = true; throw e; } // network problem: try again later
   if (r.statusCode >= 0x0100) {
-    const err = new Error(`Drucker lehnt den Auftrag ab: ${IPP_ERRORS[r.statusCode] || 'Fehler 0x' + r.statusCode.toString(16)}`);
-    err.retry = r.statusCode >= 0x0500; // Drucker beschäftigt oder nimmt gerade nichts an
+    const err = new Error(`Printer refuses the job: ${IPP_ERRORS[r.statusCode] || 'error 0x' + r.statusCode.toString(16)}`);
+    err.retry = r.statusCode >= 0x0500; // printer busy or not accepting jobs right now
     throw err;
   }
   const id = (r.attrs['job-id'] || [])[0];
-  if (typeof id !== 'number') throw new Error('Drucker hat keine Auftragsnummer geliefert');
+  if (typeof id !== 'number') throw new Error('Printer did not return a job number');
   return id;
 }
 
-// Zustand eines Auftrags: 'aktiv', 'fertig', 'abgebrochen' oder 'unbekannt' (Drucker kennt ihn nicht mehr)
+// State of a job: 'aktiv' (active), 'fertig' (done), 'abgebrochen' (cancelled) or 'unbekannt' (unknown: the printer forgot it)
 async function jobState(input, jobId) {
   const t = target(input);
   const r = await send(input, buildRequest(OP.getJob, t.uri, [attr(TAG.int, 'job-id', jobId), ...attrs(TAG.keyword, 'requested-attributes', ['job-state', 'job-state-reasons'])]), 5000);
@@ -232,7 +232,7 @@ async function jobState(input, jobId) {
   return 'aktiv';
 }
 
-// Antwort mit mehreren Aufträgen lesen: je Auftrag eine Liste Name -> Werte
+// Read a response with several jobs: per job a list name -> values
 function parseJobs(buf) {
   const jobs = [];
   let cur = null;
@@ -256,8 +256,8 @@ function parseJobs(buf) {
   return jobs;
 }
 
-// Sucht einen Auftrag über seinen Namen, bei laufenden und bei erledigten Aufträgen. Liefert die Auftragsnummer oder null.
-// Wirft, wenn der Drucker nicht antwortet. Kennt der Drucker die Abfrage nicht, gilt der Auftrag als nicht gefunden.
+// Looks up a job by its name, among running and finished jobs. Returns the job number or null.
+// Throws when the printer does not answer. If the printer does not know the query, the job counts as not found.
 async function findJob(input, name) {
   const t = target(input);
   for (const which of ['not-completed', 'completed']) {
@@ -275,13 +275,14 @@ async function cancelJob(input, jobId) {
   await send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', 'fotobox')]), 5000);
 }
 
-// Zustand in Klartext übersetzen. Der SELPHY meldet Fehler teils als Schlüsselwort, teils nur als Text.
+// Translate the state into plain text. The SELPHY reports errors partly as keywords, partly only as text.
+// The codes are stored values and stay as they are.
 const PROBLEMS = [
-  { code: 'papier', text: 'Papier leer. Papier nachlegen.', reason: /^media-(empty|needed)|^input-tray-missing/, message: /out of paper|no paper|paper (is )?empty/i },
-  { code: 'farbband', text: 'Farbe leer. Farbkassette oder Tinte wechseln.', reason: /^marker-supply-empty|^marker-ink-empty|^toner-empty/, message: /ink (is )?(used up|empty)|no ink|out of ink|ink cassette.*(empty|used)/i },
-  { code: 'stau', text: 'Papierstau. Papier vorsichtig entfernen.', reason: /^media-jam/, message: /paper jam|jam/i },
-  { code: 'falsch', text: 'Papier und Farbband passen nicht zusammen oder sind falsch eingelegt.', reason: /^media-incompatible|^marker-supply-incompatible|incompatible|mismatch/, message: /wrong|incorrect|mismatch|incompatible|cannot use/i },
-  { code: 'klappe', text: 'Eine Klappe ist offen oder die Kassette fehlt.', reason: /^(cover|door|interlock)-open|^marker-supply-missing|^output-tray-missing/, message: /cover.*open|no (ink )?cassette/i },
+  { code: 'papier', text: 'Out of paper. Add paper.', reason: /^media-(empty|needed)|^input-tray-missing/, message: /out of paper|no paper|paper (is )?empty/i },
+  { code: 'farbband', text: 'Out of ink. Replace the ink cassette or ink.', reason: /^marker-supply-empty|^marker-ink-empty|^toner-empty/, message: /ink (is )?(used up|empty)|no ink|out of ink|ink cassette.*(empty|used)/i },
+  { code: 'stau', text: 'Paper jam. Remove the paper carefully.', reason: /^media-jam/, message: /paper jam|jam/i },
+  { code: 'falsch', text: 'Paper and ink ribbon do not match or are loaded wrongly.', reason: /^media-incompatible|^marker-supply-incompatible|incompatible|mismatch/, message: /wrong|incorrect|mismatch|incompatible|cannot use/i },
+  { code: 'klappe', text: 'A cover is open or the cassette is missing.', reason: /^(cover|door|interlock)-open|^marker-supply-missing|^output-tray-missing/, message: /cover.*open|no (ink )?cassette/i },
 ];
 
 function interpret(attrs) {
@@ -294,7 +295,7 @@ function interpret(attrs) {
   }
   const hard = reasons.filter((r) => /-error$/.test(r) || r === 'other');
   if (!problems.length && (state === 5 || hard.length)) {
-    problems.push({ code: 'sonstiges', text: `Der Drucker meldet einen Fehler${message ? `: ${message}` : ''}. Bitte am Display des Druckers nachsehen.` });
+    problems.push({ code: 'sonstiges', text: `The printer reports an error${message ? `: ${message}` : ''}. Please check the printer display.` });
   }
   return {
     state: state === 4 ? 'printing' : state === 5 ? 'stopped' : 'idle',

@@ -1,15 +1,19 @@
-// Abzug gestalten: Bühne im Druckformat mit Banner, Auswahl von Design und Format, Ausschnitt verschieben und zoomen.
-// Die Rechnung für den Ausschnitt ist dieselbe wie im Backend (backend/src/images.js, cropRect).
+// Print layout: stage in print format with banner, choice of design and format, move and zoom the crop.
+// The crop math is the same as in the backend (backend/src/images.js, cropRect).
 import { h, icon } from './ui.js';
+import { t } from './i18n.js';
 import { apiUrl } from './api.js';
 
 export const overlayUrl = (design, o, text = 'party') => apiUrl(`/api/v1/designs/${encodeURIComponent(design)}/overlay.png?o=${o}&t=${text}`);
-// Text auf dem Banner: der Wunsch gilt nur, wenn der Admin die Wahl erlaubt
+// Text on the banner: the guest's wish only counts if the admin allows the choice
 export const textMode = (info, want) => (info.layout.text.choice && ['party', 'datum'].includes(want) ? want : info.layout.text.default);
 export const findDesign = (info, id) => info.layout.designs.find((d) => d.id === id) || info.layout.designs[0];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Name of a banner design in the UI language; the name sent by the server is the fallback
+export const designName = (d) => { const k = `design.${d.id}`; const v = t(k); return v === k ? d.name : v; };
+export const groupName = (g) => { const k = `designGroup.${g}`; const v = t(k); return v === k ? g : v; };
 
-// Bühne: eine Fläche im Seitenverhältnis des Abzugs. In `photo` liegt das Bild (Kamera oder Foto), darüber das Banner.
+// Stage: an area with the aspect ratio of the print. `photo` holds the picture (camera or photo), the banner lies on top.
 export function createStage(info, state) {
   const photo = h('div', { class: 'stage-photo' });
   const overlay = h('img', { class: 'stage-overlay', alt: '', draggable: 'false' });
@@ -28,7 +32,7 @@ export function createStage(info, state) {
   return { el, photo, apply, ratio: () => Number(el.dataset.ratio) };
 }
 
-// Bühne so groß wie möglich in ihren Rahmen einpassen (CSS allein kann das mit festem Seitenverhältnis nicht überall)
+// Fit the stage as large as possible into its frame (CSS alone can't do this everywhere with a fixed aspect ratio)
 export function fitStage(stage, wrap) {
   const fit = () => {
     const w = wrap.clientWidth, hgt = wrap.clientHeight, r = stage.ratio();
@@ -43,32 +47,32 @@ export function fitStage(stage, wrap) {
   return { fit, stop: () => { if (ro) ro.disconnect(); else window.removeEventListener('resize', fit); } };
 }
 
-// Auswahl: Format (quer/hoch) und Designs als kleine Vorschau
+// Chooser: format (landscape/portrait) and designs as small previews
 export function createChooser(info, state, onChange) {
   const el = h('div', { class: 'chooser' });
   function render() {
     const kids = [];
     const segs = [];
     if (info.layout.orientation === 'wahl') {
-      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': 'Format' }, [['quer', 'Querformat'], ['hoch', 'Hochformat']].map(([o, text]) =>
+      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': t('layout.format') }, [['quer', t('layout.landscape')], ['hoch', t('layout.portrait')]].map(([o, text]) =>
         h('button', { class: 'fmt-btn', 'aria-pressed': String(state.orientation === o), onclick: () => { state.orientation = o; render(); onChange(); } },
           h('span', { class: `fmt fmt-${o}`, 'aria-hidden': 'true' }), text))));
     }
     if (info.layout.text.choice && state.design !== 'ohne') {
       const cur = textMode(info, state.text);
-      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': 'Text auf dem Banner' }, [['party', 'Name und Datum'], ['datum', 'Nur Datum']].map(([m, text]) =>
+      segs.push(h('div', { class: 'fmt-seg', role: 'group', 'aria-label': t('layout.bannerText') }, [['party', t('layout.nameAndDate')], ['datum', t('layout.dateOnly')]].map(([m, text]) =>
         h('button', { class: 'fmt-btn', 'aria-pressed': String(cur === m), onclick: () => { state.text = m; render(); onChange(); } }, text))));
     }
     if (segs.length) kids.push(h('div', { class: 'seg-row' }, segs));
     if (info.layout.designs.length > 1) {
-      kids.push(h('div', { class: 'design-strip', role: 'group', 'aria-label': 'Design' }, info.layout.designs.map((d) => {
+      kids.push(h('div', { class: 'design-strip', role: 'group', 'aria-label': t('layout.design') }, info.layout.designs.map((d) => {
         const size = info.layout.sizes[state.orientation];
         const r = d.rect[state.orientation];
         return h('button', { class: 'design', 'aria-pressed': String(state.design === d.id), onclick: () => { state.design = d.id; render(); onChange(); } },
           h('span', { class: 'design-thumb', style: { aspectRatio: `${size.w} / ${size.h}` } },
             h('span', { class: 'design-sample', style: { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` } }),
             d.id === 'ohne' ? null : h('img', { src: overlayUrl(d.id, state.orientation, textMode(info, state.text)), alt: '', loading: 'lazy' })),
-          h('span', { class: 'design-name' }, d.name));
+          h('span', { class: 'design-name' }, designName(d)));
       })));
     }
     el.replaceChildren(...kids);
@@ -78,9 +82,9 @@ export function createChooser(info, state, onChange) {
   return { el, render };
 }
 
-// Foto in der Bühne verschieben und zoomen. crop = { cx, cy, zoom } wie im Backend.
+// Move and zoom the photo inside the stage. crop = { cx, cy, zoom } as in the backend.
 export function createCropper(stage, { url, width, height, crop, maxZoom, onChange }) {
-  const img = h('img', { class: 'crop-img', src: url, alt: 'Dein Foto', draggable: 'false' });
+  const img = h('img', { class: 'crop-img', src: url, alt: t('layout.yourPhoto'), draggable: 'false' });
   const c = { cx: crop.cx, cy: crop.cy, zoom: crop.zoom };
   const box = stage.photo;
   box.replaceChildren(img);
@@ -88,12 +92,12 @@ export function createCropper(stage, { url, width, height, crop, maxZoom, onChan
 
   function layout() {
     const bw = box.clientWidth, bh = box.clientHeight;
-    // Sehr alte Fotos kennen ihre Größe nicht: dann gilt die des geladenen Bildes
+    // Very old photos don't know their size: then the size of the loaded image applies
     if (!width || !height) { width = img.naturalWidth; height = img.naturalHeight; }
     if (!bw || !bh || !width || !height) return;
     const scale = Math.max(bw / width, bh / height) * c.zoom;
     const iw = width * scale, ih = height * scale;
-    // Mitte so begrenzen, dass nie ein leerer Rand entsteht
+    // Limit the center so that no empty border ever appears
     const hx = Math.min(0.5, bw / (2 * iw)), hy = Math.min(0.5, bh / (2 * ih));
     c.cx = clamp(c.cx, hx, 1 - hx);
     c.cy = clamp(c.cy, hy, 1 - hy);
@@ -101,13 +105,13 @@ export function createCropper(stage, { url, width, height, crop, maxZoom, onChan
   }
   function setZoom(z) { c.zoom = clamp(z, 1, maxZoom); layout(); if (onChange) onChange(c); }
 
-  // Ein Finger verschiebt, zwei Finger zoomen
+  // One finger moves, two fingers zoom
   const pointers = new Map();
   let pinch = null;
   const dist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   function down(e) {
     e.preventDefault();
-    try { box.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ }
+    try { box.setPointerCapture(e.pointerId); } catch { /* older browsers */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = pointers.size === 2 ? { d: dist(), zoom: c.zoom } : null;
   }
@@ -144,14 +148,14 @@ export function createCropper(stage, { url, width, height, crop, maxZoom, onChan
   };
 }
 
-// Kompletter Editor: Bühne mit verschiebbarem Foto, Zoom-Regler, Format und Design.
-// onSave bekommt { design, orientation, cx, cy, zoom } und darf ein Promise zurückgeben.
+// Complete editor: stage with a movable photo, zoom slider, format and design.
+// onSave receives { design, orientation, cx, cy, zoom } and may return a promise.
 export function createEditor(info, photo, { onSave, onCancel }) {
   const state = { design: findDesign(info, photo.layout.design).id, orientation: photo.layout.orientation, text: textMode(info, photo.layout.text) };
   if (info.layout.orientation !== 'wahl') state.orientation = info.layout.orientation;
   const stage = createStage(info, state);
   const wrap = h('div', { class: 'stage-wrap' }, stage.el);
-  const zoom = h('input', { type: 'range', min: '1', max: String(info.layout.maxZoom), step: '0.01', value: String(photo.layout.zoom), 'aria-label': 'Zoom', class: 'zoom' });
+  const zoom = h('input', { type: 'range', min: '1', max: String(info.layout.maxZoom), step: '0.01', value: String(photo.layout.zoom), 'aria-label': t('layout.zoom'), class: 'zoom' });
   const cropper = createCropper(stage, {
     url: apiUrl(photo.sourceUrl), width: photo.width, height: photo.height, crop: photo.layout, maxZoom: info.layout.maxZoom,
     onChange: (c) => { zoom.value = String(c.zoom); },
@@ -162,16 +166,16 @@ export function createEditor(info, photo, { onSave, onCancel }) {
   const save = h('button', { class: 'btn btn-primary btn-lg', onclick: async () => {
     save.disabled = true;
     try { await onSave({ ...state, text: textMode(info, state.text), ...cropper.get() }); } finally { save.disabled = false; }
-  } }, icon('check', 24), 'Übernehmen');
+  } }, icon('check', 24), t('layout.apply'));
   const el = h('div', { class: 'editor' },
     h('div', { class: 'editor-main' }, wrap,
-      h('div', { class: 'editor-hint' }, 'Foto mit dem Finger verschieben, mit zwei Fingern oder dem Regler zoomen.')),
+      h('div', { class: 'editor-hint' }, t('layout.hint'))),
     h('div', { class: 'editor-side' },
       h('div', { class: 'zoom-row' }, icon('image', 18), zoom, icon('image', 26)),
       chooser.el,
       h('div', { class: 'editor-actions' },
         save,
-        h('button', { class: 'btn btn-ghost', onclick: () => { cropper.reset(); } }, 'Ausschnitt zurücksetzen'),
-        h('button', { class: 'btn btn-ghost', onclick: onCancel }, 'Abbrechen'))));
+        h('button', { class: 'btn btn-ghost', onclick: () => { cropper.reset(); } }, t('layout.resetCrop')),
+        h('button', { class: 'btn btn-ghost', onclick: onCancel }, t('common.cancel')))));
   return { el, stop() { fitter.stop(); cropper.stop(); } };
 }

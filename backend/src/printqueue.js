@@ -1,13 +1,13 @@
 'use strict';
-// Druckaufträge pro Abzug in der Datenbank. Damit geht nach einem Neustart kein Abzug verloren
-// und keiner wird doppelt gedruckt: Vor jedem Senden steht in der Datenbank, was gleich gesendet wird.
+// Print jobs per copy in the database. This way no copy is lost after a restart
+// and none is printed twice: before each send the database records what is about to be sent.
 //
-// Zustände eines Abzugs:
-//   wartet     noch nicht an den Drucker geschickt
-//   sendet     wird gerade geschickt. Steht das nach einem Absturz noch da, ist unklar, ob der Drucker
-//              den Auftrag bekommen hat. Dann wird der Drucker nach dem Namen der Sendung gefragt.
-//   gesendet   der Drucker hat den Auftrag angenommen (Auftragsnummer in printer_job)
-//   fertig, fehler, abgebrochen
+// States of a copy (stored values, kept in German):
+//   wartet     waiting, not yet sent to the printer
+//   sendet     being sent. If this is still there after a crash, it is unclear whether the printer
+//              received the job. Then the printer is asked for the name of the submission.
+//   gesendet   sent: the printer accepted the job (job number in printer_job)
+//   fertig, fehler, abgebrochen   done, failed, cancelled
 const { db, now } = require('./db');
 
 const rows = (jobId) => db.prepare('SELECT * FROM print_copies WHERE job_id = ? ORDER BY no').all(jobId);
@@ -16,8 +16,8 @@ const mark = (jobId, list, sql, ...args) => {
   for (const r of list) stmt.run(...args, jobId, r.no);
 };
 
-// Legt die Abzüge eines Auftrags an. Aufträge von vor dieser Version, die gerade beim Drucker liegen,
-// gelten als eine Sendung mit allen Abzügen.
+// Creates the copies of a job. Jobs from before this version that are at the printer right now
+// count as one submission with all copies.
 function ensureCopies(job) {
   const have = db.prepare('SELECT COUNT(*) AS c FROM print_copies WHERE job_id = ?').get(job.id).c;
   if (have >= job.copies) return;
@@ -26,16 +26,16 @@ function ensureCopies(job) {
   for (let no = have + 1; no <= job.copies; no++) ins.run(job.id, no, legacy ? 'gesendet' : 'wartet', legacy ? job.cups_job : null, legacy ? job.started_at || now() : null);
 }
 
-// Ein Schritt für einen Auftrag. drv kapselt den Drucker:
-//   print(copies, name) -> { cupsJob, printer }   find(name) -> Auftragsnummer oder null (wirft, wenn der Drucker nicht antwortet)
-//   state(cupsJob) -> 'aktiv' | 'fertig' | 'abgebrochen'   atOnce(n) -> so viele Abzüge in einer Sendung   count(n)   note(text)
-// Ergebnis: { state: 'aktiv' | 'fertig' | 'fehler', started?, cupsJob?, printer?, since?, retry?, error? }
+// One step for a job. drv wraps the printer:
+//   print(copies, name) -> { cupsJob, printer }   find(name) -> job number or null (throws when the printer does not answer)
+//   state(cupsJob) -> 'aktiv' | 'fertig' | 'abgebrochen'   atOnce(n) -> that many copies in one submission   count(n)   note(text)
+// Result: { state: 'aktiv' | 'fertig' | 'fehler', started?, cupsJob?, printer?, since?, retry?, error? }
 async function step(job, drv) {
   ensureCopies(job);
   const out = {};
   let rs = rows(job.id);
 
-  // 1. Unklare Sendung klären (Absturz oder Netzfehler mitten im Senden)
+  // 1. Resolve an unclear submission (crash or network error in the middle of sending)
   const unclear = rs.filter((r) => r.status === 'sendet');
   if (unclear.length) {
     let found;
@@ -43,20 +43,20 @@ async function step(job, drv) {
     if (found) {
       mark(job.id, unclear, "status = 'gesendet', printer_job = ?", found);
       Object.assign(out, { started: true, cupsJob: found });
-      drv.note(`Sendung „${unclear[0].send_name}“ beim Drucker wiedergefunden, wird nicht noch einmal gedruckt`);
+      drv.note(`Found submission "${unclear[0].send_name}" at the printer again, it will not be printed twice`);
     } else {
       mark(job.id, unclear, "status = 'wartet', send_name = NULL, sent_at = NULL");
     }
     rs = rows(job.id);
   }
 
-  // 2. Laufende Sendung prüfen
+  // 2. Check the running submission
   const sent = rs.filter((r) => r.status === 'gesendet');
   if (sent.length) {
     const st = await drv.state(sent[0].printer_job);
     if (st === 'abgebrochen') {
       mark(job.id, sent, "status = 'fehler', done_at = ?", now());
-      return { ...out, state: 'fehler', error: 'Der Drucker hat den Auftrag abgebrochen' };
+      return { ...out, state: 'fehler', error: 'The printer cancelled the job' };
     }
     if (st !== 'fertig') return { ...out, state: 'aktiv', since: sent[0].sent_at };
     mark(job.id, sent, "status = 'fertig', done_at = ?", now());
@@ -64,7 +64,7 @@ async function step(job, drv) {
     rs = rows(job.id);
   }
 
-  // 3. Nächste Sendung
+  // 3. Next submission
   const open = rs.filter((r) => r.status === 'wartet');
   if (!open.length) return { ...out, state: 'fertig' };
   const batch = open.slice(0, Math.max(1, Math.min(open.length, drv.atOnce(open.length))));
@@ -75,14 +75,14 @@ async function step(job, drv) {
     mark(job.id, batch, "status = 'gesendet', printer_job = ?", r.cupsJob);
     return { ...out, state: 'aktiv', started: true, cupsJob: r.cupsJob, printer: r.printer, since: now() };
   } catch (e) {
-    // Vorübergehender Fehler: Die Abzüge bleiben auf „sendet“ und werden im nächsten Durchlauf geklärt.
+    // Temporary error: the copies stay on "sendet" and are resolved in the next run.
     if (e.retry) return { ...out, state: 'aktiv', retry: e };
     mark(job.id, batch, "status = 'fehler', done_at = ?", now());
     return { ...out, state: 'fehler', error: e.message };
   }
 }
 
-// Auftrag abgebrochen oder gescheitert: alles, was noch offen ist, schließen
+// Job cancelled or failed: close everything that is still open
 function close(jobId, status) {
   db.prepare("UPDATE print_copies SET status = ?, done_at = ? WHERE job_id = ? AND status IN ('wartet','sendet','gesendet')").run(status, now(), jobId);
 }

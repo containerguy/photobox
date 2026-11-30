@@ -1,11 +1,11 @@
 'use strict';
-// Sicherheits-Bausteine: Heimnetz-Erkennung, Rate-Limits, Header, CORS, signierte Links, Mail-Prüfung.
+// Security building blocks: home network detection, rate limits, headers, CORS, signed links, mail address checks.
 
 const crypto = require('crypto');
 const net = require('net');
 const cfg = require('./config');
 
-// ---------- Heimnetz ----------
+// ---------- Home network ----------
 function normalizeIp(ip) {
   if (!ip) return '';
   return ip.startsWith('::ffff:') && net.isIPv4(ip.slice(7)) ? ip.slice(7) : ip;
@@ -15,8 +15,8 @@ const blockList = new net.BlockList();
 for (const cidr of cfg.lanNetworks) {
   const [addr, bits] = cidr.split('/');
   const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
-  // Ein Tippfehler in FOTOBOX_LAN_NETWORKS soll den Start nicht verhindern. Der Eintrag zählt dann einfach nicht als Heimnetz.
-  try { blockList.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Ungültiges Netz in lanNetworks übersprungen: ${cidr}`); }
+  // A typo in FOTOBOX_LAN_NETWORKS must not prevent the start. The entry then simply does not count as home network.
+  try { blockList.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Skipped invalid network in lanNetworks: ${cidr}`); }
 }
 
 function isLan(ip) {
@@ -25,7 +25,7 @@ function isLan(ip) {
   try { return blockList.check(a, net.isIPv6(a) ? 'ipv6' : 'ipv4'); } catch { return false; }
 }
 
-// ---------- Rate-Limits (im Speicher, gleitendes Fenster) ----------
+// ---------- Rate limits (in memory, sliding window) ----------
 const buckets = new Map();
 function hit(key, max, windowMs) {
   const t = Date.now();
@@ -41,7 +41,7 @@ setInterval(() => {
   for (const [k, arr] of buckets) if (!arr.length || arr[arr.length - 1] < t - 3600_000) buckets.delete(k);
 }, 600_000).unref();
 
-// Ein Anschluss mit IPv6 hat fast beliebig viele Adressen. Gezählt wird deshalb pro /64-Netz, bei IPv4 pro Adresse.
+// An IPv6 connection has almost any number of addresses. Counting is therefore per /64 network, for IPv4 per address.
 function ipKey(ip) {
   const a = normalizeIp(ip);
   if (!net.isIPv6(a)) return a;
@@ -52,25 +52,25 @@ function ipKey(ip) {
   return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
 }
 
-// Express-Middleware: limit('upload', 10, 5 * 60_000) zählt pro IP
+// Express middleware: limit('upload', 10, 5 * 60_000) counts per IP
 const STAFF_FREE = new Set(['upload', 'print', 'mail', 'layout', 'design', 'share', 'nick']);
 function limit(name, max, windowMs) {
   return (req, res, next) => {
-    // Angemeldete Admins und Helfer werden beim Fotografieren, Drucken und Verschicken nicht gebremst.
-    // Anmeldung, Notfall-Zugang und Codes bleiben für alle begrenzt.
+    // Signed-in admins and helpers are not slowed down when taking, printing and sending photos.
+    // Sign-in, emergency access and codes stay limited for everyone.
     if (STAFF_FREE.has(name) && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) return next();
     if (!hit(`${name}|${ipKey(req.ip)}`, max, windowMs)) {
-      return res.status(429).json({ error: 'Zu viele Anfragen. Bitte kurz warten.' });
+      return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
     }
     next();
   };
 }
 
-// ---------- Header ----------
+// ---------- Headers ----------
 function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  // Nichts von der Fotobox gehört in Suchmaschinen oder Web-Archive, auch keine Bilder oder API-Antworten
+  // Nothing from the Fotobox belongs in search engines or web archives, including images and API responses
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -98,7 +98,7 @@ function cors(req, res, next) {
   next();
 }
 
-// ---------- Signaturen ----------
+// ---------- Signatures ----------
 function sign(data) {
   return crypto.createHmac('sha256', cfg.secret).update(data).digest('base64url');
 }
@@ -108,7 +108,7 @@ function safeEqual(a, b) {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 }
 
-// Zeitlich begrenzter Link auf eine Fotodatei
+// Time-limited link to a photo file
 function signedFileUrl(photoId, variant, ttlMs = 15 * 60_000, download = false) {
   const exp = Date.now() + ttlMs;
   const sig = sign(`file|${photoId}|${variant}|${exp}`);
@@ -120,7 +120,7 @@ function checkFileSig(photoId, variant, exp, sig) {
   return safeEqual(sig || '', sign(`file|${photoId}|${variant}|${e}`));
 }
 
-// Link für die Download-Seite (QR-Code an der Box)
+// Link for the download page (QR code at the box)
 function signedShareToken(photoId, ttlMs = 15 * 60_000) {
   const exp = Date.now() + ttlMs;
   return { exp, sig: sign(`share|${photoId}|${exp}`) };
@@ -131,7 +131,7 @@ function checkShareToken(photoId, exp, sig) {
   return safeEqual(sig || '', sign(`share|${photoId}|${e}`));
 }
 
-// ---------- Mailadressen ----------
+// ---------- Mail addresses ----------
 const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 function validEmail(s) {
   return typeof s === 'string' && s.length <= 200 && EMAIL_RE.test(s) && /\.[A-Za-z]{2,}$/.test(s);

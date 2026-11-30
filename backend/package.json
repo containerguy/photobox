@@ -1,9 +1,10 @@
 {
   "name": "fotobox-backend",
   "version": "2.0.0",
-  "description": "Fotobox Backend: REST-API, Druck über CUPS, Mailversand, Entra-ID-Anmeldung",
+  "description": "Fotobox backend: REST API, printing via IPP or CUPS, mail, Entra ID sign-in",
   "main": "src/server.js",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node src/server.js --dry-run",

@@ -4,8 +4,8 @@
   "trustProxy": "loopback, uniquelocal",
   "oidc": {
     "enabled": true,
-    "tenantId": "00000000-0000-0000-0000-000000000001",
-    "clientId": "00000000-0000-0000-0000-000000000002",
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "clientId": "00000000-0000-0000-0000-000000000000",
     "adminRole": "Fotobox.Admin",
     "helperRole": "Fotobox.Helfer"
   },

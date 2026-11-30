@@ -1,8 +1,8 @@
 'use strict';
-// Anmeldung und Rollen
-//  - Gast:  Gerät mit Token, angemeldet über den Party-Code
-//  - Box:   Gerät mit Token, gekoppelt über einen Kopplungscode aus dem Admin
-//  - Admin / Helfer: Microsoft Entra ID (OIDC), Rolle aus den App-Rollen; optional Notfall-Admin nur im Heimnetz
+// Sign-in and roles
+//  - Guest ("gast"): device with token, joined via the party code
+//  - Box: device with token, paired via a pairing code from the admin area
+//  - Admin / helper ("helfer"): Microsoft Entra ID (OIDC), role from the app roles; optional emergency admin, home network only
 
 const crypto = require('crypto');
 const cfg = require('./config');
@@ -30,19 +30,19 @@ function setCookie(res, req, name, value, maxAgeMs) {
   res.append('Set-Cookie', parts.join('; '));
 }
 
-// ---------- Geräte ----------
+// ---------- Devices ----------
 function deviceName(kind, ua) {
   if (kind === 'box') {
     const n = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE kind='box'").get().c + 1;
     return `Box ${n}`;
   }
   const s = String(ua || '');
-  const type = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android' : 'Handy';
+  const type = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android' : 'Phone';
   const n = db.prepare("SELECT COUNT(*) AS c FROM devices WHERE kind='gast'").get().c + 1;
-  return `${type} von Gast ${n}`;
+  return `${type} of guest ${n}`;
 }
 
-// Name, den ein Gast sich selbst gibt: freiwillig, kurz, ohne Steuerzeichen. Leer = kein Name.
+// Name a guest gives themselves: optional, short, no control characters. Empty = no name.
 const NICK_MAX = 30;
 function cleanNick(v) {
   if (typeof v !== 'string') return '';
@@ -50,7 +50,7 @@ function cleanNick(v) {
   return Array.from(t).slice(0, NICK_MAX).join('').trim();
 }
 
-// So steht ein Gerät im Protokoll und in der Verwaltung: "Anna (iPhone von Gast 3)"
+// How a device appears in the log and the admin area: "Anna (iPhone of guest 3)"
 function deviceLabel(d) {
   if (!d) return 'Unbekannt';
   return d.nick ? `${d.nick} (${d.name})` : d.name;
@@ -67,8 +67,8 @@ function createDevice(kind, req, partyId, nick = '') {
   return { id, token: `${id}.${secret}`, name, nick: n };
 }
 
-// Gerät für einen angemeldeten Admin oder Helfer, ohne Code. Pro Anmeldung und Art gibt es genau eines:
-// Beim erneuten Öffnen bekommt es nur einen neuen Schlüssel. Ohne die Anmeldung ist es wertlos (siehe readDevice).
+// Device for a signed-in admin or helper, without a code. There is exactly one per sign-in and kind:
+// when opened again it only gets a new key. Without the sign-in it is worthless (see readDevice).
 function staffDevice(kind, req, partyId, nick = '') {
   const sid = req.user.sidHash;
   const old = db.prepare('SELECT * FROM devices WHERE staff_sid = ? AND kind = ?').get(sid, kind);
@@ -84,7 +84,7 @@ function staffDevice(kind, req, partyId, nick = '') {
 }
 const isStaff = (req) => !!(req.user && (req.user.role === 'admin' || req.user.role === 'helfer'));
 
-// Ist der Gäste-Zugang für diese Party gerade offen?
+// Is guest access open for this party right now?
 function partyOpen(p) {
   if (!p || !p.active || !p.guest_open) return false;
   const t = now();
@@ -93,15 +93,15 @@ function partyOpen(p) {
   return true;
 }
 
-// Middleware: liest "Authorization: Device <id>.<secret>" und hängt req.device an
+// Middleware: reads "Authorization: Device <id>.<secret>" and attaches req.device
 function readDevice(req, res, next) {
-  // Verankert, feste Längen, keine verschachtelten Wiederholungen: läuft in linearer Zeit.
+  // Anchored, fixed lengths, no nested repetition: runs in linear time.
   // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
   const h = req.get('authorization') || '';
   const m = /^Device ([a-f0-9]{18})\.([A-Za-z0-9_-]{20,64})$/.exec(h);
   if (m) {
     const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(m[1]);
-    // Ein Gerät aus einer Anmeldung gilt nur, solange genau diese Anmeldung noch besteht
+    // A device from a sign-in is only valid while exactly this sign-in still exists
     const staffOk = d && (!d.staff_sid || (isStaff(req) && req.user.sidHash === d.staff_sid));
     if (d && staffOk && safeEqual(d.token_hash, sha256(m[2]))) {
       req.device = d;
@@ -113,8 +113,8 @@ function readDevice(req, res, next) {
   next();
 }
 
-// Middleware: Gerät oder Admin nötig. Prüft Sperre und (für Gäste) ob die Party offen ist.
-const BOX_OFF = 'Die Box-Ansicht ist gerade ausgeschaltet.';
+// Middleware: device or admin required. Checks blocking and (for guests) whether the party is open.
+const BOX_OFF = 'The box view is switched off right now.';
 function requireDevice(kinds = ['gast', 'box']) {
   return (req, res, next) => {
     if (!req.device && req.user && (req.user.role === 'admin' || req.user.role === 'helfer')) {
@@ -122,17 +122,17 @@ function requireDevice(kinds = ['gast', 'box']) {
       return next();
     }
     const d = req.device;
-    if (!d) return res.status(401).json({ error: 'Gerät nicht angemeldet', code: 'no_device' });
-    if (d.blocked) return res.status(403).json({ error: 'Dieses Gerät wurde gesperrt.', code: 'blocked' });
-    if (!kinds.includes(d.kind)) return res.status(403).json({ error: 'Nicht erlaubt' });
-    // Der Admin kann die Box-Ansicht abschalten. Gekoppelte Tablets bleiben gekoppelt, dürfen aber nichts mehr auslösen.
+    if (!d) return res.status(401).json({ error: 'Device not registered', code: 'no_device' });
+    if (d.blocked) return res.status(403).json({ error: 'This device has been blocked.', code: 'blocked' });
+    if (!kinds.includes(d.kind)) return res.status(403).json({ error: 'Not allowed' });
+    // The admin can switch the box view off. Paired tablets stay paired but may no longer trigger anything.
     if (d.kind === 'box' && settings.get('boxEnabled') === false) return res.status(403).json({ error: BOX_OFF, code: 'box_off' });
     if (d.kind === 'gast') {
-      // Angemeldete Admins und Helfer folgen der aktiven Party und kommen auch bei gesperrtem Gäste-Zugang hinein
-      // Das gilt auch, wenn das Gerät früher einmal mit einem Code beigetreten ist.
+      // Signed-in admins and helpers follow the active party and get in even when guest access is locked.
+      // This also applies if the device joined with a code earlier.
       const staff = !!d.staff_sid || isStaff(req);
       const p = staff ? activeParty() : db.prepare('SELECT * FROM parties WHERE id = ?').get(d.party_id);
-      if (staff ? !p : !partyOpen(p)) return res.status(403).json({ error: 'Der Gäste-Zugang ist gerade geschlossen.', code: 'party_closed' });
+      if (staff ? !p : !partyOpen(p)) return res.status(403).json({ error: 'Guest access is closed right now.', code: 'party_closed' });
       req.party = p;
     } else {
       req.party = activeParty();
@@ -141,7 +141,7 @@ function requireDevice(kinds = ['gast', 'box']) {
   };
 }
 
-// ---------- Admin-Sitzungen ----------
+// ---------- Admin sessions ----------
 function createSession(res, req, { user, name, role, given = '' }) {
   const sid = crypto.randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions (id_hash,user,name,role,given,created_at,expires_at) VALUES (?,?,?,?,?,?,?)')
@@ -153,8 +153,8 @@ function readSession(req, res, next) {
   const sid = parseCookies(req)[SESSION_COOKIE];
   if (sid) {
     const s = db.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?').get(sha256(sid), now());
-    // Der Notfall-Admin gilt nur im Heimnetz. Von außen zählt seine Anmeldung überhaupt nicht,
-    // auch nicht für Fotos, Dateien oder das Fotografieren ohne Code.
+    // The emergency admin is only valid in the home network. From outside, its sign-in doesn't count at all,
+    // not even for photos, files or taking photos without a code.
     if (s && !(s.user === 'notfall' && !isLan(req.ip))) req.user = { user: s.user, name: s.name, role: s.role, given: s.given || '', sidHash: s.id_hash };
   }
   next();
@@ -168,42 +168,42 @@ function destroySession(req, res) {
   setCookie(res, req, SESSION_COOKIE, '', 0);
 }
 
-// Rolle prüfen. Bei ändernden Anfragen zusätzlich CSRF-Schutz über den Header X-Fotobox.
+// Check the role. Changing requests additionally need CSRF protection via the X-Fotobox header.
 function requireRole(...roles) {
   return (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'Bitte anmelden', code: 'login' });
-    if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'Dafür fehlt dir die Berechtigung.' });
-    if (req.method !== 'GET' && req.get('x-fotobox') !== '1') return res.status(403).json({ error: 'Ungültige Anfrage' });
-    // Notfall-Admin gilt nur im Heimnetz
-    if (req.user.user === 'notfall' && !isLan(req.ip)) return res.status(403).json({ error: 'Notfall-Zugang nur im Heimnetz' });
+    if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'login' });
+    if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'You do not have permission for this.' });
+    if (req.method !== 'GET' && req.get('x-fotobox') !== '1') return res.status(403).json({ error: 'Invalid request' });
+    // The emergency admin is only valid in the home network
+    if (req.user.user === 'notfall' && !isLan(req.ip)) return res.status(403).json({ error: 'Emergency access only in the home network' });
     next();
   };
 }
 
-// Abgelaufene Anmeldungen entfernen, samt der Geräte, die nur mit ihnen galten
+// Remove expired sign-ins, together with the devices that were only valid with them
 function purgeSessions() {
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
   return db.prepare('DELETE FROM devices WHERE staff_sid IS NOT NULL AND staff_sid NOT IN (SELECT id_hash FROM sessions)').run().changes;
 }
-setInterval(() => { try { purgeSessions(); } catch (e) { console.error('Aufräumen der Anmeldungen:', e.message); } }, 3600_000).unref();
+setInterval(() => { try { purgeSessions(); } catch (e) { console.error('Cleaning up sign-ins:', e.message); } }, 3600_000).unref();
 
 // ---------- Entra ID (OIDC) ----------
-// openid-client 6 ist ein ES-Modul und wird deshalb erst bei Bedarf mit import() geladen.
+// openid-client 6 is an ES module and is therefore only loaded with import() when needed.
 let oidcPromise = null;
 const REDIRECT = () => `${cfg.publicUrl}/api/v1/auth/callback`;
-// Nur für Tests gibt es einen anderen Aussteller, und ohne TLS nur auf diesem Rechner.
+// Only tests use another issuer, and without TLS only on this machine.
 function issuerUrl() {
   const u = new URL(process.env.FOTOBOX_OIDC_ISSUER || `https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`);
   const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('Der Anmeldedienst muss über https erreichbar sein');
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The identity provider must be reachable via https');
   return u;
 }
 function oidcClient() {
-  if (!cfg.oidc.ready) return Promise.reject(new Error('Entra ID ist nicht eingerichtet'));
+  if (!cfg.oidc.ready) return Promise.reject(new Error('Entra ID is not set up'));
   if (!oidcPromise) {
     oidcPromise = import('openid-client').then(async (oidc) => {
       const server = issuerUrl();
-      // Öffentlicher Client ohne Secret, abgesichert über PKCE
+      // Public client without a secret, secured via PKCE
       const config = await oidc.discovery(server, cfg.oidc.clientId, undefined, oidc.None(),
         server.protocol === 'http:' ? { execute: [oidc.allowInsecureRequests] } : undefined);
       return { oidc, config };
@@ -212,7 +212,7 @@ function oidcClient() {
   return oidcPromise;
 }
 
-// Vorname aus der Anmeldung: der Anspruch given_name, sonst aus dem Anzeigenamen ("Zoë Doe" oder "Doe, Zoë")
+// First name from the sign-in: the given_name claim, otherwise from the display name ("Jane Doe" or "Doe, Jane")
 function firstName(c) {
   if (typeof c.given_name === 'string' && c.given_name.trim()) return cleanNick(c.given_name);
   const n = typeof c.name === 'string' ? c.name.trim() : '';
@@ -221,7 +221,7 @@ function firstName(c) {
   return cleanNick(part.trim().split(/\s+/)[0] || '');
 }
 
-// Fehler, deren Text der Benutzer sehen darf. Alles andere wird nur im Server-Log ausgegeben.
+// Errors whose text the user may see. Everything else only goes to the server log.
 function publicError(msg) { const e = new Error(msg); e.public = true; return e; }
 
 async function oidcStart(req, res) {
@@ -247,12 +247,12 @@ async function oidcCallback(req, res) {
   const raw = parseCookies(req)[OIDC_COOKIE] || '';
   setCookie(res, req, OIDC_COOKIE, '', 0);
   const [payload, sig] = raw.split('.');
-  if (!payload || !safeEqual(sig || '', sign('oidc|' + payload))) throw publicError('Anmeldung abgelaufen, bitte erneut versuchen');
+  if (!payload || !safeEqual(sig || '', sign('oidc|' + payload))) throw publicError('Sign-in expired, please try again');
   const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
-  if (t.exp < now()) throw publicError('Anmeldung abgelaufen, bitte erneut versuchen');
+  if (t.exp < now()) throw publicError('Sign-in expired, please try again');
 
   const { oidc, config } = await oidcClient();
-  // Die Adresse, unter der Microsoft zurückgeleitet hat: feste Rückruf-Adresse plus die Parameter dieser Anfrage
+  // The address Microsoft redirected to: fixed callback address plus the parameters of this request
   const i = req.originalUrl.indexOf('?');
   const current = new URL(REDIRECT() + (i >= 0 ? req.originalUrl.slice(i) : ''));
   const tokens = await oidc.authorizationCodeGrant(config, current, {
@@ -262,12 +262,12 @@ async function oidcCallback(req, res) {
     idTokenExpected: true,
   });
   const c = tokens.claims();
-  if (c.tid !== cfg.oidc.tenantId) throw publicError('Dieses Konto gehört nicht zum richtigen Mandanten.');
+  if (c.tid !== cfg.oidc.tenantId) throw publicError('This account does not belong to the right tenant.');
   const roles = Array.isArray(c.roles) ? c.roles : [];
   const role = roles.includes(cfg.oidc.adminRole) ? 'admin' : roles.includes(cfg.oidc.helperRole) ? 'helfer' : null;
   const user = c.preferred_username || c.email || c.oid;
   if (!role) {
-    const err = publicError('Dein Konto hat keine Fotobox-Rolle. Bitte im Entra Admin Center zuweisen.');
+    const err = publicError('Your account has no Fotobox role. Please assign one in the Entra admin center.');
     err.user = user;
     throw err;
   }
@@ -275,7 +275,7 @@ async function oidcCallback(req, res) {
   return { user, role };
 }
 
-// ---------- Notfall-Admin (nur Heimnetz) ----------
+// ---------- Emergency admin (home network only) ----------
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
   const key = crypto.scryptSync(pw, salt, 32);

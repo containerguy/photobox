@@ -30,12 +30,12 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - name: Syntax der Web-UI prüfen
+      - name: Check the syntax of the web UI
         run: for f in ../frontend/js/*.js ../frontend/js/views/*.js; do node --input-type=module --check < "$f" || exit 1; done
       - run: npm test
 
   container:
-    name: Container bauen und starten
+    name: Build and start the container
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t fotobox:ci .
-      - name: Start wie im Betrieb (ohne root, schreibgeschützt, ohne Sonderrechte)
+      - name: Start as in production (no root, read-only, no special privileges)
         run: |
           docker run -d --name fotobox --read-only --tmpfs /tmp --cap-drop ALL \
             --security-opt no-new-privileges:true -e FOTOBOX_DRY_RUN=1 -p 3000:3000 fotobox:ci
