@@ -10,6 +10,7 @@ const routes = [
   [/^\/p\/([A-Za-z0-9-]+)$/, () => import('./views/gast.js'), 'join'],
   [/^\/gast$/, () => import('./views/gast.js')],
   [/^\/box$/, () => import('./views/box.js')],
+  [/^\/setup$/, () => import('./views/setup.js')],
   [/^\/anmelden$/, () => import('./views/anmelden.js')],
   [/^\/foto\/([a-f0-9]{24})$/, () => import('./views/foto.js')],
   [/^\/admin(?:\/([a-z]+))?$/, () => import('./views/admin.js')],

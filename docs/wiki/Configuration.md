@@ -24,7 +24,8 @@ Photobox has three layers of settings:
 | `PHOTOBOX_SMTP_PASS` | Secret: SMTP password |
 | `PHOTOBOX_S3_SECRET_KEY` | Secret, optional: secret key for the S3 backup. Without it the key entered in the admin area is stored encrypted in the database |
 | `PHOTOBOX_NEXTCLOUD_PASS` | Secret, optional: app password for the Nextcloud backup. Without it the password entered in the admin area is stored encrypted in the database |
-| `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on |
+| `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on. Without it, the password can be set in the [First-use setup](First-use-setup) or under Settings, Sign-in |
+| `PHOTOBOX_SETUP` | `0` skips the [First-use setup](First-use-setup) on a new installation (for automated deployments) |
 | `PHOTOBOX_DRY_RUN=1` | Dry run without real printing and without sending mail |
 | `PHOTOBOX_CONFIG` | Path of `config.json`, default `backend/config.json` |
 

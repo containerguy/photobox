@@ -39,6 +39,10 @@ docker compose up -d --build      # or: podman compose up -d --build
 
 Then put a reverse proxy with HTTPS in front of port 3000. The camera in the browser only works over HTTPS.
 
+At the first start the log shows a link with a one-time setup code (`docker logs photobox 2>&1 | grep -A1 Setup`). It opens the [first-use setup](https://github.com/containerguy/photobox/wiki/First-use-setup): language, party name, admin access and the features you need.
+
+![First-use setup: admin access](docs/wiki/images/setup-access.png)
+
 To try it on a PC without printer and mail:
 
 ```

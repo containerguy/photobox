@@ -1297,6 +1297,105 @@
           }
         }
       }
+    },
+    "/admin/local-admin": {
+      "get": {
+        "summary": "Local admin password: {enabled, fixed, minLength}",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the local admin password {password} (sign-in only from the home network)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the local admin password (refused while no sign-in is set up)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/setup": {
+      "get": {
+        "summary": "Whether the first-use installer is still open {pending}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Finish the first-use installer {code, password, oidc, language, partyName, features, mail}. Needs the setup code from the server log.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "No way into the admin area or invalid values"
+          },
+          "403": {
+            "description": "Wrong setup code"
+          },
+          "404": {
+            "description": "Setup already finished"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
+    "/setup/check": {
+      "post": {
+        "summary": "Check the setup code {code} and get the starting values for the installer",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Wrong setup code"
+          },
+          "404": {
+            "description": "Setup already finished"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
     }
   }
 }

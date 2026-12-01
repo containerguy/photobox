@@ -33,6 +33,8 @@ const DEFAULTS = {
   diskCritFreePct: 5,        // second, urgent warning
   diskWarnMail: '',          // recipient of the warning (empty = sender address of the Photobox)
   diskLevel: 0,              // last reported level (internal)
+  setup: {},                 // first-use installer: { done, at }, see setup.js
+  localAdmin: {},            // password hash of the local admin (home network only), see localadmin.js
   oidc: {},                  // sign-in, see oidcsettings.js (own validation, secret encrypted)
   backup: {},                // cloud backup: { enabled, provider } (backup.js). Empty = from before S3, see backupOf
   s3: {},                    // backup to S3, see s3.js (own validation, secret key encrypted)
@@ -103,7 +105,7 @@ function get(key) {
 }
 
 // Keys with their own validation (printers.js). They can't be set via update().
-const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode', 'oidc', 'backup', 's3']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode', 'oidc', 'backup', 's3', 'setup', 'localAdmin']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Not an internal key');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
@@ -187,6 +189,8 @@ function publicView() {
   delete s.nextcloud; // has its own view without passwords (nextcloud.view)
   delete s.oidc; // likewise (oidcsettings.view)
   delete s.s3; // likewise (s3.view)
+  delete s.localAdmin;
+  delete s.setup;
   return s;
 }
 

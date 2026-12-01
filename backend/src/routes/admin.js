@@ -20,6 +20,7 @@ const printers = require('../printers');
 const mailer = require('../mailer');
 const features = require('../features');
 const oidcSettings = require('../oidcsettings');
+const localAdmin = require('../localadmin');
 const { oidcTest } = require('../auth');
 
 const r = express.Router();
@@ -533,6 +534,19 @@ r.put('/login', admin, wrap(async (req, res) => {
   res.json(v);
 }));
 r.post('/login/test', admin, wrap(async (req, res) => res.json(await oidcTest())));
+// Local admin password (home network only)
+r.get('/local-admin', admin, (req, res) => res.json(localAdmin.view()));
+r.put('/local-admin', admin, wrap(async (req, res) => {
+  localAdmin.setPassword(req.body && req.body.password);
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Local admin password set' });
+  res.json(localAdmin.view());
+}));
+r.delete('/local-admin', admin, wrap(async (req, res) => {
+  if (!oidcSettings.effective().ready) throw new Error('Without sign-in nobody could reach the admin area anymore. Set up the sign-in first.');
+  localAdmin.clear();
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Local admin password removed' });
+  res.json(localAdmin.view());
+}));
 
 // ---------- Integrations and features: switch on and off ----------
 r.get('/integrations', admin, (req, res) => res.json({ integrations: features.list() }));
@@ -551,7 +565,7 @@ r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features', 'oidc', 'backup', 's3']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features', 'oidc', 'backup', 's3', 'setup', 'localAdmin']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Changed: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

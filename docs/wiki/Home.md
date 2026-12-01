@@ -28,6 +28,7 @@ More pictures under [Screenshots](Screenshots).
 
 - [Screenshots](Screenshots): box, guest page and admin area
 - [Installation](Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
+- [First-use setup](First-use-setup): the installer at the first start, with the setup code from the log
 - [Configuration](Configuration): environment variables, `config.json`, admin settings
 - [Printers](Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
 - [Entra ID](Entra): app registration, roles, emergency access
