@@ -158,6 +158,10 @@ if (!sessionCols.includes('given')) db.exec('ALTER TABLE sessions ADD COLUMN giv
 const mailCols = db.prepare('PRAGMA table_info(mails)').all().map((c) => c.name);
 if (!mailCols.includes('lang')) db.exec('ALTER TABLE mails ADD COLUMN lang TEXT');
 
+// Prints made past the box (e.g. straight from a phone), entered by hand, count in the party statistics
+const partyCols = db.prepare("SELECT name FROM pragma_table_info('parties')").all().map((c) => c.name);
+if (!partyCols.includes('extra_prints')) db.exec('ALTER TABLE parties ADD COLUMN extra_prints INTEGER NOT NULL DEFAULT 0');
+
 const now = () => Date.now();
 const newId = (bytes = 12) => crypto.randomBytes(bytes).toString('hex');
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');

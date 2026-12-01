@@ -159,6 +159,19 @@ function count(id, n) {
   save(l);
 }
 
+// Manual correction, e.g. for prints sent straight from a phone. Positive = more used, negative = fewer.
+// Like count() it moves set and cassette together; both stay between 0 and their capacity.
+function adjust(id, delta) {
+  const l = list();
+  const p = l.find((x) => x.id === id);
+  if (!p) throw new Error('Printer not found');
+  const clamp = (v, cap) => Math.min(cap, Math.max(0, v));
+  if (p.setCapacity > 0) p.setUsed = clamp(p.setUsed + delta, p.setCapacity);
+  if (p.cassetteCapacity > 0) p.cassetteUsed = clamp(p.cassetteUsed + delta, p.cassetteCapacity);
+  save(l);
+  return supplies(p);
+}
+
 function reset(id, what) {
   const l = list();
   const p = l.find((x) => x.id === id);
@@ -200,4 +213,4 @@ function sync() {
 // The IPP client asks here which certificate to expect for an address
 ipp.setPinLookup((uri) => { const p = list().find((x) => x.uri === uri); return p && p.tlsFingerprint ? p.tlsFingerprint : null; });
 
-module.exports = { list, get, active, activeId, add, update, remove, setActive, setTls, supplies, count, reset, ensureFromEnv, sync, MAX };
+module.exports = { list, get, active, activeId, add, update, remove, setActive, setTls, supplies, count, adjust, reset, ensureFromEnv, sync, MAX };

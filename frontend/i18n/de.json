@@ -294,6 +294,11 @@
   "admin.pr.cassette": "Farbkassette",
   "admin.pr.cassetteChanged": "Farbkassette gewechselt",
   "admin.pr.checked": "Zuletzt geprüft",
+  "admin.pr.correct": "Korrigieren",
+  "admin.pr.correctLabel": "Am Drucker vorbei gedruckt (negativ = zurücknehmen)",
+  "admin.pr.correctParty": "In der Party-Statistik mitzählen",
+  "admin.pr.correctTitle": "Zähler korrigieren",
+  "admin.pr.corrected": "Zähler korrigiert.",
   "admin.pr.counterReset": "Zähler zurückgesetzt.",
   "admin.pr.created": "Drucker angelegt.",
   "admin.pr.cupsStopped": "CUPS hat die Warteschlange angehalten. Problem am Drucker beheben, dann „Wieder starten“.",
@@ -895,6 +900,9 @@
     "Please enter the value for the admin role.": "Bitte den Wert für die Admin-Rolle eintragen.",
     "Without sign-in nobody could reach the admin area anymore. Set up the emergency admin first.": "Ohne Anmeldung käme niemand mehr in die Verwaltung. Richte zuerst den Notfall-Admin ein.",
     "Your account has no Photobox role. Please assign one in your identity provider.": "Dein Konto hat keine Photobox-Rolle. Bitte im Identity Provider zuweisen.",
-    "Switched on or off via PHOTOBOX_OIDC_ENABLED.": "Wird über PHOTOBOX_OIDC_ENABLED an- oder ausgeschaltet."
+    "Switched on or off via PHOTOBOX_OIDC_ENABLED.": "Wird über PHOTOBOX_OIDC_ENABLED an- oder ausgeschaltet.",
+    "Counter corrected by hand: {a} prints ({b})": "Zähler von Hand korrigiert: {a} Abzüge ({b})",
+    "Counter corrected by hand: {a} prints": "Zähler von Hand korrigiert: {a} Abzüge",
+    "Invalid number": "Ungültige Zahl"
   }
 }
