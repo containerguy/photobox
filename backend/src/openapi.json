@@ -1138,6 +1138,54 @@
           }
         }
       }
+    },
+    "/admin/login": {
+      "get": {
+        "summary": "Sign-in settings (OpenID Connect), without the client secret",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "summary": "Change sign-in settings {enabled, provider, tenantId, clientId, issuer, clientSecret, clearSecret, scopes, roleClaim, adminRole, helperRole, label}",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
+    "/admin/login/test": {
+      "post": {
+        "summary": "Test the connection to the identity provider",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }

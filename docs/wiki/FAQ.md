@@ -22,7 +22,7 @@ Copy `frontend/i18n/en.json` to `frontend/i18n/<code>.json`, translate the value
 
 ## Can I use Photobox without Entra ID?
 
-Yes. Set `PHOTOBOX_OIDC_ENABLED=0` and use the emergency access from the home network, see [Entra ID](Entra#without-entra-id).
+Yes. Use any OpenID Connect provider such as Keycloak, Authentik or Authelia, see [Sign-in (OpenID Connect)](OpenID-Connect). Or switch sign-in off and use the emergency access from the home network, see [Entra ID](Entra#without-entra-id).
 
 ## Where are the photos?
 

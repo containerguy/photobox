@@ -668,8 +668,9 @@ export default async function admin(root, { match }) {
     }
     const cloudPanel = h('section', { class: 'panel' });
     const integPanel = h('section', { class: 'panel' });
+    const loginPanel = h('section', { class: 'panel' });
     // Integrations and features: each one switches on and off right away, independent of "Save"
-    const SETUP = { cloud: 'nextcloud', print: 'abzug', mail: 'mail' };
+    const SETUP = { login: 'anmeldung', cloud: 'nextcloud', print: 'abzug', mail: 'mail' };
     function renderIntegrations(list) {
       integPanel.replaceChildren(h('h2', null, t('admin.int.title')),
         h('div', { class: 'integrations' }, list.map((it) => h('div', { class: 'integration' },
@@ -686,15 +687,18 @@ export default async function admin(root, { match }) {
               if (!r) { e.target.checked = !on; return; }
               renderIntegrations(r.integrations);
               if (it.id === 'cloud') renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+              if (it.id === 'login') renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
             } }),
             h('span', { class: 'switch-track', 'aria-hidden': 'true' }))))));
     }
     const integrationsChanged = async () => renderIntegrations((await get('/admin/integrations')).integrations);
     renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+    renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
     renderIntegrations((await get('/admin/integrations')).integrations);
     // Submenu: one section at a time. All fields stay loaded, "Save" always saves everything.
     const sections = [
       ['integrationen', t('admin.int.tab'), [integPanel]],
+      ['anmeldung', t('admin.login.tab'), [loginPanel]],
       ['gaeste', t('admin.set.tab.guests'), [
         panel(t('admin.set.limits'),
           h('div', { class: 'form-grid' }, field(t('admin.set.maxCopies'), f.maxCopies), field(t('admin.set.guestPrintLimit'), f.guestPrintLimit), field(t('admin.set.guestMailLimit'), f.guestMailLimit),
@@ -782,6 +786,65 @@ export default async function admin(root, { match }) {
       head(pageTitle('einstellungen'), t('admin.set.sub'), h('button', { class: 'btn btn-primary', onclick: save }, t('guest.save'))),
       h('nav', { class: 'subnav', 'aria-label': t('admin.set.sections') }, h('div', { class: 'subnav-tabs', role: 'tablist' }, tabs), jump),
       bodies);
+  }
+
+  // ---------- Sign-in: Microsoft Entra ID or any OpenID Connect provider ----------
+  function renderLogin(el, c, changed) {
+    const fixed = new Set(c.fixed || []);
+    const txt = (key, extra = {}) => h('input', { class: 'input', value: c[key] || '', autocomplete: 'off', spellcheck: 'false', disabled: fixed.has(key), title: fixed.has(key) ? t('admin.login.fixed') : '', ...extra });
+    let provider = c.provider;
+    const f = {
+      tenantId: txt('tenantId', { placeholder: '00000000-0000-0000-0000-000000000000' }),
+      clientId: txt('clientId'),
+      issuer: txt('issuer', { type: 'url', inputmode: 'url', placeholder: 'https://id.example.org/realms/photobox' }),
+      clientSecret: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', disabled: fixed.has('clientSecret'), placeholder: fixed.has('clientSecret') ? t('admin.login.fixed') : c.secretSet ? t('admin.set.keptSecret') : t('admin.login.secretOptional') }),
+      scopes: txt('scopes'),
+      roleClaim: txt('roleClaim', { placeholder: 'groups' }),
+      adminRole: txt('adminRole'),
+      helperRole: txt('helperRole'),
+      label: txt('label', { maxlength: 40, placeholder: 'Keycloak' }),
+    };
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    const say = (text, bad) => { note.textContent = text; note.style.color = bad ? 'var(--danger)' : 'var(--ok)'; };
+    const values = () => {
+      const v = { provider };
+      for (const k of ['tenantId', 'clientId', 'issuer', 'scopes', 'roleClaim', 'adminRole', 'helperRole', 'label']) if (!fixed.has(k) && (provider === 'oidc' || !['issuer', 'scopes', 'roleClaim', 'label'].includes(k))) v[k] = f[k].value;
+      if (provider === 'entra') delete v.roleClaim;
+      if (f.clientSecret.value) v.clientSecret = f.clientSecret.value;
+      if (fixed.has('provider')) delete v.provider;
+      return v;
+    };
+    async function saveLogin() {
+      try { const r = await put('/admin/login', values()); say(t('admin.set.saved')); if (changed) changed(); return r; } catch (e) { say(e.message, true); return null; }
+    }
+    const providerBtn = (id, text) => h('button', { type: 'button', class: provider === id ? 'on' : '', disabled: fixed.has('provider'), 'aria-pressed': String(provider === id), onclick: () => { provider = id; draw(); } }, text);
+    const copy = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: async () => { try { await navigator.clipboard.writeText(c.redirectUri); toast(t('admin.login.copied')); } catch { /* not allowed */ } } }, t('admin.login.copy'));
+    function draw() {
+      const entra = provider === 'entra';
+      mount(el,
+        h('h2', null, t('admin.login.title')),
+        h('div', { class: 'seg', role: 'group', 'aria-label': t('admin.login.provider') }, providerBtn('entra', t('admin.int.provider.entra')), providerBtn('oidc', t('admin.login.generic'))),
+        h('div', { class: 'field' }, t('admin.login.redirect'), h('div', { class: 'row' }, h('code', { class: 'small', style: { wordBreak: 'break-all' } }, c.redirectUri), copy)),
+        entra
+          ? h('div', { class: 'form-grid' }, field(t('admin.login.tenant'), f.tenantId), field(t('admin.login.clientId'), f.clientId))
+          : [
+            h('div', { class: 'form-grid' }, field(t('admin.login.issuer'), f.issuer), field(t('admin.login.label'), f.label)),
+            h('div', { class: 'form-grid' }, field(t('admin.login.clientId'), f.clientId), field(t('admin.login.secret'), f.clientSecret)),
+            h('div', { class: 'form-grid' }, field(t('admin.login.scopes'), f.scopes), field(t('admin.login.roleClaim'), f.roleClaim)),
+          ],
+        h('div', { class: 'form-grid' }, field(t('admin.login.adminRole'), f.adminRole), field(t('admin.login.helperRole'), f.helperRole)),
+        h('p', { class: 'small muted' }, entra ? t('admin.login.entraNote') : t('admin.login.oidcNote')),
+        fixed.size ? h('p', { class: 'small muted' }, t('admin.login.fixedNote')) : null,
+        !entra && c.secretSet && !fixed.has('clientSecret') ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: async () => { const r = await run(() => put('/admin/login', { clearSecret: true }), t('admin.login.secretRemoved')); if (r) renderLogin(el, r, changed); } }, t('admin.login.removeSecret')) : null,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { const r = await saveLogin(); if (r) renderLogin(el, r, changed); } }, t('guest.save')),
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => {
+            if (!(await saveLogin())) return;
+            try { const r = await post('/admin/login/test'); say(t('admin.login.testOk', { issuer: r.issuer })); } catch (e) { say(e.message, true); }
+          } }, t('admin.login.saveTest'))),
+        note);
+    }
+    draw();
   }
 
   // ---------- Nextcloud: back up photos without banner ----------

@@ -17,6 +17,8 @@ const printing = require('../printing');
 const printers = require('../printers');
 const mailer = require('../mailer');
 const features = require('../features');
+const oidcSettings = require('../oidcsettings');
+const { oidcTest } = require('../auth');
 
 const r = express.Router();
 const staff = requireRole('admin', 'helfer');
@@ -493,6 +495,15 @@ r.post('/nextcloud/backfill', admin, (req, res) => {
   res.json({ count });
 });
 
+// ---------- Sign-in (OpenID Connect) ----------
+r.get('/login', admin, (req, res) => res.json(oidcSettings.view()));
+r.put('/login', admin, wrap(async (req, res) => {
+  const v = oidcSettings.save(req.body || {});
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Sign-in changed: ${Object.keys(req.body || {}).filter((k) => /^[A-Za-z]{1,20}$/.test(k) && k !== 'clientSecret').join(', ')}`.slice(0, 200) });
+  res.json(v);
+}));
+r.post('/login/test', admin, wrap(async (req, res) => res.json(await oidcTest())));
+
 // ---------- Integrations and features: switch on and off ----------
 r.get('/integrations', admin, (req, res) => res.json({ integrations: features.list() }));
 r.put('/integrations/:id', admin, wrap(async (req, res) => {
@@ -510,7 +521,7 @@ r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features', 'oidc']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Changed: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

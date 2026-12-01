@@ -22,7 +22,8 @@ More in the [wiki](https://github.com/containerguy/photobox/wiki/Screenshots).
 - **Guest page** on the guests' own phones, opened via party code or QR code
 - **Printing via IPP** straight to the printer over Wi-Fi, no driver and no CUPS; several printers, paper and ink counters, printer errors in plain text, printing survives restarts
 - **Designs** for the banner on the print, crop and zoom, change the banner of saved photos later
-- **Admin area** with sign-in via Microsoft Entra ID (roles admin and helper) and an emergency access from the home network
+- **Admin area** with sign-in via Microsoft Entra ID or any OpenID Connect provider (roles admin and helper) and an emergency access from the home network
+- **Integrations** such as sign-in, cloud backup, printing and mail can be switched on and off in the admin area
 - **Nextcloud backup** of the originals
 - **Privacy built in:** metadata removed, signed and expiring links, configurable retention, no tracking, no third-party resources
 - **Hardened:** runs as a non-root, read-only container; attack tests, secret scanning, SAST, dependency and image scans in CI
@@ -55,6 +56,7 @@ Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 - [Installation](https://github.com/containerguy/photobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [Configuration](https://github.com/containerguy/photobox/wiki/Configuration): environment variables and admin settings
 - [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
+- [Sign-in (OpenID Connect)](https://github.com/containerguy/photobox/wiki/OpenID-Connect): Keycloak, Authentik, Authelia and others
 - [Entra ID](https://github.com/containerguy/photobox/wiki/Entra): app registration, roles, emergency access
 - [Nextcloud](https://github.com/containerguy/photobox/wiki/Nextcloud): backing up photos
 - [Security](https://github.com/containerguy/photobox/wiki/Security): how guests, photos and the admin area are protected
