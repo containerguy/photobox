@@ -17,6 +17,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Node majors are switched by hand to the next LTS line (even numbers only).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
