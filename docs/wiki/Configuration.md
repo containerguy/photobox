@@ -22,6 +22,7 @@ Photobox has three layers of settings:
 | `PHOTOBOX_PRINT_MODE` | `ipp` (default, straight to the printer) or `cups` (only without a container, see [Printers](Printers)) |
 | `PHOTOBOX_DATA_DIR` | Data folder, `/data` in the image |
 | `PHOTOBOX_SMTP_PASS` | Secret: SMTP password |
+| `PHOTOBOX_S3_SECRET_KEY` | Secret, optional: secret key for the S3 backup. Without it the key entered in the admin area is stored encrypted in the database |
 | `PHOTOBOX_NEXTCLOUD_PASS` | Secret, optional: app password for the Nextcloud backup. Without it the password entered in the admin area is stored encrypted in the database |
 | `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on |
 | `PHOTOBOX_DRY_RUN=1` | Dry run without real printing and without sending mail |
@@ -54,7 +55,7 @@ Secrets only go into `.env`. The file is neither in the repository nor in the im
 
 ## Admin settings
 
-The settings are grouped into sections: Integrations, Sign-in, Guests & Wi-Fi, Print & printing, Look, Mail, Storage & data, Nextcloud and Legal. "Save" always stores all sections at once.
+The settings are grouped into sections: Integrations, Sign-in, Guests & Wi-Fi, Print & printing, Look, Mail, Storage & data, Cloud backup and Legal. "Save" always stores all sections at once.
 
 ### Integrations
 
@@ -65,7 +66,7 @@ One list with every feature and integration that can be switched on and off. A s
 | Integration | Off means |
 |---|---|
 | Sign-in | Nobody signs in via the identity provider. |
-| Cloud backup | No new uploads; the queue waits. |
+| Cloud backup | No new uploads; the queue waits. Nextcloud or S3, see [Nextcloud](Nextcloud) and [S3](S3). |
 | Printing | Guests, box and admin cannot start print jobs. Jobs already in the queue still print. |
 | Photos by mail | Guests, box and admin cannot send photos. Warning mails to the admin still go out. |
 | Box view | Paired tablets only show a notice; the guest page keeps working. |
@@ -105,7 +106,7 @@ If a party has no fixed date (field under "Party & poster" empty), the poster, b
 
 ### Legal
 
-The footer of every page links to `/#/impressum` (legal notice) and `/#/datenschutz` (privacy policy). Maintain the texts as plain text: lines starting with `# ` become headings, an empty line separates paragraphs. The legal notice has a template with placeholders in square brackets. If the privacy policy stays empty, Photobox shows a template that matches the current settings (retention periods, Nextcloud backup), in the visitor's language. The templates are a starting point, not legal advice.
+The footer of every page links to `/#/impressum` (legal notice) and `/#/datenschutz` (privacy policy). Maintain the texts as plain text: lines starting with `# ` become headings, an empty line separates paragraphs. The legal notice has a template with placeholders in square brackets. If the privacy policy stays empty, Photobox shows a template that matches the current settings (retention periods, cloud backup, sign-in service), in the visitor's language. The templates are a starting point, not legal advice.
 
 ## Party & poster
 

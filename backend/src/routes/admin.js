@@ -11,6 +11,8 @@ const { requireRole, partyOpen, cleanNick } = require('../auth');
 const { validEmail, signedFileUrl } = require('../security');
 const disk = require('../disk');
 const nextcloud = require('../nextcloud');
+const s3 = require('../s3');
+const backup = require('../backup');
 const legal = require('../legal');
 const images = require('../images');
 const printing = require('../printing');
@@ -70,7 +72,7 @@ r.get('/stats', staff, wrap(async (req, res) => {
     party: partyView(p),
     counts: { photos: photos.total || 0, photosBox: photos.box || 0, photosGast: photos.gast || 0, prints, mailsSent: mails.sent || 0, mailsQueued: mails.queued || 0, mailsFailed: mails.failed || 0, devicesBox: devices.box || 0, devicesGast: devices.gast || 0, rejected },
     printer: active ? { ...active, paused: s.printingPaused } : { name: null, paused: s.printingPaused },
-    printerStatus: printing.status(), supplies: printing.supplies(), disk: disk.status(), nextcloud: nextcloud.status(),
+    printerStatus: printing.status(), supplies: printing.supplies(), disk: disk.status(), nextcloud: backup.status(),
     queue, activity, latest,
   });
 }));
@@ -452,13 +454,13 @@ r.post('/print-jobs/:id/cancel', admin, wrap(async (req, res) => {
 const designs = require('../designs');
 const partydate = require('../partydate');
 // ---------- Nextcloud ----------
-const cloudView = () => ({ config: nextcloud.view(), status: nextcloud.status() });
+const cloudView = () => ({ config: nextcloud.view(), status: backup.status() });
 r.get('/nextcloud', admin, (req, res) => res.json(cloudView()));
 r.put('/nextcloud', admin, wrap(async (req, res) => {
   nextcloud.save(req.body || {});
   // The log only shows the names of the changed fields, never values
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Nextcloud changed: ${Object.keys(req.body || {}).filter((k) => /^[A-Za-z]{1,20}$/.test(k)).join(', ')}`.slice(0, 200) });
-  setImmediate(nextcloud.tick);
+  setImmediate(backup.tick);
   res.json(cloudView());
 }));
 r.post('/nextcloud/test', admin, wrap(async (req, res) => {
@@ -467,12 +469,40 @@ r.post('/nextcloud/test', admin, wrap(async (req, res) => {
   res.json(out);
 }));
 r.get('/nextcloud/folders', admin, wrap(async (req, res) => res.json(await nextcloud.folders(typeof req.query.path === 'string' ? req.query.path : ''))));
-r.post('/nextcloud/retry', admin, (req, res) => res.json({ count: nextcloud.retry() }));
+r.post('/nextcloud/retry', admin, (req, res) => res.json({ count: backup.retry() }));
 r.post('/nextcloud/backfill', admin, (req, res) => {
-  const count = nextcloud.backfill();
+  const count = backup.backfill();
   logEvent({ actor: who(req), ip: req.ip, action: 'nextcloud', detail: `${count} existing photos queued for upload` });
   res.json({ count });
 });
+
+// ---------- Cloud backup: choice of storage, S3 ----------
+r.get('/backup', admin, (req, res) => res.json(backup.status()));
+r.put('/backup', admin, wrap(async (req, res) => {
+  const b = req.body || {};
+  backup.setConf({ provider: b.provider, enabled: b.enabled });
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Cloud backup: ${backup.conf().provider}, ${backup.conf().enabled ? 'on' : 'off'}` });
+  res.json(backup.status());
+}));
+r.post('/backup/retry', admin, (req, res) => res.json({ count: backup.retry() }));
+r.post('/backup/backfill', admin, (req, res) => {
+  const count = backup.backfill();
+  logEvent({ actor: who(req), ip: req.ip, action: backup.conf().provider, detail: `${count} existing photos queued for upload` });
+  res.json({ count });
+});
+const s3View = () => ({ config: s3.view(), status: backup.status() });
+r.get('/s3', admin, (req, res) => res.json(s3View()));
+r.put('/s3', admin, wrap(async (req, res) => {
+  s3.save(req.body || {});
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `S3 changed: ${Object.keys(req.body || {}).filter((k) => /^[A-Za-z]{1,20}$/.test(k) && k !== 'secretAccessKey').join(', ')}`.slice(0, 200) });
+  setImmediate(backup.tick);
+  res.json(s3View());
+}));
+r.post('/s3/test', admin, wrap(async (req, res) => {
+  const out = await s3.test();
+  logEvent({ actor: who(req), ip: req.ip, action: 's3', detail: 'Upload tested: successful' });
+  res.json(out);
+}));
 
 // ---------- Sign-in (OpenID Connect) ----------
 r.get('/login', admin, (req, res) => res.json(oidcSettings.view()));
@@ -489,7 +519,7 @@ r.put('/integrations/:id', admin, wrap(async (req, res) => {
   const id = String(req.params.id);
   const item = await features.set(id, !!(req.body && req.body.on));
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `${/^[A-Za-z]{1,20}$/.test(id) ? id : '?'} switched ${item.on ? 'on' : 'off'}` });
-  if (id === 'cloud') setImmediate(nextcloud.tick);
+  if (id === 'cloud') setImmediate(backup.tick);
   res.json({ integrations: features.list() });
 }));
 
@@ -500,7 +530,7 @@ r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features', 'oidc']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features', 'oidc', 'backup', 's3']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Changed: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

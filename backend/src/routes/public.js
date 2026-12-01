@@ -12,7 +12,9 @@ const { limit, hit, ipKey, isLan, safeEqual, signedFileUrl, checkFileSig, signed
 const images = require('../images');
 const designs = require('../designs');
 const partydate = require('../partydate');
-const nextcloud = require('../nextcloud');
+const backup = require('../backup');
+require('../nextcloud');
+require('../s3');
 const features = require('../features');
 const oidcSettings = require('../oidcsettings');
 const legal = require('../legal');
@@ -217,7 +219,7 @@ r.post(
       db.prepare('INSERT INTO photos (id,no,party_id,device_id,source,ip,width,height,created_at,design,orientation,crop_cx,crop_cy,crop_zoom,banner_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(id, no, party.id, req.device ? req.device.id : null, source, req.ip, dims.width, dims.height, now(), l.design, l.orientation, l.cx, l.cy, l.zoom, l.text);
       logEvent({ partyId: party.id, deviceId: req.device && req.device.id, actor: actorOf(req), ip: req.ip, action: 'hochgeladen', photoId: id, detail: `${dims.width} × ${dims.height}, metadata removed` });
-      nextcloud.enqueue(id);
+      backup.enqueue(id);
       res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(id)));
     } catch (e) {
       images.removeFiles(id);

@@ -645,7 +645,7 @@ export default async function admin(root, { match }) {
     const integPanel = h('section', { class: 'panel' });
     const loginPanel = h('section', { class: 'panel' });
     // Integrations and features: each one switches on and off right away, independent of "Save"
-    const SETUP = { login: 'anmeldung', cloud: 'nextcloud', print: 'abzug', mail: 'mail' };
+    const SETUP = { login: 'anmeldung', cloud: 'cloud', print: 'abzug', mail: 'mail' };
     function renderIntegrations(list) {
       integPanel.replaceChildren(h('h2', null, t('admin.int.title')),
         h('div', { class: 'integrations' }, list.map((it) => h('div', { class: 'integration' },
@@ -661,13 +661,30 @@ export default async function admin(root, { match }) {
               const r = await run(() => put(`/admin/integrations/${it.id}`, { on }), on ? t('admin.int.switchedOn') : t('admin.int.switchedOff'));
               if (!r) { e.target.checked = !on; return; }
               renderIntegrations(r.integrations);
-              if (it.id === 'cloud') renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+              if (it.id === 'cloud') await renderStorage();
               if (it.id === 'login') renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
             } }),
             h('span', { class: 'switch-track', 'aria-hidden': 'true' }))))));
     }
     const integrationsChanged = async () => renderIntegrations((await get('/admin/integrations')).integrations);
-    renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+    // Cloud backup: choose the storage, then the panel of that storage
+    const s3Panel = h('section', { class: 'panel' });
+    const storageSeg = h('div', { class: 'seg', role: 'group', 'aria-label': t('admin.backup.storage') });
+    const storagePanel = h('section', { class: 'panel' }, h('h2', null, t('admin.backup.title')), h('p', { class: 'small muted' }, t('admin.backup.intro')), storageSeg);
+    let storage = 'nextcloud';
+    function drawStorage() {
+      storageSeg.replaceChildren(...[['nextcloud', 'Nextcloud'], ['s3', t('admin.int.provider.s3')]].map(([id, text]) => h('button', { type: 'button', class: storage === id ? 'on' : '', 'aria-pressed': String(storage === id), onclick: () => { storage = id; drawStorage(); } }, text)));
+      cloudPanel.hidden = storage !== 'nextcloud';
+      s3Panel.hidden = storage !== 's3';
+    }
+    async function renderStorage() {
+      const [nc, s3] = await Promise.all([get('/admin/nextcloud'), get('/admin/s3')]);
+      storage = nc.status.provider || 'nextcloud';
+      renderCloud(cloudPanel, nc, async () => { await renderStorage(); await integrationsChanged(); });
+      renderS3(s3Panel, s3, async () => { await renderStorage(); await integrationsChanged(); });
+      drawStorage();
+    }
+    await renderStorage();
     renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
     renderIntegrations((await get('/admin/integrations')).integrations);
     // Submenu: one section at a time. All fields stay loaded, "Save" always saves everything.
@@ -726,7 +743,7 @@ export default async function admin(root, { match }) {
             field(t('admin.set.ipRetentionDays'), f.ipRetentionDays),
             field(t('admin.set.logRetentionDays'), f.logRetentionDays)),
           h('p', { class: 'small muted' }, t('admin.set.retentionNote')))]],
-      ['nextcloud', 'Nextcloud', [cloudPanel]],
+      ['cloud', t('admin.backup.tab'), [h('div', { class: 'stack' }, storagePanel, cloudPanel, s3Panel)]],
       ['recht', t('legal.nav'), [
         panel(t('legal.imprint'),
           h('p', { class: 'small muted' }, t('admin.set.imprintNote')),
@@ -822,6 +839,54 @@ export default async function admin(root, { match }) {
     draw();
   }
 
+  // ---------- S3: back up photos without banner ----------
+  function renderS3(el, data, changed) {
+    const c = data.config;
+    const st = data.status;
+    const txt = (v, extra = {}) => h('input', { class: 'input', value: v || '', autocomplete: 'off', spellcheck: 'false', ...extra });
+    const f = {
+      enabled: h('input', { type: 'checkbox', checked: c.enabled }),
+      endpoint: txt(c.endpoint, { type: 'url', inputmode: 'url', placeholder: 'https://s3.eu-central-1.amazonaws.com' }),
+      region: txt(c.region, { placeholder: 'us-east-1' }),
+      bucket: txt(c.bucket, { placeholder: 'party-photos' }),
+      prefix: txt(c.prefix, { placeholder: t('admin.s3.noPrefix') }),
+      accessKeyId: txt(c.accessKeyId),
+      secretAccessKey: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', disabled: c.secretFromEnv, placeholder: c.secretFromEnv ? t('admin.s3.secretFromEnv') : c.secretSet ? t('admin.set.keptSecret') : '' }),
+      pathStyle: h('input', { type: 'checkbox', checked: c.pathStyle }),
+      dayFolders: h('input', { type: 'checkbox', checked: c.dayFolders }),
+    };
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    const say = (text, bad) => { note.textContent = text; note.style.color = bad ? 'var(--danger)' : 'var(--ok)'; };
+    const values = () => ({ enabled: f.enabled.checked, endpoint: f.endpoint.value, region: f.region.value, bucket: f.bucket.value, prefix: f.prefix.value, accessKeyId: f.accessKeyId.value, secretAccessKey: f.secretAccessKey.value, pathStyle: f.pathStyle.checked, dayFolders: f.dayFolders.checked });
+    async function saveS3(quiet) {
+      try { const r = await put('/admin/s3', values()); f.secretAccessKey.value = ''; if (!quiet) toast(t('admin.s3.saved')); return r; } catch (e) { say(e.message, true); return null; }
+    }
+    const waiting = st.waiting + st.failed;
+    const reload = async () => { if (changed) await changed(); };
+    mount(el,
+      h('h2', null, t('admin.s3.title')),
+      h('label', { class: 'check' }, f.enabled, h('span', null, t('admin.s3.enabled'))),
+      h('div', { class: 'form-grid' }, field(t('admin.s3.endpoint'), f.endpoint), field(t('admin.s3.region'), f.region), field(t('admin.s3.bucket'), f.bucket)),
+      h('div', { class: 'form-grid' }, field(t('admin.s3.accessKey'), f.accessKeyId), field(t('admin.s3.secretKey'), f.secretAccessKey), field(t('admin.nc.folder'), f.prefix)),
+      h('label', { class: 'check' }, f.pathStyle, h('span', null, t('admin.s3.pathStyle'))),
+      h('label', { class: 'check' }, f.dayFolders, h('span', null, t('admin.nc.dayFolders'))),
+      h('p', { class: 'small muted' }, t('admin.s3.note')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => {
+        say(t('admin.nc.checking'));
+        if (!(await saveS3(true))) return;
+        try { const r = await post('/admin/s3/test'); say(serverText(r.text)); } catch (e) { say(e.message, true); }
+      } }, t('admin.s3.test'))),
+      note,
+      h('div', { class: 'small' }, c.enabled
+        ? t('admin.nc.status', { done: st.done, total: st.photos }) + (waiting ? ` · ${t('admin.nc.waiting', { n: waiting })}` : '') + (st.lastDone ? ` · ${t('admin.nc.last', { time: fmtDateTime(st.lastDone) })}` : '')
+        : t('admin.nc.off')),
+      c.enabled && c.enabled && st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveS3()) await reload(); } }, t('guest.save')),
+        c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/backup/retry'), t('admin.nc.retrying')); setTimeout(reload, 1500); } }, t('admin.nc.retry')) : null,
+        c.enabled && st.done + waiting < st.photos ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { const r = await run(() => post('/admin/backup/backfill')); if (r) { toast(t('admin.nc.queued', { n: r.count })); setTimeout(reload, 1500); } } }, t('admin.nc.backfill')) : null));
+  }
+
   // ---------- Nextcloud: back up photos without banner ----------
   function renderCloud(el, data, changed) {
     const c = data.config;
@@ -882,7 +947,6 @@ export default async function admin(root, { match }) {
     function draw() {
       mount(el,
         h('h2', null, t('admin.nc.title')),
-        h('p', { class: 'small muted' }, t('admin.nc.intro')),
         h('label', { class: 'check' }, f.enabled, h('span', null, t('admin.nc.enabled'))),
         h('div', { class: 'seg', role: 'group', 'aria-label': t('admin.nc.mode') }, modeBtn('user', t('admin.nc.withUser')), modeBtn('share', t('admin.nc.withShare'))),
         mode === 'user' ? [
@@ -903,9 +967,9 @@ export default async function admin(root, { match }) {
         h('div', { class: 'small' }, c.enabled
           ? t('admin.nc.status', { done: st.done, total: st.photos }) + (waiting ? ` · ${t('admin.nc.waiting', { n: waiting })}` : '') + (st.lastDone ? ` · ${t('admin.nc.last', { time: fmtDateTime(st.lastDone) })}` : '')
           : t('admin.nc.off')),
-        st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
+        c.enabled && st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
         h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveCloud()) { renderCloud(el, await get('/admin/nextcloud'), changed); if (changed) changed(); } } }, t('admin.nc.save')),
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveCloud()) { if (changed) await changed(); else renderCloud(el, await get('/admin/nextcloud')); } } }, t('admin.nc.save')),
           c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/nextcloud/retry'), t('admin.nc.retrying')); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud'), changed), 1500); } }, t('admin.nc.retry')) : null,
           c.enabled && st.done + waiting < st.photos ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { const r = await run(() => post('/admin/nextcloud/backfill')); if (r) { toast(t('admin.nc.queued', { n: r.count })); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud'), changed), 1500); } } }, t('admin.nc.backfill')) : null));
     }

@@ -24,7 +24,7 @@ More in the [wiki](https://github.com/containerguy/photobox/wiki/Screenshots).
 - **Designs** for the banner on the print, crop and zoom, change the banner of saved photos later
 - **Admin area** with sign-in via Microsoft Entra ID or any OpenID Connect provider (roles admin and helper) and an emergency access from the home network
 - **Integrations** such as sign-in, cloud backup, printing and mail can be switched on and off in the admin area
-- **Nextcloud backup** of the originals
+- **Cloud backup** of the originals to Nextcloud or any S3 storage
 - **Privacy built in:** metadata removed, signed and expiring links, configurable retention, no tracking, no third-party resources
 - **Hardened:** runs as a non-root, read-only container; attack tests, secret scanning, SAST, dependency and image scans in CI
 
@@ -58,7 +58,7 @@ Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 - [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
 - [Sign-in (OpenID Connect)](https://github.com/containerguy/photobox/wiki/OpenID-Connect): Keycloak, Authentik, Authelia and others
 - [Entra ID](https://github.com/containerguy/photobox/wiki/Entra): app registration, roles, emergency access
-- [Nextcloud](https://github.com/containerguy/photobox/wiki/Nextcloud): backing up photos
+- [Nextcloud](https://github.com/containerguy/photobox/wiki/Nextcloud) and [S3](https://github.com/containerguy/photobox/wiki/S3): backing up photos
 - [Security](https://github.com/containerguy/photobox/wiki/Security): how guests, photos and the admin area are protected
 - [FAQ](https://github.com/containerguy/photobox/wiki/FAQ)
 

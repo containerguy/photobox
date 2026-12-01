@@ -1186,6 +1186,117 @@
           }
         }
       }
+    },
+    "/admin/backup": {
+      "get": {
+        "summary": "Cloud backup: storage, on/off and upload status",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "summary": "Choose the storage and switch the backup {provider: nextcloud|s3, enabled}",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
+    "/admin/backup/retry": {
+      "post": {
+        "summary": "Retry failed uploads",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/backup/backfill": {
+      "post": {
+        "summary": "Queue all photos not uploaded yet",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/s3": {
+      "get": {
+        "summary": "S3 settings without the secret key, and upload status",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "summary": "Change S3 settings {enabled, endpoint, region, bucket, prefix, accessKeyId, secretAccessKey, clearSecret, pathStyle, dayFolders}",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
+    },
+    "/admin/s3/test": {
+      "post": {
+        "summary": "Test upload into the bucket",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }

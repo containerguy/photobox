@@ -19,7 +19,7 @@ More pictures under [Screenshots](Screenshots).
 - **Printing via IPP** straight to the printer over Wi-Fi, no driver and no CUPS needed. Tested against a Canon SELPHY CP1500; other IPP or AirPrint printers that accept JPEG work too. Several printers, paper and ink counters, printer errors shown in plain text. See [Printers](Printers).
 - **Designs** for the banner on the print: simple, modern and for occasions (birthday, wedding, Christmas, New Year's Eve, Halloween). Crop and zoom after taking the photo. The admin can change or remove the banner of saved photos later.
 - **Admin area** with overview, photos, log, devices, printers, party and poster, settings. Sign-in via Microsoft Entra ID with the roles admin and helper, plus an emergency access from the home network. See [Entra ID](Entra).
-- **Nextcloud backup** of the original photos without banner. See [Nextcloud](Nextcloud).
+- **Cloud backup** of the original photos without banner to Nextcloud or S3. See [Nextcloud](Nextcloud) and [S3](S3).
 - **Limits** per phone and per party, optional approval for prints from outside the home network.
 - **Privacy:** metadata is removed, photos are only reachable via signed, expiring links, IP addresses are shortened and photos deleted after configurable periods. No tracking, no third-party resources. Templates for a legal notice and a privacy policy.
 - **Languages:** the web UI is in English and German. It follows the browser language and can be switched at the bottom of every page.
@@ -31,7 +31,7 @@ More pictures under [Screenshots](Screenshots).
 - [Configuration](Configuration): environment variables, `config.json`, admin settings
 - [Printers](Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
 - [Entra ID](Entra): app registration, roles, emergency access
-- [Nextcloud](Nextcloud): backing up photos
+- [Nextcloud](Nextcloud) and [S3](S3): backing up photos
 - [Security](Security): how guests, photos and the admin area are protected
 - [FAQ](FAQ): common questions and known limitations
 

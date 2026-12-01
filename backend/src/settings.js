@@ -34,6 +34,8 @@ const DEFAULTS = {
   diskWarnMail: '',          // recipient of the warning (empty = sender address of the Photobox)
   diskLevel: 0,              // last reported level (internal)
   oidc: {},                  // sign-in, see oidcsettings.js (own validation, secret encrypted)
+  backup: {},                // cloud backup: { enabled, provider } (backup.js). Empty = from before S3, see backupOf
+  s3: {},                    // backup to S3, see s3.js (own validation, secret key encrypted)
   nextcloud: {},             // backup to Nextcloud, see nextcloud.js (own validation, password encrypted)
   language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value PHOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
@@ -101,7 +103,7 @@ function get(key) {
 }
 
 // Keys with their own validation (printers.js). They can't be set via update().
-const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode', 'oidc']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode', 'oidc', 'backup', 's3']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Not an internal key');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
@@ -171,13 +173,21 @@ function uiView(s = getAll()) {
   };
 }
 
+// Cloud backup on/off and storage. Installations from before S3 only know nextcloud.enabled.
+function backupOf(s) {
+  const b = s.backup || {};
+  if (b.provider) return { enabled: !!b.enabled, provider: b.provider };
+  return { enabled: !!(s.nextcloud && s.nextcloud.enabled), provider: 'nextcloud' };
+}
+
 // For the web UI: never return passwords
 function publicView() {
   const s = getAll();
   s.mail = { ...s.mail, pass: '', passSet: !!s.mail.pass };
   delete s.nextcloud; // has its own view without passwords (nextcloud.view)
   delete s.oidc; // likewise (oidcsettings.view)
+  delete s.s3; // likewise (s3.view)
   return s;
 }
 
-module.exports = { getAll, get, update, setInternal, publicView, uiView, UI_THEMES, DEFAULTS };
+module.exports = { getAll, get, update, setInternal, publicView, uiView, backupOf, UI_THEMES, DEFAULTS };
