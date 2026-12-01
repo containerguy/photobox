@@ -32,6 +32,8 @@ function effective() {
   const s = stored();
   const f = fixed();
   const out = { ...s, ...f };
+  // Not a hardcoded secret: read from the environment or decrypted from the database
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   out.clientSecret = f.clientSecret || box.open(s.clientSecret, PURPOSE);
   if (!PROVIDERS.includes(out.provider)) out.provider = 'entra';
   // Entra ID always delivers the app roles in the "roles" claim
@@ -118,6 +120,7 @@ function save(patch) {
   if (!next.adminRole) throw new Error('Please enter the value for the admin role.');
   if (b.label !== undefined) next.label = plain(b.label, 40);
   // Empty secret field = unchanged. Removing works explicitly via clearSecret.
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   if (typeof b.clientSecret === 'string' && b.clientSecret) next.clientSecret = box.seal(b.clientSecret.slice(0, 500), PURPOSE);
   if (b.clearSecret) next.clientSecret = '';
 
