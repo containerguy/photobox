@@ -27,9 +27,11 @@ test('image defaults do not hide old FOTOBOX_* values', () => {
   const code = `const c = require(${JSON.stringify(path.join(SRC, 'config'))}); console.log(JSON.stringify([c.dataDir, c.port, c.printMode]))`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-defaults-'));
   const defaults = `PHOTOBOX_DATA_DIR=${dir}/image PHOTOBOX_PORT=3000 PHOTOBOX_PRINT_MODE=ipp`;
-  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults })), [`${dir}/image`, 3000, 'ipp']);
-  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, FOTOBOX_DATA_DIR: `${dir}/old`, FOTOBOX_PORT: '4003' })), [`${dir}/old`, 4003, 'ipp']);
-  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, PHOTOBOX_PORT: '4004' })), [`${dir}/image`, 4004, 'ipp']);
+  try {
+    assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults })), [`${dir}/image`, 3000, 'ipp']);
+    assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, FOTOBOX_DATA_DIR: `${dir}/old`, FOTOBOX_PORT: '4003' })), [`${dir}/old`, 4003, 'ipp']);
+    assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, PHOTOBOX_PORT: '4004' })), [`${dir}/image`, 4004, 'ipp']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('cancelling a job sent before the rename retries with the old IPP user name', async () => {

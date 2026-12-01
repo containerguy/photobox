@@ -280,7 +280,7 @@ async function cancelJob(input, jobId) {
   // Jobs sent before the rename belong to the user "fotobox"; printers that check the owner only accept that name
   try { await cancelAs('photobox'); } catch (e) {
     if (!(e.ippStatus >= 0x0400 && e.ippStatus < 0x0500)) throw e;
-    await cancelAs('fotobox').catch(() => { throw e; });
+    await cancelAs('fotobox').catch((e2) => { throw Object.assign(e, { cause: e2 }); });
   }
 }
 

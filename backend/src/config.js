@@ -12,8 +12,9 @@ for (const k of legacyEnv) {
   const n = 'PH' + k.slice(1); // FOTOBOX_X -> PHOTOBOX_X
   if (!process.env[n]) process.env[n] = process.env[k];
 }
-// Defaults of the container image (PHOTOBOX_DEFAULTS="PHOTOBOX_DATA_DIR=/data ..."). They only fill what is still
-// unset, so old FOTOBOX_* values and the user's own PHOTOBOX_* values both win over them.
+// Defaults of the container image (PHOTOBOX_DEFAULTS="PHOTOBOX_DATA_DIR=/data ...", separated by spaces, so values
+// cannot contain spaces). They only fill environment variables that are still unset, so old FOTOBOX_* values and the
+// user's own PHOTOBOX_* values both win over them. Like all environment variables they still win over config.json.
 for (const pair of String(process.env.PHOTOBOX_DEFAULTS || '').split(/\s+/).filter(Boolean)) {
   const i = pair.indexOf('=');
   const k = pair.slice(0, i);
@@ -107,9 +108,12 @@ fs.mkdirSync(path.join(cfg.dataDir, 'photos'), { recursive: true });
 // Secret key for signatures (links, cookies). Created once and kept.
 const secretFile = path.join(cfg.dataDir, 'secret.key');
 if (!fs.existsSync(secretFile)) {
-  // A new key means an empty data folder. After an upgrade from Fotobox with Docker Compose this is usually the wrong volume.
-  console.warn(`New data folder ${cfg.dataDir}: empty database and new key. Upgraded from Fotobox with Docker Compose? `
-    + 'The old data is in the volume <project>_fotobox-data, see the wiki: Installation, "Upgrading from Fotobox".');
+  // No key and no database in the container: after an upgrade from Fotobox with Docker Compose this is usually the wrong volume
+  const anyDb = ['photobox.db', 'fotobox.db'].some((f) => fs.existsSync(path.join(cfg.dataDir, f)));
+  if (process.env.PHOTOBOX_DEFAULTS && !anyDb) {
+    console.warn(`New data folder ${cfg.dataDir}. If you upgraded from Fotobox with Docker Compose, the old data is in the volume `
+      + '<project>_fotobox-data, see the wiki: Installation, "Upgrading from Fotobox".');
+  }
   fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
 }
 // Not a fixed value: the key is generated randomly and read from the data directory.
