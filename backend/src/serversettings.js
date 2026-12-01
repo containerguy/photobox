@@ -50,7 +50,8 @@ function view() {
   };
 }
 
-function save(patch) {
+// Checks and cleans the values without saving anything
+function validate(patch) {
   const b = patch || {};
   const next = {};
   for (const k of KEYS) {
@@ -72,6 +73,23 @@ function save(patch) {
     }
     if (k === 'timezone') next.timezone = cleanTimezone(b.timezone);
   }
+  return next;
+}
+
+// Would this address count as home network with these networks?
+function lanWith(ip, networks) {
+  const a = String(ip || '').replace(/^::ffff:(?=\d+\.)/, '');
+  const type = net.isIPv6(a) ? 'ipv6' : 'ipv4';
+  const bl = new net.BlockList();
+  for (const cidr of list(networks)) {
+    const [addr, bits] = cidr.split('/');
+    try { bl.addSubnet(addr, parseInt(bits, 10), net.isIPv6(addr) ? 'ipv6' : 'ipv4'); } catch { /* checked in validate */ }
+  }
+  try { return bl.check(a, type); } catch { return false; }
+}
+
+function save(patch) {
+  const next = validate(patch);
   if (!Object.keys(next).length) return view();
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(cfg.serverFile, 'utf8')); } catch { /* first time */ }
@@ -81,4 +99,4 @@ function save(patch) {
   return view();
 }
 
-module.exports = { view, save, onChange, KEYS };
+module.exports = { view, save, validate, lanWith, onChange, KEYS };

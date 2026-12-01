@@ -90,7 +90,11 @@ if (env.PHOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryR
 // Server values that are set in config.json or the environment are fixed. The others can be set in the
 // first-use setup or the admin area; they live in <data>/server.json (serversettings.js).
 const SERVER_ENV = { publicUrl: 'PHOTOBOX_PUBLIC_URL', trustProxy: 'PHOTOBOX_TRUST_PROXY', lanNetworks: 'PHOTOBOX_LAN_NETWORKS', timezone: 'PHOTOBOX_TZ' };
-cfg.serverFixed = Object.keys(SERVER_ENV).filter((k) => env[SERVER_ENV[k]] || fileCfg[k] !== undefined);
+// The example values from .env.example / config.example.json count as not set
+const PLACEHOLDER = { publicUrl: 'https://photobox.example.org', trustProxy: 'loopback, uniquelocal' };
+const given = (v, k) => v !== undefined && v !== '' && String(v).replace(/\/+$/, '') !== PLACEHOLDER[k];
+cfg.serverFixed = Object.keys(SERVER_ENV).filter((k) => given(env[SERVER_ENV[k]], k) || given(fileCfg[k], k));
+cfg.publicUrlSet = cfg.serverFixed.includes('publicUrl');
 
 // Sign-in (OIDC): fields from config.json or the environment are fixed; the admin UI can set the others (oidcsettings.js).
 const OIDC_ENV = {
@@ -115,6 +119,7 @@ cfg.serverFile = path.join(cfg.dataDir, 'server.json');
 try {
   const saved = JSON.parse(fs.readFileSync(cfg.serverFile, 'utf8'));
   for (const k of Object.keys(SERVER_ENV)) if (saved[k] !== undefined && !cfg.serverFixed.includes(k)) cfg[k] = saved[k];
+  if (saved.publicUrl) cfg.publicUrlSet = true;
 } catch { /* not set up in the web UI yet */ }
 cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
 

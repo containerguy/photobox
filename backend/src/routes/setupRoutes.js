@@ -67,7 +67,29 @@ r.post('/', limit('setup', 20, 10 * 60_000), async (req, res) => {
   const b = req.body || {};
   let printerUri = '';
   try {
-    if (b.server && typeof b.server === 'object') serverSettings.save(b.server);
+    // Check everything first, so a refused request changes nothing
+    const server = b.server && typeof b.server === 'object' ? serverSettings.validate(b.server) : {};
+    if (b.password && !localAdmin.fixed() && (String(b.password).length < localAdmin.MIN_LENGTH || String(b.password).length > 200)) {
+      throw new Error(`The password needs at least ${localAdmin.MIN_LENGTH} characters.`);
+    }
+    let mail = null;
+    if (b.mail && typeof b.mail === 'object' && b.mail.host) {
+      if (b.mail.from && !validEmail(String(b.mail.from))) throw new Error('Invalid sender address');
+      const port = Number(b.mail.port) || 587;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
+      const str = (v, n) => String(v || '').trim().slice(0, n);
+      mail = { host: str(b.mail.host, 200), port, secure: !!b.mail.secure, user: str(b.mail.user, 200), pass: String(b.mail.pass || '').slice(0, 300), from: str(b.mail.from, 200) };
+    }
+    if (b.printer && typeof b.printer === 'object' && b.printer.host) {
+      printerUri = ipp.normalizeUri(b.printer.host);
+      if (!printerUri) throw new Error('Please enter the IP address of the printer, for example 192.168.1.50');
+    }
+    // The local password only works from the home network: do not let the new home network shut out the person setting up
+    const oidcComing = oidcSettings.effective().ready || !!(b.oidc && typeof b.oidc === 'object' && b.oidc.clientId);
+    if (!oidcComing && server.lanNetworks && isLan(req.ip) && !serverSettings.lanWith(req.ip, server.lanNetworks)) {
+      throw new Error(`Your address ${req.ip} would no longer count as home network. Add its network, otherwise nobody can sign in.`);
+    }
+    if (Object.keys(server).length) serverSettings.save(b.server);
     if (b.password) localAdmin.setPassword(b.password);
     if (b.oidc && typeof b.oidc === 'object' && (b.oidc.clientId || b.oidc.issuer || b.oidc.tenantId)) {
       const { enabled, clearSecret, ...o } = b.oidc; // eslint-disable-line no-unused-vars
@@ -78,10 +100,7 @@ r.post('/', limit('setup', 20, 10 * 60_000), async (req, res) => {
     }
     const patch = {};
     if (i18n.LANGUAGES.includes(b.language)) patch.language = b.language;
-    if (b.mail && typeof b.mail === 'object' && b.mail.host) {
-      if (b.mail.from && !validEmail(String(b.mail.from))) throw new Error('Invalid sender address');
-      patch.mail = { host: b.mail.host, port: b.mail.port, secure: !!b.mail.secure, user: b.mail.user, pass: b.mail.pass, from: b.mail.from };
-    }
+    if (mail) patch.mail = mail;
     settings.update(patch);
     for (const id of ['print', 'mail', 'box']) {
       if (b.features && typeof b.features[id] === 'boolean') await features.set(id, b.features[id]);
@@ -90,10 +109,6 @@ r.post('/', limit('setup', 20, 10 * 60_000), async (req, res) => {
       const { provider, ...c } = b.backup;
       if (provider === 'nextcloud') nextcloud.save({ url: c.url, user: c.user, pass: c.pass, folder: c.folder, mode: 'user', enabled: true });
       if (provider === 's3') s3.save({ endpoint: c.endpoint, region: c.region, bucket: c.bucket, prefix: c.prefix, accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, pathStyle: c.pathStyle !== false, enabled: true });
-    }
-    if (b.printer && typeof b.printer === 'object' && b.printer.host) {
-      printerUri = ipp.normalizeUri(b.printer.host);
-      if (!printerUri) throw new Error('Please enter the IP address of the printer, for example 192.168.1.50');
     }
     const name = String(b.partyName || '').trim().slice(0, 80);
     if (name) db.prepare('UPDATE parties SET name = ? WHERE active = 1').run(name);

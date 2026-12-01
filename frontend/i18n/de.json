@@ -1054,6 +1054,8 @@
     "Please enter at least one proxy, for example uniquelocal.": "Bitte mindestens einen Proxy eintragen, zum Beispiel uniquelocal.",
     "Invalid proxy entry: {a}": "Ungültiger Proxy-Eintrag: {a}",
     "Please enter at least one network, for example 192.168.1.0/24.": "Bitte mindestens ein Netz eintragen, zum Beispiel 192.168.1.0/24.",
-    "Invalid network: {a}. Example: 192.168.1.0/24": "Ungültiges Netz: {a}. Beispiel: 192.168.1.0/24"
+    "Invalid network: {a}. Example: 192.168.1.0/24": "Ungültiges Netz: {a}. Beispiel: 192.168.1.0/24",
+    "Invalid port": "Ungültiger Port",
+    "Your address {a} would no longer count as home network. Add its network, otherwise nobody can sign in.": "Deine Adresse {a} würde nicht mehr als Heimnetz gelten. Nimm ihr Netz mit auf, sonst kann sich niemand anmelden."
   }
 }

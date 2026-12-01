@@ -98,6 +98,12 @@ test('the installer also sets address, home network, time zone, printer and back
       const r = await srv.call('POST', '/api/v1/setup', { body: { code, password: 'p'.repeat(12), server } });
       assert.strictEqual(r.status, 400, JSON.stringify(server));
     }
+    // A refused request changes nothing: a home network without the own address, a bad sender, a bad port
+    for (const extra of [{ server: { lanNetworks: '192.168.50.0/24' } }, { server: { timezone: 'UTC' }, mail: { host: 'smtp.example.net', from: 'nope' } }, { mail: { host: 'smtp.example.net', port: 70000 } }]) {
+      const r = await srv.call('POST', '/api/v1/setup', { body: { code, password: 'p'.repeat(12), ...extra } });
+      assert.strictEqual(r.status, 400, JSON.stringify(extra));
+    }
+    assert.ok(!fs.existsSync(path.join(srv.dir, 'server.json')), 'nothing saved');
     assert.strictEqual((await srv.call('GET', '/api/v1/setup')).body.pending, true);
     // Printer check in the dry run
     assert.strictEqual((await srv.call('POST', '/api/v1/setup/printer', { body: { code, host: 'not a host!' } })).status, 400);
@@ -129,8 +135,24 @@ test('the installer also sets address, home network, time zone, printer and back
     assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { cookie, body: { lanNetworks: 'nonsense' } })).status, 400);
     assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { cookie, body: { timezone: 'Europe/Berlin' } })).body.timezone, 'Europe/Berlin');
     assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { from: '203.0.113.9', body: { timezone: 'UTC' } })).status, 401);
+    // Signed in with the local password: a home network without the own address is refused
+    assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { cookie, body: { lanNetworks: '10.0.0.0/8' } })).status, 400);
+    // A new local password ends the other local sessions
+    const other = (await srv.call('POST', '/api/v1/auth/emergency', { body: { password } })).headers.get('set-cookie').split(';')[0];
+    assert.strictEqual((await srv.call('GET', '/api/v1/admin/settings', { cookie: other })).status, 200);
+    assert.strictEqual((await srv.call('PUT', '/api/v1/admin/local-admin', { cookie, body: { password: password + '-new' } })).status, 200);
+    assert.strictEqual((await srv.call('GET', '/api/v1/admin/settings', { cookie: other })).status, 401);
+    assert.strictEqual((await srv.call('GET', '/api/v1/admin/settings', { cookie })).status, 200, 'the own session stays');
   } finally { srv.stop(); }
   // Values from the environment win and are marked fixed
+  // The example value from .env.example counts as not set
+  const example = await startServer({ PHOTOBOX_PUBLIC_URL: 'https://photobox.example.org', PHOTOBOX_TRUST_PROXY: 'loopback, uniquelocal' }, { prefix: 'photobox-setup-ex-' });
+  try {
+    const code = fs.readFileSync(path.join(example.dir, 'setup.code'), 'utf8').trim();
+    assert.deepStrictEqual((await example.call('POST', '/api/v1/setup/check', { body: { code } })).body.server.fixed, []);
+    assert.match(example.output(), /http:\/\/<this server>:\d+\/#\/setup\?code=/);
+    assert.doesNotMatch(example.output(), /Open https:\/\/photobox\.example\.org/);
+  } finally { example.stop(); }
   const env = await startServer({ PHOTOBOX_TZ: 'Europe/Berlin' }, { prefix: 'photobox-setup-env-' });
   try {
     const code = fs.readFileSync(path.join(env.dir, 'setup.code'), 'utf8').trim();

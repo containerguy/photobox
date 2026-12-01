@@ -34,6 +34,7 @@ function markDone(how) {
   else settings.setInternal('setup', { done: false });
 })();
 
+let announced = false;
 // The code is created once and kept in the data folder until the setup is finished (survives restarts)
 function code() {
   if (!pending()) return '';
@@ -45,6 +46,8 @@ function code() {
   const bytes = crypto.randomBytes(12);
   const c = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
   fs.writeFileSync(CODE_FILE, c, { mode: 0o600 });
+  if (announced) console.log(`  Setup: new setup code ${c} (the file setup.code was missing).`);
+  announced = true;
   return c;
 }
 
@@ -59,7 +62,9 @@ function checkCode(input) {
 function banner() {
   if (!pending()) return '';
   const c = code();
-  return `  Setup: not finished yet. Open ${cfg.publicUrl}/#/setup?code=${c}\n         (or http://<this server>:${cfg.port}/#/setup?code=${c}). The code is only shown here.`;
+  const local = `http://<this server>:${cfg.port}/#/setup?code=${c}`;
+  if (!cfg.publicUrlSet) return `  Setup: not finished yet. Open ${local}\n         (or https://<your domain>/#/setup?code=${c} behind the reverse proxy). The code is only shown here.`;
+  return `  Setup: not finished yet. Open ${cfg.publicUrl}/#/setup?code=${c}\n         (or ${local}). The code is only shown here.`;
 }
 
 module.exports = { pending, code, checkCode, markDone, banner, isFresh, logEvent };

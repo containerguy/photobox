@@ -537,20 +537,34 @@ r.post('/login/test', admin, wrap(async (req, res) => res.json(await oidcTest())
 // Public address, proxies, home network, time zone (instead of environment variables)
 r.get('/server', admin, (req, res) => res.json({ ...require('../serversettings').view(), ip: req.ip, lan: require('../security').isLan(req.ip) }));
 r.put('/server', admin, wrap(async (req, res) => {
-  const v = require('../serversettings').save(req.body || {});
+  const ss = require('../serversettings');
+  const next = ss.validate(req.body || {});
+  // Signed in with the local password and no other sign-in: the new home network must still include this address
+  if (next.lanNetworks && req.user && req.user.user === 'notfall' && !oidcSettings.effective().ready && !ss.lanWith(req.ip, next.lanNetworks)) {
+    return res.status(400).json({ error: `Your address ${req.ip} would no longer count as home network. Add its network, otherwise nobody can sign in.` });
+  }
+  const v = ss.save(req.body || {});
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Server settings changed' });
   res.json({ ...v, ip: req.ip, lan: require('../security').isLan(req.ip) });
 }));
+// After the local password changes, sessions opened with the old one end (except the caller's own)
+function dropLocalSessions(req) {
+  const keep = (req.user && req.user.sidHash) || '';
+  db.prepare("DELETE FROM sessions WHERE user = 'notfall' AND id_hash != ?").run(keep);
+  db.prepare('DELETE FROM devices WHERE staff_sid IS NOT NULL AND staff_sid NOT IN (SELECT id_hash FROM sessions)').run();
+}
 // Local admin password (home network only)
 r.get('/local-admin', admin, (req, res) => res.json(localAdmin.view()));
 r.put('/local-admin', admin, wrap(async (req, res) => {
   localAdmin.setPassword(req.body && req.body.password);
+  dropLocalSessions(req);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Local admin password set' });
   res.json(localAdmin.view());
 }));
 r.delete('/local-admin', admin, wrap(async (req, res) => {
   if (!oidcSettings.effective().ready) throw new Error('Without sign-in nobody could reach the admin area anymore. Set up the sign-in first.');
   localAdmin.clear();
+  dropLocalSessions(req);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Local admin password removed' });
   res.json(localAdmin.view());
 }));
