@@ -1,4 +1,4 @@
-# Fotobox
+# Photobox
 
 A self-hosted photo booth for parties. A tablet shows the live camera image with a countdown, a photo printer such as the Canon SELPHY CP1500 prints right away, and guests get their photo on their phone via QR code or by mail. With a QR code on a poster, guests can also take and print photos with their own phones.
 
@@ -65,7 +65,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see [SECURITY.md](SECUR
 
 ## License
 
-Fotobox is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, for example private parties, clubs, schools or charities.
+Photobox is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, for example private parties, clubs, schools or charities.
 
 **Commercial use needs a separate license**, for example renting out a photo box, using it at paid events or selling it. See [COMMERCIAL.md](COMMERCIAL.md).
 

@@ -101,14 +101,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: docker build -t fotobox:scan .
+      - run: docker build -t photobox:scan .
       - name: SBOM of the Node packages (CycloneDX, created with npm)
         working-directory: backend
         run: npm sbom --omit dev --package-lock-only --sbom-format cyclonedx > ../sbom-backend.cdx.json
       - name: SBOM of the whole image (CycloneDX, created with Syft)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: fotobox:scan
+          image: photobox:scan
           format: cyclonedx-json
           output-file: sbom-image.cdx.json
           upload-artifact: false

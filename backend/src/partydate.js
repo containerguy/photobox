@@ -7,7 +7,7 @@ const settings = require('./settings');
 
 const DEFAULT_TZ = 'Europe/Berlin';
 function zone() {
-  const tz = process.env.FOTOBOX_TZ || DEFAULT_TZ;
+  const tz = process.env.PHOTOBOX_TZ || DEFAULT_TZ;
   try { new Intl.DateTimeFormat('de-DE', { timeZone: tz }); return tz; } catch { return DEFAULT_TZ; }
 }
 

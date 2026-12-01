@@ -166,7 +166,7 @@ export default async function box(root) {
 
   function renderSide() {
     liveSide.replaceChildren(
-      h('div', { class: 'pill' }, info.party ? `${info.party.name} · ${info.party.dateLabel}` : 'Fotobox'),
+      h('div', { class: 'pill' }, info.party ? `${info.party.name} · ${info.party.dateLabel}` : t('app.name')),
       h('button', { class: 'btn btn-primary btn-xl', onclick: shoot }, icon('camera', 34), t('guest.takePhoto')),
       canChoose() ? h('button', { class: 'btn btn-ghost btn-lg', onclick: () => showChooser(chooserPanel.hidden) }, icon('image', 24), t('box.designFormat')) : null,
       h('div', { class: 'hint' }, t('box.liveHint', { n: COUNTDOWN })));
@@ -428,7 +428,7 @@ export default async function box(root) {
 function message(text, onRetry) {
   return h('div', { class: 'box' }, h('div', { class: 'box-screen', style: { flexDirection: 'column', justifyContent: 'center', textAlign: 'center' } },
     icon('camera', 56),
-    h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, 'Fotobox'),
+    h('h1', { style: { fontSize: '30px', fontWeight: 800 } }, t('app.name')),
     h('p', { class: 'muted', style: { fontSize: '18px', maxWidth: '520px' } }, text),
     h('div', { class: 'row', style: { justifyContent: 'center' } },
       onRetry ? h('button', { class: 'btn btn-primary', onclick: onRetry }, t('box.checkAgain')) : null,

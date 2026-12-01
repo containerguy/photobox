@@ -9,7 +9,7 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-staff-'));
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-staff-'));
 const { db, now, activeParty } = require('../src/db');
 const { readSession, readDevice } = require('../src/auth');
 
@@ -32,7 +32,7 @@ function login(name, role = 'admin') {
   return { cookie: `fb_session=${sid}`, end: () => db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(sha(sid)) };
 }
 async function call(method, url, { cookie, token, body } = {}) {
-  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', 'X-Fotobox': '1', ...(cookie ? { Cookie: cookie } : {}), ...(token ? { Authorization: `Device ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', 'X-Photobox': '1', ...(cookie ? { Cookie: cookie } : {}), ...(token ? { Authorization: `Device ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() };
 }
 const devices = () => db.prepare('SELECT COUNT(*) AS c FROM devices').get().c;

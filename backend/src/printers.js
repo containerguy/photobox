@@ -1,6 +1,6 @@
 'use strict';
 // List of printers addressed directly via IPP. Each printer has its own
-// address, paper size and counter. Exactly one is the active Fotobox printer.
+// address, paper size and counter. Exactly one is the active Photobox printer.
 
 const crypto = require('crypto');
 const settings = require('./settings');

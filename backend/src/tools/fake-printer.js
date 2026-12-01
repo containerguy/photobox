@@ -1,7 +1,7 @@
 'use strict';
 // Simulated IPP printer for testing without a real SELPHY.
 //   node src/tools/fake-printer.js 8632 epson   -> second printer as an inkjet (A4, 10 x 15)
-//   node src/tools/fake-printer.js 8631      -> start the Fotobox with FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print
+//   node src/tools/fake-printer.js 8631      -> start the Photobox with PHOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print
 // Simulate a fault:  curl "http://127.0.0.1:8631/error?text=OUT%20OF%20PAPER"   (without text = ready again)
 const http = require('http');
 const https = require('https');

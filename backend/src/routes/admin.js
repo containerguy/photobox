@@ -272,7 +272,7 @@ r.delete('/photos/:id', admin, (req, res) => {
 r.get('/photos-export.zip', admin, (req, res) => {
   const party = req.query.party || (activeParty() || {}).id;
   const rows = db.prepare('SELECT id, no FROM photos WHERE party_id = ? AND deleted = 0 ORDER BY no').all(party);
-  res.attachment('fotobox-fotos.zip');
+  res.attachment('photobox-fotos.zip');
   const entries = [];
   for (const p of rows) {
     try { entries.push({ name: `foto-${String(p.no).padStart(4, '0')}.jpg`, path: images.filePath(p.id, 'orig') }); } catch { /* skipped */ }
@@ -307,7 +307,7 @@ r.get('/log.csv', admin, (req, res) => {
   // Excel would run cells starting with = + - @ as a formula. A leading apostrophe prevents that.
   const esc = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; };
   const lines = ['Time;Device;Action;Photo;Details;IP'].concat(rows.map((e) => [new Date(e.at).toISOString(), e.actor, e.action, e.photo_no ? '#' + e.photo_no : '', e.detail, e.ip].map(esc).join(';')));
-  res.attachment('fotobox-protokoll.csv');
+  res.attachment('photobox-protokoll.csv');
   res.type('text/csv').send('﻿' + lines.join('\r\n'));
 });
 

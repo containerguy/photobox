@@ -1,4 +1,5 @@
 // Router of the web UI. One app, views depending on the role.
+import './legacy.js';
 import { toast } from './ui.js';
 import { loadLanguage, t } from './i18n.js';
 import { paint, applyUi } from './theme.js';

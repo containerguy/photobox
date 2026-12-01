@@ -10,7 +10,7 @@ export const THEMES = [
 ];
 export const ACCENTS = ['#E0457B', '#2EE6A6', '#38BDF8', '#F59E0B', '#A78BFA', '#EF4444'];
 
-const KEY = 'fotobox-ui';
+const KEY = 'photobox-ui';
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function cleanUi(ui) {

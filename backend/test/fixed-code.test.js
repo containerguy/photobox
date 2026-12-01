@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-fixed-'));
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-fixed-'));
 const settings = require('../src/settings');
 const { db, now, newId, newPartyCode, activeParty } = require('../src/db');
 const { readDevice } = require('../src/auth');
@@ -24,7 +24,7 @@ test.before(async () => { await new Promise((r) => server.listen(0, '127.0.0.1',
 test.after(() => server.close());
 
 const join = async (code, token) => {
-  const r = await fetch(`${base}/devices/join`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Fotobox': '1', ...(token ? { Authorization: `Device ${token}` } : {}) }, body: JSON.stringify({ code }) });
+  const r = await fetch(`${base}/devices/join`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Photobox': '1', ...(token ? { Authorization: `Device ${token}` } : {}) }, body: JSON.stringify({ code }) });
   return { status: r.status, body: await r.json() };
 };
 const partyOf = (token) => db.prepare('SELECT party_id FROM devices WHERE id = ?').get(token.split('.')[0]).party_id;

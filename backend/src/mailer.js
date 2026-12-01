@@ -18,7 +18,7 @@ const DEFAULT_TEXT = {
 };
 const TEST_TEXT = {
   de: { subject: 'Fotobox Testmail', text: 'Der Mailversand der Fotobox funktioniert.' },
-  en: { subject: 'Fotobox test mail', text: 'Sending mail from the Fotobox works.' },
+  en: { subject: 'Photobox test mail', text: 'Sending mail from the Photobox works.' },
 };
 // Older installations stored the German default; it then counts as "not set"
 const isDefault = (v, key) => !String(v || '').trim() || String(v) === DEFAULT_TEXT.de[key];
@@ -62,7 +62,7 @@ async function send(m, to, photoId, partyLabel, lang) {
     bcc: to,
     subject: partyLabel ? `${subject} (${partyLabel})` : subject,
     text, // fixed text, guests can't send their own content
-    attachments: [{ filename: `fotobox-${photoId.slice(0, 8)}.jpg`, path: filePath(photoId, 'print') }],
+    attachments: [{ filename: `photobox-${photoId.slice(0, 8)}.jpg`, path: filePath(photoId, 'print') }],
   });
 }
 

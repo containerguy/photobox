@@ -1,5 +1,5 @@
 'use strict';
-// Fotobox backend: REST API under /api/v1, also serves the web UI.
+// Photobox backend: REST API under /api/v1, also serves the web UI.
 // Runs behind a reverse proxy (TLS ends there).
 
 const path = require('path');
@@ -74,7 +74,7 @@ setTimeout(diskCheck, 15_000).unref();
 setInterval(diskCheck, 10 * 60_000).unref();
 
 app.listen(cfg.port, cfg.host, () => {
-  console.log(`Fotobox running on port ${cfg.port}${cfg.dryRun ? ' (DRY RUN: no real printing or mail)' : ''}`);
+  console.log(`Photobox running on port ${cfg.port}${cfg.dryRun ? ' (DRY RUN: no real printing or mail)' : ''}`);
   console.log(`  Public address: ${cfg.publicUrl}`);
   console.log(`  Entra ID: ${cfg.oidc.ready ? 'configured' : 'NOT configured (tenantId/clientId in config.json)'}`);
   console.log(`  Emergency admin: ${cfg.emergencyAdmin.enabled ? 'on (home network only)' : 'off'}`);

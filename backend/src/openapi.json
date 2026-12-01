@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Fotobox API",
+    "title": "Photobox API",
     "version": "1.0.0",
-    "description": "Guests and box tablets authenticate with 'Authorization: Device <token>'. Admins/helpers use a session cookie after signing in via Entra ID; changing admin requests need the header 'X-Fotobox: 1'."
+    "description": "Guests and box tablets authenticate with 'Authorization: Device <token>'. Admins/helpers use a session cookie after signing in via Entra ID; changing admin requests need the header 'X-Photobox: 1'."
   },
   "servers": [
     {
@@ -741,7 +741,7 @@
     },
     "/admin/printers/ipp/{id}/activate": {
       "post": {
-        "summary": "Choose as Fotobox printer",
+        "summary": "Choose as Photobox printer",
         "security": [
           {
             "session": []
@@ -786,7 +786,7 @@
     },
     "/admin/printers/{name}/activate": {
       "post": {
-        "summary": "Use as Fotobox printer",
+        "summary": "Use as Photobox printer",
         "security": [
           {
             "session": []

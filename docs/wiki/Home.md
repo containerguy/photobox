@@ -1,8 +1,8 @@
-# Fotobox
+# Photobox
 
-Fotobox turns a tablet and a photo printer into a photo booth for parties. Guests take a photo at the box (live image with countdown), print it right away, get it on their phone via QR code or by mail. With a QR code on a poster, guests can also take and print photos with their own phones.
+Photobox turns a tablet and a photo printer into a photo booth for parties. Guests take a photo at the box (live image with countdown), print it right away, get it on their phone via QR code or by mail. With a QR code on a poster, guests can also take and print photos with their own phones.
 
-Fotobox runs as a small Node.js server with SQLite in a container or on a Raspberry Pi. The web UI needs no app store and no build step.
+Photobox runs as a small Node.js server with SQLite in a container or on a Raspberry Pi. The web UI needs no app store and no build step.
 
 ## Features
 
@@ -28,4 +28,4 @@ Fotobox runs as a small Node.js server with SQLite in a container or on a Raspbe
 
 ## License
 
-Fotobox is free for noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use needs a separate license, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).
+Photobox is free for noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use needs a separate license, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).

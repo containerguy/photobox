@@ -15,7 +15,7 @@ const blockList = new net.BlockList();
 for (const cidr of cfg.lanNetworks) {
   const [addr, bits] = cidr.split('/');
   const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
-  // A typo in FOTOBOX_LAN_NETWORKS must not prevent the start. The entry then simply does not count as home network.
+  // A typo in PHOTOBOX_LAN_NETWORKS must not prevent the start. The entry then simply does not count as home network.
   try { blockList.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Skipped invalid network in lanNetworks: ${cidr}`); }
 }
 
@@ -70,7 +70,7 @@ function limit(name, max, windowMs) {
 function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  // Nothing from the Fotobox belongs in search engines or web archives, including images and API responses
+  // Nothing from the Photobox belongs in search engines or web archives, including images and API responses
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -91,7 +91,7 @@ function cors(req, res, next) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Fotobox');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Photobox, X-Fotobox');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
   }

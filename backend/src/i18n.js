@@ -5,9 +5,9 @@
 
 const LANGUAGES = ['de', 'en'];
 
-// Starting value of the setting "language": FOTOBOX_LANG, otherwise English
+// Starting value of the setting "language": PHOTOBOX_LANG, otherwise English
 function envLanguage() {
-  return pick(process.env.FOTOBOX_LANG, 'en');
+  return pick(process.env.PHOTOBOX_LANG, 'en');
 }
 
 // Language for texts without a requesting user (warning mails, test print, fallback): set in the admin area

@@ -68,7 +68,7 @@ async function step(job, drv) {
   const open = rs.filter((r) => r.status === 'wartet');
   if (!open.length) return { ...out, state: 'fertig' };
   const batch = open.slice(0, Math.max(1, Math.min(open.length, drv.atOnce(open.length))));
-  const name = `Fotobox ${job.id}-${batch[0].no}`;
+  const name = `Photobox ${job.id}-${batch[0].no}`;
   mark(job.id, batch, "status = 'sendet', send_name = ?, sent_at = ?", name, now());
   try {
     const r = await drv.print(batch.length, name);

@@ -34,13 +34,13 @@ export default async function recht(root, { match }) {
     : text ? textBlocks(text)
       : [h('h1', null, title(page)), h('p', { class: 'muted' }, t('legal.empty'))];
   if (text && !body.some((el) => el.tagName === 'H1')) body.unshift(h('h1', null, title(page)));
-  document.title = `${title(page)} · Fotobox`;
+  document.title = `${title(page)} · ${t('app.name')}`;
   mount(root,
     h('header', { class: 'topbar' },
       h('div', { class: 'topbar-inner' },
-        h('a', { class: 'brand', href: '#/' }, logo(), 'Fotobox'),
+        h('a', { class: 'brand', href: '#/' }, logo(), t('app.name')),
         h('a', { class: 'btn btn-sm', href: '#/', onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, t('common.back')))),
     h('main', { class: 'page legal' }, h('article', { class: 'card legal-text' }, body),
       h('nav', { class: 'legal-links', 'aria-label': t('legal.nav') }, Object.keys(PAGES).filter((id) => id !== page).map((id) => h('a', { href: `#/${id}` }, title(id))))));
-  return () => { document.title = 'Fotobox'; };
+  return () => { document.title = t('app.name'); };
 }

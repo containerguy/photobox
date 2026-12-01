@@ -155,7 +155,7 @@ async function checkPrinter(uri) {
   if (MODE !== 'ipp') return { uri, caps: null };
   let r;
   try { r = await probe(uri); } catch (e) { throw new Error(probeError(uri, e)); }
-  if (!r.caps.jpeg) throw new Error('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (FOTOBOX_PRINT_MODE=cups, see README).');
+  if (!r.caps.jpeg) throw new Error('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (PHOTOBOX_PRINT_MODE=cups, see README).');
   return r;
 }
 
@@ -185,7 +185,7 @@ async function setupIppPrinter(input) {
     } catch (e) {
       fail(probeError(uri, e), e.message);
     }
-    if (!caps.jpeg) fail('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (FOTOBOX_PRINT_MODE=cups, see README).');
+    if (!caps.jpeg) fail('The printer does not accept JPEG images via IPP. Set up printing via CUPS instead (PHOTOBOX_PRINT_MODE=cups, see README).');
     queueInfo = { ok: true, maxCopies: caps.maxCopies || 1, error: null, checkedAt: now(), ...jobOptions(caps) };
   } else {
     try {
@@ -213,7 +213,7 @@ function invalidate() {
   printerStatus = { configured: !!settings.get('printerHost'), reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: 0 };
 }
 
-// Makes a configured printer the Fotobox printer. Not while printing.
+// Makes a configured printer the Photobox printer. Not while printing.
 async function switchTo(id) {
   if (db.prepare("SELECT COUNT(*) AS c FROM print_jobs WHERE status = 'druckt'").get().c) throw new Error('Printing right now. Please wait until the job is done.');
   const p = printers.setActive(id);
@@ -248,13 +248,13 @@ const waitingForPrinter = () => !cfg.dryRun && !!settings.get('printerHost') && 
 
 // ---------- Printer state via IPP ----------
 let printerStatus = { configured: false, reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: 0 };
-let fakeProblem = null; // dry run only: FOTOBOX_FAKE_PROBLEM=papier
+let fakeProblem = null; // dry run only: PHOTOBOX_FAKE_PROBLEM=papier
 
 async function pollPrinter() {
   const host = settings.get('printerHost');
   if (!host) { printerStatus = { configured: false, reachable: false, state: 'unknown', problems: [], reasons: [], message: '', model: '', checkedAt: now() }; return; }
   if (cfg.dryRun) {
-    fakeProblem = process.env.FOTOBOX_FAKE_PROBLEM || null;
+    fakeProblem = process.env.PHOTOBOX_FAKE_PROBLEM || null;
     const attrs = { 'printer-state': [fakeProblem ? 5 : 3], 'printer-state-reasons': [fakeProblem === 'papier' ? 'media-empty-error' : fakeProblem === 'farbband' ? 'marker-supply-empty-error' : 'none'], 'printer-make-and-model': ['Canon SELPHY CP1500 (dry run)'] };
     printerStatus = { configured: true, reachable: true, host, ...ipp.interpret(attrs), checkedAt: now() };
     return;

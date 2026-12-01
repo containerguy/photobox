@@ -1,8 +1,8 @@
 # Configuration
 
-Fotobox has three layers of settings:
+Photobox has three layers of settings:
 
-1. **Environment variables** (in `.env` for Docker/Podman, `/etc/fotobox.env` on a Raspberry Pi). They win over everything else. Secrets belong here.
+1. **Environment variables** (in `.env` for Docker/Podman, `/etc/photobox.env` on a Raspberry Pi). They win over everything else. Secrets belong here.
 2. **`backend/config.json`** (optional, mainly for the Raspberry Pi setup). Example: `deploy/config.example.json`.
 3. **Admin settings** in the web UI under "Settings". They are stored in the database.
 
@@ -10,21 +10,21 @@ Fotobox has three layers of settings:
 
 | Variable | Meaning |
 | --- | --- |
-| `FOTOBOX_PUBLIC_URL` | Public address, for example `https://fotobox.example.org`. Used for QR codes, the sign-in redirect and mails |
-| `FOTOBOX_LANG` | Starting value for the language of texts the server writes without a user: warning mails, the test print, the default legal templates. `en` (default) or `de`. Change it later in the admin area under Settings → Look & language. The web UI follows each visitor's browser language |
-| `FOTOBOX_TZ` | Time zone for the automatic party date, default `Europe/Berlin` |
-| `FOTOBOX_PORT`, `FOTOBOX_HOST` | Port and address the backend listens on (default `3000`, `0.0.0.0`) |
-| `FOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy |
-| `FOTOBOX_LAN_NETWORKS` | Networks that count as the home network, comma-separated. Default: all private networks. Narrow it down in a DMZ |
-| `FOTOBOX_OIDC_TENANT`, `FOTOBOX_OIDC_CLIENT_ID` | Sign-in via Entra ID, see [Entra ID](Entra). `FOTOBOX_OIDC_ENABLED=0` switches it off |
-| `FOTOBOX_PRINTER_URI` | Address of a printer (`ipp://` or `ipps://`) that is added at start. It is active as long as no other printer is chosen in the admin area |
-| `FOTOBOX_PRINT_MODE` | `ipp` (default, straight to the printer) or `cups` (only without a container, see [Printers](Printers)) |
-| `FOTOBOX_DATA_DIR` | Data folder, `/data` in the image |
-| `FOTOBOX_SMTP_PASS` | Secret: SMTP password |
-| `FOTOBOX_NEXTCLOUD_PASS` | Secret, optional: app password for the Nextcloud backup. Without it the password entered in the admin area is stored encrypted in the database |
-| `FOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on |
-| `FOTOBOX_DRY_RUN=1` | Dry run without real printing and without sending mail |
-| `FOTOBOX_CONFIG` | Path of `config.json`, default `backend/config.json` |
+| `PHOTOBOX_PUBLIC_URL` | Public address, for example `https://photobox.example.org`. Used for QR codes, the sign-in redirect and mails |
+| `PHOTOBOX_LANG` | Starting value for the language of texts the server writes without a user: warning mails, the test print, the default legal templates. `en` (default) or `de`. Change it later in the admin area under Settings → Look & language. The web UI follows each visitor's browser language |
+| `PHOTOBOX_TZ` | Time zone for the automatic party date, default `Europe/Berlin` |
+| `PHOTOBOX_PORT`, `PHOTOBOX_HOST` | Port and address the backend listens on (default `3000`, `0.0.0.0`) |
+| `PHOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy |
+| `PHOTOBOX_LAN_NETWORKS` | Networks that count as the home network, comma-separated. Default: all private networks. Narrow it down in a DMZ |
+| `PHOTOBOX_OIDC_TENANT`, `PHOTOBOX_OIDC_CLIENT_ID` | Sign-in via Entra ID, see [Entra ID](Entra). `PHOTOBOX_OIDC_ENABLED=0` switches it off |
+| `PHOTOBOX_PRINTER_URI` | Address of a printer (`ipp://` or `ipps://`) that is added at start. It is active as long as no other printer is chosen in the admin area |
+| `PHOTOBOX_PRINT_MODE` | `ipp` (default, straight to the printer) or `cups` (only without a container, see [Printers](Printers)) |
+| `PHOTOBOX_DATA_DIR` | Data folder, `/data` in the image |
+| `PHOTOBOX_SMTP_PASS` | Secret: SMTP password |
+| `PHOTOBOX_NEXTCLOUD_PASS` | Secret, optional: app password for the Nextcloud backup. Without it the password entered in the admin area is stored encrypted in the database |
+| `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on |
+| `PHOTOBOX_DRY_RUN=1` | Dry run without real printing and without sending mail |
+| `PHOTOBOX_CONFIG` | Path of `config.json`, default `backend/config.json` |
 
 Secrets only go into `.env`. The file is neither in the repository nor in the image. Put a hash with `$` characters in single quotes.
 
@@ -33,14 +33,14 @@ Secrets only go into `.env`. The file is neither in the repository nor in the im
 ```json
 {
   "port": 3000,
-  "publicUrl": "https://fotobox.example.org",
+  "publicUrl": "https://photobox.example.org",
   "trustProxy": "loopback, uniquelocal",
   "oidc": {
     "enabled": true,
     "tenantId": "00000000-0000-0000-0000-000000000000",
     "clientId": "00000000-0000-0000-0000-000000000000",
-    "adminRole": "Fotobox.Admin",
-    "helperRole": "Fotobox.Helfer"
+    "adminRole": "Photobox.Admin",
+    "helperRole": "Photobox.Helper"
   },
   "emergencyAdmin": { "enabled": false, "passwordHash": "" },
   "printMode": "ipp",
@@ -75,16 +75,16 @@ Four themes (Standard, Terminal, Night, Light) and a free accent color. They app
 
 ### Automatic party date
 
-If a party has no fixed date (field under "Party & poster" empty), the poster, banner and mail show the current date. Until 5 am the previous day still counts: if the party starts on 3 December at 8 pm, photos taken at 11 pm and at 4 am both carry 3 December. The hour is configurable; the computation uses `FOTOBOX_TZ`. A print keeps the date it was taken, even when it is re-rendered later.
+If a party has no fixed date (field under "Party & poster" empty), the poster, banner and mail show the current date. Until 5 am the previous day still counts: if the party starts on 3 December at 8 pm, photos taken at 11 pm and at 4 am both carry 3 December. The hour is configurable; the computation uses `PHOTOBOX_TZ`. A print keeps the date it was taken, even when it is re-rendered later.
 
 ### Storage & data
 
 - Photos are deleted after 30 days, IP addresses in the log are shortened after 7 days, and the log, finished print and mail jobs and guest devices that have not been seen for that long are deleted after 90 days. All periods are configurable, 0 means never.
-- **Disk space warning:** every 10 minutes Fotobox checks the free space of the data folder. Below 15 % free the admin gets a mail, below 5 % a second, urgent one. There is one mail per level; the next one only after the space was freed again. The overview shows a notice meanwhile. This needs working mail settings.
+- **Disk space warning:** every 10 minutes Photobox checks the free space of the data folder. Below 15 % free the admin gets a mail, below 5 % a second, urgent one. There is one mail per level; the next one only after the space was freed again. The overview shows a notice meanwhile. This needs working mail settings.
 
 ### Legal
 
-The footer of every page links to `/#/impressum` (legal notice) and `/#/datenschutz` (privacy policy). Maintain the texts as plain text: lines starting with `# ` become headings, an empty line separates paragraphs. The legal notice has a template with placeholders in square brackets. If the privacy policy stays empty, Fotobox shows a template that matches the current settings (retention periods, Nextcloud backup), in the visitor's language. The templates are a starting point, not legal advice.
+The footer of every page links to `/#/impressum` (legal notice) and `/#/datenschutz` (privacy policy). Maintain the texts as plain text: lines starting with `# ` become headings, an empty line separates paragraphs. The legal notice has a template with placeholders in square brackets. If the privacy policy stays empty, Photobox shows a template that matches the current settings (retention periods, Nextcloud backup), in the visitor's language. The templates are a starting point, not legal advice.
 
 ## Party & poster
 

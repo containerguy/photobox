@@ -1,10 +1,10 @@
 # Backing up photos to Nextcloud
 
-Under "Settings" there is the section "Nextcloud: back up photos without banner". Fotobox always uploads the original without banner and without capture metadata.
+Under "Settings" there is the section "Nextcloud: back up photos without banner". Photobox always uploads the original without banner and without capture metadata.
 
 ## With a user (recommended)
 
-1. Create a separate Nextcloud user just for the Fotobox and an **app password** for it.
+1. Create a separate Nextcloud user just for the Photobox and an **app password** for it.
 2. Enter the Nextcloud address, the user and the app password, and press "Test sign-in".
 3. Pick the target folder with "Choose folder". Folders shared with the user appear there too.
 4. Optionally a subfolder per party day is created, such as `2026-12-03 Party` (until the day change in the morning the previous day counts).
@@ -19,7 +19,7 @@ Uploads run in the background. If the Nextcloud is unreachable, the photo stays 
 
 ## Password and network
 
-- The password is stored encrypted with AES-256-GCM (key from `secret.key` in the data folder) and never shown or returned again. Alternatively it comes from `FOTOBOX_NEXTCLOUD_PASS`.
-- Fotobox needs outgoing HTTPS to the Nextcloud. Redirects are not followed, so the password never goes to another address.
-- If a photo is deleted in Fotobox, the copy in the Nextcloud stays.
+- The password is stored encrypted with AES-256-GCM (key from `secret.key` in the data folder) and never shown or returned again. Alternatively it comes from `PHOTOBOX_NEXTCLOUD_PASS`.
+- Photobox needs outgoing HTTPS to the Nextcloud. Redirects are not followed, so the password never goes to another address.
+- If a photo is deleted in Photobox, the copy in the Nextcloud stays.
 - If the backup is on, the privacy policy template mentions it. Fill in where your Nextcloud is hosted.

@@ -34,7 +34,7 @@ The wiki is maintained in this repository under `docs/wiki/`. A workflow copies 
 
 ## License of contributions
 
-Fotobox is published under the [PolyForm Noncommercial License 1.0.0](LICENSE), and commercial licenses are offered separately (see [COMMERCIAL.md](COMMERCIAL.md)).
+Photobox is published under the [PolyForm Noncommercial License 1.0.0](LICENSE), and commercial licenses are offered separately (see [COMMERCIAL.md](COMMERCIAL.md)).
 
 By submitting a contribution (code, documentation, translations or other material) you agree that:
 

@@ -1,12 +1,16 @@
 'use strict';
-// SQLite database (one file: data/fotobox.db). Backup = copy the file.
+// SQLite database (one file: data/photobox.db). Backup = copy the file.
 
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const cfg = require('./config');
 
-const db = new Database(path.join(cfg.dataDir, 'fotobox.db'));
+// Installations from before the rename have data/fotobox.db; it is used as long as it exists.
+const legacyFile = path.join(cfg.dataDir, 'fotobox.db');
+const dbFile = !fs.existsSync(path.join(cfg.dataDir, 'photobox.db')) && fs.existsSync(legacyFile) ? legacyFile : path.join(cfg.dataDir, 'photobox.db');
+const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 

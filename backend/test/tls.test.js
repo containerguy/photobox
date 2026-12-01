@@ -7,9 +7,9 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-tls-'));
-process.env.FOTOBOX_DATA_DIR = dir;
-delete process.env.FOTOBOX_DRY_RUN;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-tls-'));
+process.env.PHOTOBOX_DATA_DIR = dir;
+delete process.env.PHOTOBOX_DRY_RUN;
 
 // Self-signed certificate just for this test run, like the one a printer ships with
 function selfSigned(name) {

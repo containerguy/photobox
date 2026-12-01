@@ -1,8 +1,9 @@
 // API client: device token (guest/box) in localStorage, admin via session cookie.
 import { t, serverText } from './i18n.js';
 
-const BASE = (window.FOTOBOX_CONFIG && window.FOTOBOX_CONFIG.apiBase) || '';
-const KEY = 'fotobox-geraet';
+const CONF = window.PHOTOBOX_CONFIG || window.FOTOBOX_CONFIG; // FOTOBOX_CONFIG: config.js from before the rename
+const BASE = (CONF && CONF.apiBase) || '';
+const KEY = 'photobox-geraet';
 
 export const apiUrl = (path) => (path.startsWith('http') ? path : BASE + path);
 
@@ -19,7 +20,7 @@ export class ApiError extends Error {
 }
 
 export async function api(method, path, body, opts = {}) {
-  const headers = { 'X-Fotobox': '1' };
+  const headers = { 'X-Photobox': '1' };
   const token = getToken();
   if (token && !opts.noDevice) headers.Authorization = 'Device ' + token;
   let payload;
@@ -49,7 +50,7 @@ export async function api(method, path, body, opts = {}) {
   }
 }
 
-// Answers without JSON come from the reverse proxy, not from the Fotobox.
+// Answers without JSON come from the reverse proxy, not from the Photobox.
 function httpMessage(status) {
   if (status === 413) return t('api.tooLarge');
   if (status === 502 || status === 503 || status === 504) return t('api.unreachable');
@@ -74,6 +75,6 @@ export const put = (p, b) => api('PUT', p, b);
 export const del = (p) => api('DELETE', p);
 
 // A guest's optional name stays remembered on the phone, also for the next party
-const NAME_KEY = 'fotobox-name';
+const NAME_KEY = 'photobox-name';
 export const savedName = () => { try { return (localStorage.getItem(NAME_KEY) || '').slice(0, 30); } catch { return ''; } };
 export const rememberName = (v) => { try { if (v) localStorage.setItem(NAME_KEY, v); else localStorage.removeItem(NAME_KEY); } catch { /* private mode */ } };

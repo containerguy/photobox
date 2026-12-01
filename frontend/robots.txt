@@ -1,4 +1,4 @@
-# Die Fotobox ist privat. Jede Antwort trägt zusätzlich "X-Robots-Tag: noindex".
+# Die Photobox ist privat. Jede Antwort trägt zusätzlich "X-Robots-Tag: noindex".
 # Die Startseite bleibt abrufbar, damit Suchmaschinen dieses noindex auch sehen.
 User-agent: *
 Disallow: /api/

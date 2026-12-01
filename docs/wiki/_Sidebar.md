@@ -1,4 +1,4 @@
-**Fotobox**
+**Photobox**
 
 - [Home](Home)
 - [Installation](Installation)

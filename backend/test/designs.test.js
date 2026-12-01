@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-designs-'));
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-designs-'));
 const designs = require('../src/designs');
 const images = require('../src/images'); // richtet die Schriften ein, deshalb vor sharp
 const sharp = require('sharp');

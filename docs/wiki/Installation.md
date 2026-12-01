@@ -1,6 +1,6 @@
 # Installation
 
-Fotobox needs a server in the same network as the printer, a reverse proxy with HTTPS and a tablet for the box. The camera in the browser only works over HTTPS, so use the HTTPS address in the home network too.
+Photobox needs a server in the same network as the printer, a reverse proxy with HTTPS and a tablet for the box. The camera in the browser only works over HTTPS, so use the HTTPS address in the home network too.
 
 ## Docker or Podman (recommended)
 
@@ -15,21 +15,31 @@ The container runs as a normal user (`node`, UID 1000), needs no devices, no USB
 
 | What | Value |
 | --- | --- |
-| Service in `docker-compose.yml` | `fotobox` (container `fotobox`, image `fotobox:latest`) |
+| Service in `docker-compose.yml` | `photobox` (container `photobox`, image `photobox:latest`) |
 | Port | `3000` (HTTP only, TLS is done by the reverse proxy) |
-| Data | volume `fotobox-data` under `/data` (database, photos, key) |
+| Data | volume `photobox-data` under `/data` (database, photos, key) |
 | Health | `GET /api/v1/health`, also the image's `HEALTHCHECK` |
 | Network | the container must reach the printer on port 631 |
 
-Back up the volume `fotobox-data`. Update with `git pull && docker compose up -d --build`.
+Back up the volume `photobox-data`. Update with `git pull && docker compose up -d --build`.
 
 All settings are described under [Configuration](Configuration). Secrets only go into `.env`, which is neither in the repository nor in the image.
+
+### Upgrading from Fotobox
+
+Until December 2026 the project was called Fotobox. Existing installations keep working after the update:
+
+- `FOTOBOX_*` variables are still read (a warning in the log lists them). Rename them to `PHOTOBOX_*` when convenient; if both are set, `PHOTOBOX_*` wins.
+- An existing `fotobox.db` in the data folder is used as is.
+- The Entra app roles `Fotobox.Admin` and `Fotobox.Helfer` still count.
+- Paired tablets and guest phones keep their pairing.
+- With Docker Compose the service and volume are now called `photobox` and `photobox-data`. To keep using the old volume, add `name: fotobox-data` under `volumes: photobox-data:` in `docker-compose.yml`, or copy the data over once.
 
 ## Reverse proxy
 
 Any reverse proxy works. Example for Nginx Proxy Manager:
 
-- Domain: `fotobox.example.org`
+- Domain: `photobox.example.org`
 - Scheme `http`, forward hostname/IP: address of the server, port `3000`
 - "Block Common Exploits" on
 - SSL: certificate from Let's Encrypt, "Force SSL", "HTTP/2" and "HSTS" on
@@ -38,7 +48,7 @@ Any reverse proxy works. Example for Nginx Proxy Manager:
   client_max_body_size 15m;
   ```
 
-Set `FOTOBOX_TRUST_PROXY` to the IP of the proxy so that the log shows the real visitor address. Check it in the admin log: requests from outside must show the public address, not the proxy's.
+Set `PHOTOBOX_TRUST_PROXY` to the IP of the proxy so that the log shows the real visitor address. Check it in the admin log: requests from outside must show the public address, not the proxy's.
 
 ## Raspberry Pi without a container
 
@@ -48,7 +58,7 @@ cd photobox
 bash deploy/install-pi.sh
 ```
 
-The script installs Node.js, creates `backend/config.json` from `deploy/config.example.json` and sets up the service `fotobox`. Secrets live in `/etc/fotobox.env`. Logs: `journalctl -u fotobox -f`.
+The script installs Node.js, creates `backend/config.json` from `deploy/config.example.json` and sets up the service `photobox`. Secrets live in `/etc/photobox.env`. Logs: `journalctl -u photobox -f`.
 
 ## Trying it on a PC
 
@@ -61,9 +71,9 @@ npm test          # all tests: printing against a simulated printer, sign-in, at
 npm run dev       # dry run on http://localhost:3000
 ```
 
-For the admin area in dry-run mode, set an emergency password first: run `npm run hash-password`, set the hash as environment variable `FOTOBOX_EMERGENCY_HASH`, plus `FOTOBOX_PUBLIC_URL=http://localhost:3000`.
+For the admin area in dry-run mode, set an emergency password first: run `npm run hash-password`, set the hash as environment variable `PHOTOBOX_EMERGENCY_HASH`, plus `PHOTOBOX_PUBLIC_URL=http://localhost:3000`.
 
-To test printing without a real printer, start `node backend/src/tools/fake-printer.js 8631` and set `FOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print`.
+To test printing without a real printer, start `node backend/src/tools/fake-printer.js 8631` and set `PHOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print`.
 
 ## Addresses
 

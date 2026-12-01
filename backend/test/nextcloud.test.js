@@ -9,15 +9,15 @@ const path = require('path');
 const http = require('http');
 const sharp = require('sharp');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-nc-'));
-delete process.env.FOTOBOX_NEXTCLOUD_PASS;
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-nc-'));
+delete process.env.PHOTOBOX_NEXTCLOUD_PASS;
 const settings = require('../src/settings');
 const nc = require('../src/nextcloud');
 const images = require('../src/images');
 const { db, now, newId, activeParty } = require('../src/db');
 
 // ---------- Mini-Nextcloud ----------
-const USER = 'fotobox';
+const USER = 'photobox';
 const APP_PASS = 'app-password-test-only';
 const SHARE = 'aaaaBBBB1111';
 const cloud = { files: new Map(), dirs: new Set(['', 'Photos', 'Photos/Party Pictures', 'Documents', 'Shared by Zoë']), fail: 0, calls: [] };
@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
     const shareRoot = `/public.php/dav/files/${SHARE}`;
     if (url.pathname === '/ocs/v2.php/cloud/user') {
       if (req.headers.authorization !== basic('Zoë@Example.org', APP_PASS)) return send(401);
-      return send(200, JSON.stringify({ ocs: { data: { id: USER, 'display-name': 'Fotobox Upload' } } }), 'application/json');
+      return send(200, JSON.stringify({ ocs: { data: { id: USER, 'display-name': 'Photobox Upload' } } }), 'application/json');
     }
     const isUser = url.pathname.startsWith(userRoot);
     const isShare = url.pathname.startsWith(shareRoot);
@@ -115,7 +115,7 @@ test('The password is stored encrypted and never returned', () => {
 
 test('Test credentials: right data, wrong password, wrong address', async () => {
   const ok = await nc.test();
-  assert.match(ok.text, /Signed in as Fotobox Upload/);
+  assert.match(ok.text, /Signed in as Photobox Upload/);
   assert.strictEqual(nc.raw().userId, USER, 'internal id remembered (differs from the login name)');
   nc.save({ pass: 'wrong' });
   await assert.rejects(nc.test(), /Sign-in refused/);
@@ -147,8 +147,8 @@ test('Upload: original without banner into the day folder, previous day until 5 
   await drain();
   const names = [...cloud.files.keys()].sort();
   assert.deepStrictEqual(names, [
-    `Photos/Party Pictures/2026-12-03 Party/fotobox-0001-${a.slice(0, 8)}.jpg`,
-    `Photos/Party Pictures/2026-12-03 Party/fotobox-0002-${b.slice(0, 8)}.jpg`,
+    `Photos/Party Pictures/2026-12-03 Party/photobox-0001-${a.slice(0, 8)}.jpg`,
+    `Photos/Party Pictures/2026-12-03 Party/photobox-0002-${b.slice(0, 8)}.jpg`,
   ]);
   assert.ok(cloud.files.get(names[0]).equals(fs.readFileSync(images.filePath(a, 'orig'))), 'the original without banner is uploaded');
   assert.ok(!cloud.files.get(names[0]).equals(fs.readFileSync(images.filePath(a, 'print'))));
@@ -193,7 +193,7 @@ test('Share link: upload without subfolders, date and party in the file name', a
   const f = await addPhoto(6, Date.parse('2026-12-31T23:30:00+01:00'));
   nc.enqueue(f);
   await drain();
-  assert.ok(cloud.files.has(`share:2026-12-31_Party_fotobox-0006-${f.slice(0, 8)}.jpg`), [...cloud.files.keys()].join('\n'));
+  assert.ok(cloud.files.has(`share:2026-12-31_Party_photobox-0006-${f.slice(0, 8)}.jpg`), [...cloud.files.keys()].join('\n'));
   await assert.rejects(nc.folders(''), /only be browsed with a user/);
   nc.save({ shareUrl: `${base}/s/DoesNotExist99` });
   await assert.rejects(nc.test(), /password|not found/);

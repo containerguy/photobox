@@ -2,7 +2,7 @@
 // Back up photos without banner (originals without metadata) to a Nextcloud.
 // Two ways: a user with an app password (WebDAV) or a share link with upload permission.
 // Uploads run in the background with a queue; the party goes on without internet too.
-// The password is stored encrypted in the database or comes from FOTOBOX_NEXTCLOUD_PASS. It is never returned.
+// The password is stored encrypted in the database or comes from PHOTOBOX_NEXTCLOUD_PASS. It is never returned.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -19,6 +19,7 @@ const DEFAULTS = { enabled: false, mode: 'user', url: '', user: '', userId: '', 
 
 // ---------- Store the password encrypted (AES-256-GCM, key from the installation secret) ----------
 const box = require('./secretbox');
+// The context keeps the old project name: changing it would make stored passwords unreadable.
 const seal = (plain) => box.seal(plain, 'fotobox-nextcloud');
 const open = (sealed) => box.open(sealed, 'fotobox-nextcloud');
 
@@ -26,7 +27,7 @@ const open = (sealed) => box.open(sealed, 'fotobox-nextcloud');
 function raw() {
   return { ...DEFAULTS, ...(settings.get('nextcloud') || {}) };
 }
-const envPass = () => process.env.FOTOBOX_NEXTCLOUD_PASS || '';
+const envPass = () => process.env.PHOTOBOX_NEXTCLOUD_PASS || '';
 function secrets(c = raw()) {
   return { pass: envPass() || open(c.pass), sharePass: open(c.sharePass) };
 }
@@ -118,7 +119,7 @@ async function dav(method, url, auth, { headers = {}, body, timeout = TIMEOUT_MS
   try {
     res = await fetch(url, {
       method, body, redirect: 'manual', signal: AbortSignal.timeout(timeout),
-      headers: { Authorization: auth, 'User-Agent': 'Fotobox', 'X-Requested-With': 'XMLHttpRequest', ...headers },
+      headers: { Authorization: auth, 'User-Agent': 'Photobox', 'X-Requested-With': 'XMLHttpRequest', ...headers },
       ...(body && typeof body.pipe === 'function' ? { duplex: 'half' } : {}),
     });
   } catch (e) {
@@ -233,8 +234,8 @@ const safeName = (s) => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\u0
 // Target path of a photo: with a user "<folder>/<date party>/file.jpg", with a share link everything in the file name
 function remotePath(c, photo, party) {
   const day = partydate.autoIso(photo.created_at, settings.get('dateRollHour'));
-  const pname = safeName(party && party.name) || 'Fotobox';
-  const file = `fotobox-${String(photo.no).padStart(4, '0')}-${photo.id.slice(0, 8)}.jpg`;
+  const pname = safeName(party && party.name) || 'Photobox';
+  const file = `photobox-${String(photo.no).padStart(4, '0')}-${photo.id.slice(0, 8)}.jpg`;
   if (c.mode === 'share') return { dir: '', file: `${day}_${pname.replace(/ /g, '-')}_${file}` };
   const dir = [c.folder, c.dayFolders !== false ? `${day} ${pname}` : ''].filter(Boolean).join('/');
   return { dir, file: c.dayFolders !== false ? file : `${day}_${file}` };
@@ -242,7 +243,7 @@ function remotePath(c, photo, party) {
 
 async function uploadOne(c, t, photo, party) {
   const src = filePath(photo.id, 'orig');
-  if (!fs.existsSync(src)) throw Object.assign(new Error('The file is missing on the Fotobox.'), { permanent: true });
+  if (!fs.existsSync(src)) throw Object.assign(new Error('The file is missing on the Photobox.'), { permanent: true });
   const { dir, file } = remotePath(c, photo, party);
   if (dir) await ensureDir(t, dir);
   const body = await fs.promises.readFile(src);

@@ -168,12 +168,13 @@ function destroySession(req, res) {
   setCookie(res, req, SESSION_COOKIE, '', 0);
 }
 
-// Check the role. Changing requests additionally need CSRF protection via the X-Fotobox header.
+// Check the role. Changing requests additionally need CSRF protection via the X-Photobox header
+// (X-Fotobox from older cached web UIs counts as well).
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'login' });
     if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'You do not have permission for this.' });
-    if (req.method !== 'GET' && req.get('x-fotobox') !== '1') return res.status(403).json({ error: 'Invalid request' });
+    if (req.method !== 'GET' && req.get('x-photobox') !== '1' && req.get('x-fotobox') !== '1') return res.status(403).json({ error: 'Invalid request' });
     // The emergency admin is only valid in the home network
     if (req.user.user === 'notfall' && !isLan(req.ip)) return res.status(403).json({ error: 'Emergency access only in the home network' });
     next();
@@ -193,7 +194,7 @@ let oidcPromise = null;
 const REDIRECT = () => `${cfg.publicUrl}/api/v1/auth/callback`;
 // Only tests use another issuer, and without TLS only on this machine.
 function issuerUrl() {
-  const u = new URL(process.env.FOTOBOX_OIDC_ISSUER || `https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`);
+  const u = new URL(process.env.PHOTOBOX_OIDC_ISSUER || `https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`);
   const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The identity provider must be reachable via https');
   return u;
@@ -264,10 +265,12 @@ async function oidcCallback(req, res) {
   const c = tokens.claims();
   if (c.tid !== cfg.oidc.tenantId) throw publicError('This account does not belong to the right tenant.');
   const roles = Array.isArray(c.roles) ? c.roles : [];
-  const role = roles.includes(cfg.oidc.adminRole) ? 'admin' : roles.includes(cfg.oidc.helperRole) ? 'helfer' : null;
+  // Old default role names from before the rename to Photobox keep working
+  const has = (r, legacy) => roles.includes(r) || roles.includes(legacy);
+  const role = has(cfg.oidc.adminRole, 'Fotobox.Admin') ? 'admin' : has(cfg.oidc.helperRole, 'Fotobox.Helfer') ? 'helfer' : null;
   const user = c.preferred_username || c.email || c.oid;
   if (!role) {
-    const err = publicError('Your account has no Fotobox role. Please assign one in the Entra admin center.');
+    const err = publicError('Your account has no Photobox role. Please assign one in the Entra admin center.');
     err.user = user;
     throw err;
   }
