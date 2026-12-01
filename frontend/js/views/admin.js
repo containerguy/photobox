@@ -560,7 +560,6 @@ export default async function admin(root, { match }) {
     const f = {
       maxCopies: num(s.maxCopies, 1), guestPrintLimit: num(s.guestPrintLimit), guestMailLimit: num(s.guestMailLimit), partyPrintLimit: num(s.partyPrintLimit),
       partyMailLimit: num(s.partyMailLimit), maxRecipients: num(s.maxRecipients, 1), retentionDays: num(s.retentionDays),
-      boxEnabled: chk(s.boxEnabled !== false),
       dateRollHour: h('input', { class: 'input', type: 'number', min: 0, max: 23, value: s.dateRollHour }),
       approve: chk(s.approveExternalPrints), ipRetentionDays: num(s.ipRetentionDays), logRetentionDays: num(s.logRetentionDays),
       diskWarn: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskWarnFreePct }), diskCrit: h('input', { class: 'input', type: 'number', min: 0, max: 90, value: s.diskCritFreePct }),
@@ -629,7 +628,7 @@ export default async function admin(root, { match }) {
       return run(() => put(`/admin/settings?lang=${currentLanguage()}`, {
         maxCopies: f.maxCopies.value, guestPrintLimit: f.guestPrintLimit.value, guestMailLimit: f.guestMailLimit.value, partyPrintLimit: f.partyPrintLimit.value,
         partyMailLimit: f.partyMailLimit.value, maxRecipients: f.maxRecipients.value, retentionDays: f.retentionDays.value,
-        boxEnabled: f.boxEnabled.checked, dateRollHour: f.dateRollHour.value,
+        dateRollHour: f.dateRollHour.value,
         diskWarnFreePct: f.diskWarn.value, diskCritFreePct: f.diskCrit.value, diskWarnMail: f.diskMail.value.trim(),
         uiTheme: ui.theme, uiAccent: ui.accent, language: f.language.value,
         approveExternalPrints: f.approve.checked, ipRetentionDays: f.ipRetentionDays.value, logRetentionDays: f.logRetentionDays.value,
@@ -643,18 +642,40 @@ export default async function admin(root, { match }) {
       }), t('admin.set.saved'));
     }
     const cloudPanel = h('section', { class: 'panel' });
-    renderCloud(cloudPanel, await get('/admin/nextcloud'));
+    const integPanel = h('section', { class: 'panel' });
+    // Integrations and features: each one switches on and off right away, independent of "Save"
+    const SETUP = { cloud: 'nextcloud', print: 'abzug', mail: 'mail' };
+    function renderIntegrations(list) {
+      integPanel.replaceChildren(h('h2', null, t('admin.int.title')),
+        h('div', { class: 'integrations' }, list.map((it) => h('div', { class: 'integration' },
+          h('div', { class: 'integration-text' },
+            h('b', null, t(`admin.int.${it.id}`)),
+            it.provider ? h('span', { class: 'small muted' }, ` · ${t(`admin.int.provider.${it.provider}`)}`) : null,
+            h('div', { class: 'small muted' }, it.locked ? serverText(it.locked) : t(`admin.int.${it.id}.text`))),
+          h('span', { class: 'badge ' + (it.on ? (it.ready ? 'ok' : 'warn') : '') }, it.on ? (it.ready ? t('admin.int.on') : t('admin.int.notReady')) : t('admin.int.off')),
+          SETUP[it.id] ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => pick(SETUP[it.id]) }, t('admin.int.setup')) : null,
+          h('label', { class: 'switch' },
+            h('input', { type: 'checkbox', role: 'switch', checked: it.on, disabled: !!it.locked, 'aria-label': t(`admin.int.${it.id}`), onchange: async (e) => {
+              const on = e.target.checked;
+              const r = await run(() => put(`/admin/integrations/${it.id}`, { on }), on ? t('admin.int.switchedOn') : t('admin.int.switchedOff'));
+              if (!r) { e.target.checked = !on; return; }
+              renderIntegrations(r.integrations);
+              if (it.id === 'cloud') renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+            } }),
+            h('span', { class: 'switch-track', 'aria-hidden': 'true' }))))));
+    }
+    const integrationsChanged = async () => renderIntegrations((await get('/admin/integrations')).integrations);
+    renderCloud(cloudPanel, await get('/admin/nextcloud'), integrationsChanged);
+    renderIntegrations((await get('/admin/integrations')).integrations);
     // Submenu: one section at a time. All fields stay loaded, "Save" always saves everything.
     const sections = [
+      ['integrationen', t('admin.int.tab'), [integPanel]],
       ['gaeste', t('admin.set.tab.guests'), [
         panel(t('admin.set.limits'),
           h('div', { class: 'form-grid' }, field(t('admin.set.maxCopies'), f.maxCopies), field(t('admin.set.guestPrintLimit'), f.guestPrintLimit), field(t('admin.set.guestMailLimit'), f.guestMailLimit),
             field(t('admin.set.partyPrintLimit'), f.partyPrintLimit), field(t('admin.set.partyMailLimit'), f.partyMailLimit), field(t('admin.set.maxRecipients'), f.maxRecipients)),
           h('label', { class: 'check' }, f.approve, h('span', null, t('admin.set.approve'))),
           h('p', { class: 'small muted' }, t('admin.set.limitsNote'))),
-        panel(t('start.boxTitle'),
-          h('label', { class: 'check' }, f.boxEnabled, h('span', null, t('admin.set.boxEnabled'))),
-          h('p', { class: 'small muted' }, t('admin.set.boxEnabledNote'))),
         panel(t('admin.set.wifi'),
           h('div', { class: 'form-grid' }, field(t('admin.set.ssid'), f.ssid), field(t('admin.set.wifiPass'), f.wpass)))]],
       ['abzug', t('admin.set.tab.print'), [
@@ -739,7 +760,7 @@ export default async function admin(root, { match }) {
   }
 
   // ---------- Nextcloud: back up photos without banner ----------
-  function renderCloud(el, data) {
+  function renderCloud(el, data, changed) {
     const c = data.config;
     const st = data.status;
     const txt = (v, extra = {}) => h('input', { class: 'input', value: v || '', autocomplete: 'off', spellcheck: 'false', ...extra });
@@ -821,9 +842,9 @@ export default async function admin(root, { match }) {
           : t('admin.nc.off')),
         st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
         h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveCloud()) renderCloud(el, await get('/admin/nextcloud')); } }, t('admin.nc.save')),
-          c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/nextcloud/retry'), t('admin.nc.retrying')); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud')), 1500); } }, t('admin.nc.retry')) : null,
-          c.enabled && st.done + waiting < st.photos ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { const r = await run(() => post('/admin/nextcloud/backfill')); if (r) { toast(t('admin.nc.queued', { n: r.count })); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud')), 1500); } } }, t('admin.nc.backfill')) : null));
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveCloud()) { renderCloud(el, await get('/admin/nextcloud'), changed); if (changed) changed(); } } }, t('admin.nc.save')),
+          c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/nextcloud/retry'), t('admin.nc.retrying')); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud'), changed), 1500); } }, t('admin.nc.retry')) : null,
+          c.enabled && st.done + waiting < st.photos ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { const r = await run(() => post('/admin/nextcloud/backfill')); if (r) { toast(t('admin.nc.queued', { n: r.count })); setTimeout(async () => renderCloud(el, await get('/admin/nextcloud'), changed), 1500); } } }, t('admin.nc.backfill')) : null));
     }
     draw();
   }

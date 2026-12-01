@@ -53,13 +53,29 @@ Secrets only go into `.env`. The file is neither in the repository nor in the im
 
 ## Admin settings
 
-The settings are grouped into sections: Guests & box, Print & printing, Look, Mail, Storage & data, Nextcloud and Legal. "Save" always stores all sections at once.
+The settings are grouped into sections: Integrations, Guests & Wi-Fi, Print & printing, Look, Mail, Storage & data, Nextcloud and Legal. "Save" always stores all sections at once.
 
-### Guests & box
+### Integrations
+
+![Integrations](images/integrations.png)
+
+One list with every feature and integration that can be switched on and off. A switch takes effect right away, independent of "Save". Switching off keeps the configuration, so switching back on needs no new setup.
+
+| Integration | Off means |
+|---|---|
+| Sign-in (OpenID Connect) | Nobody signs in via the identity provider. |
+| Cloud backup | No new uploads; the queue waits. |
+| Printing | Guests, box and admin cannot start print jobs. Jobs already in the queue still print. |
+| Photos by mail | Guests, box and admin cannot send photos. Warning mails to the admin still go out. |
+| Box view | Paired tablets only show a notice; the guest page keeps working. |
+
+The badge shows "not set up" when an integration is on but its configuration is missing. "Set up" jumps to the matching section.
+
+### Guests & Wi-Fi
 
 - Limits per print job, per guest phone and per party for prints and mails, and recipients per mail. The box on the tablet has no print limit.
 - Optionally, print jobs from guest phones outside the home network are only printed after approval.
-- **Box view:** can be switched off. Then it disappears from the start page; paired tablets show only a notice within a minute and can no longer take, print or send photos. The pairing is kept, the guest page keeps working.
+- **Box view:** switched in the Integrations section. Off, it disappears from the start page; paired tablets show only a notice within a minute and can no longer take, print or send photos. The pairing is kept, the guest page keeps working.
 - **Guest Wi-Fi** for the QR poster.
 
 ### Print & printing

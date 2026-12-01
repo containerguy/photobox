@@ -9,6 +9,7 @@ const cfg = require('./config');
 const settings = require('./settings');
 const { db, now, newId, sha256, activeParty } = require('./db');
 const { sign, safeEqual, isLan } = require('./security');
+const features = require('./features');
 
 const SESSION_COOKIE = 'fb_session';
 const OIDC_COOKIE = 'fb_oidc';
@@ -278,6 +279,16 @@ async function oidcCallback(req, res) {
   createSession(res, req, { user, name: c.name || user, role, given: firstName(c) });
   return { user, role };
 }
+
+// Sign-in shows in the list of integrations. For now it is configured via environment variables only.
+features.register({
+  id: 'login',
+  on: () => !!cfg.oidc.enabled,
+  ready: () => !!cfg.oidc.ready,
+  provider: () => 'entra',
+  locked: () => 'Sign-in is configured via environment variables (FOTOBOX_OIDC_*).',
+  set: () => {},
+});
 
 // ---------- Emergency admin (home network only) ----------
 function hashPassword(pw) {

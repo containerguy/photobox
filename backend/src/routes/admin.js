@@ -16,6 +16,7 @@ const images = require('../images');
 const printing = require('../printing');
 const printers = require('../printers');
 const mailer = require('../mailer');
+const features = require('../features');
 
 const r = express.Router();
 const staff = requireRole('admin', 'helfer');
@@ -244,6 +245,7 @@ r.patch('/photos/:id/layout', admin, wrap(async (req, res) => {
 r.post('/photos/:id/reprint', staff, (req, res) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Photo not found' });
+  if (!features.on('print')) return res.status(403).json({ error: 'Printing is switched off.' });
   const copies = Math.max(1, Math.min(5, parseInt(req.body.copies, 10) || 1));
   const jobId = printing.enqueue({ photoId: p.id, requestedBy: `${who(req)} (reprint)`, copies });
   logEvent({ partyId: p.party_id, actor: who(req), ip: req.ip, action: 'druck', photoId: p.id, detail: `Reprint ${copies}×` });
@@ -253,6 +255,7 @@ r.post('/photos/:id/reprint', staff, (req, res) => {
 r.post('/photos/:id/mail', admin, (req, res) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Photo not found' });
+  if (!features.on('mail')) return res.status(403).json({ error: 'Sending photos by mail is switched off.' });
   const to = String(req.body.to || '').trim().toLowerCase();
   if (!validEmail(to)) return res.status(400).json({ error: 'Invalid mail address' });
   const m = mailer.enqueue({ photoId: p.id, recipients: [to], lang: req.body.lang });
@@ -469,6 +472,16 @@ r.post('/nextcloud/backfill', admin, (req, res) => {
   res.json({ count });
 });
 
+// ---------- Integrations and features: switch on and off ----------
+r.get('/integrations', admin, (req, res) => res.json({ integrations: features.list() }));
+r.put('/integrations/:id', admin, wrap(async (req, res) => {
+  const id = String(req.params.id);
+  const item = await features.set(id, !!(req.body && req.body.on));
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `${/^[A-Za-z]{1,20}$/.test(id) ? id : '?'} switched ${item.on ? 'on' : 'off'}` });
+  if (id === 'cloud') setImmediate(nextcloud.tick);
+  res.json({ integrations: features.list() });
+}));
+
 // ?lang= picks the language of the legal templates
 const langOf = (req) => (typeof req.query.lang === 'string' ? req.query.lang : req.get('accept-language'));
 const settingsView = (lang) => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates(settings.getAll(), lang) });
@@ -476,7 +489,7 @@ r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
   const body = { ...(req.body || {}) };
-  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode']) delete body[k];
+  for (const k of ['printerHost', 'activePrinter', 'setUsed', 'cassetteUsed', 'printers', 'activePrinterId', 'nextcloud', 'diskLevel', 'fixedCode', 'features']) delete body[k];
   settings.update(body);
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Changed: ${Object.keys(req.body || {}).join(', ')}`.slice(0, 200) });
   setImmediate(mailer.tick);

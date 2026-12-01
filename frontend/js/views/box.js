@@ -84,7 +84,7 @@ export default async function box(root) {
     get('/info').then((i) => {
       if (i.box === false) { switchOff(); return; }
       if (i.ui) applyUi(i.ui);
-      info.party = i.party; info.mail = i.mail;
+      info.party = i.party; info.mail = i.mail; info.print = i.print;
       if (JSON.stringify(i.layout) === JSON.stringify(info.layout)) return;
       info.layout = i.layout;
       look.design = findDesign(info, look.design).id;
@@ -260,7 +260,7 @@ export default async function box(root) {
         h('div', { class: 'print-preview' }, h('img', { src: apiUrl(photo.previewUrl), alt: t('box.previewAlt') })),
         h('div', { class: 'muted' }, t('box.thisIsYourPrint'))),
       h('div', { class: 'right' },
-        seg, printBtn,
+        info.print === false ? null : [seg, printBtn],
         h('button', { class: 'btn btn-ghost', style: big, disabled: !info.mail, onclick: () => mailScreen(photo) }, icon('mail', 24), t('guest.sendByMail')),
         h('button', { class: 'btn btn-ghost', style: big, onclick: () => qrScreen(photo) }, icon('qr', 24), t('box.toPhone')),
         h('button', { class: 'btn btn-ghost', style: big, onclick: () => editScreen(photo) }, icon('image', 24), t('box.designCrop')),

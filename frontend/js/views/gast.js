@@ -178,7 +178,7 @@ export default async function gast(root, { match, mode }) {
         h('div', { style: { fontWeight: 700, fontSize: '17px' } }, t('guest.yourPrint')),
         h('div', { style: { width: '44px' } })),
       h('div', { class: 'print-preview' }, h('img', { src: apiUrl(photo.previewUrl), alt: t('guest.previewAlt') })),
-      left() > 0 ? [seg, printBtn] : h('div', { class: 'status-card' }, t('guest.quotaUsed')),
+      info.print === false ? null : left() > 0 ? [seg, printBtn] : h('div', { class: 'status-card' }, t('guest.quotaUsed')),
       h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '12px' } },
         h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '16px', fontWeight: 700 }, onclick: () => save(photo) }, icon('download', 20), t('guest.save')),
         h('button', { class: 'btn btn-ghost', style: { minHeight: '56px', borderRadius: '16px', fontWeight: 700 }, disabled: !info.mail, onclick: () => mailSheet(photo) }, icon('mail', 20), t('guest.byMail'))),
