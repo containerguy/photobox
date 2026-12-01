@@ -105,6 +105,20 @@ p { margin: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2, var(--muted)); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; min-height: 44px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: 0 0 auto; }
+/* Integrations: one row per feature with status and an on/off switch */
+.integrations { display: grid; gap: 0; }
+.integration { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.integration:first-child { border-top: 0; }
+.integration-text { flex: 1 1 220px; min-width: 0; }
+.switch { position: relative; display: inline-flex; width: 48px; height: 28px; flex: 0 0 auto; cursor: pointer; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; z-index: 1; }
+.switch-track { width: 100%; height: 100%; border-radius: 999px; background: var(--border); transition: background .15s; position: relative; }
+.switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(20px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled { cursor: not-allowed; }
+.switch input:disabled + .switch-track { opacity: .5; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .grow { flex: 1 1 auto; }
 .muted { color: var(--muted); }

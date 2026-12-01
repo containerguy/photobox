@@ -13,6 +13,7 @@ const images = require('../images');
 const designs = require('../designs');
 const partydate = require('../partydate');
 const nextcloud = require('../nextcloud');
+const features = require('../features');
 const legal = require('../legal');
 const printing = require('../printing');
 const mailer = require('../mailer');
@@ -100,7 +101,8 @@ r.get('/info', (req, res) => {
   res.json({
     party: p ? { name: p.name, dateLabel: partydate.dateLabel(p), open: partyOpen(p) || staffDev } : null,
     limits: { maxCopies: s.maxCopies, guestPrintLimit: s.guestPrintLimit, guestMailLimit: s.guestMailLimit, maxRecipients: s.maxRecipients },
-    mail: mailer.mailReady(),
+    mail: features.on('mail') && mailer.mailReady(),
+    print: features.on('print'),
     box: s.boxEnabled !== false,
     ui: settings.uiView(s),
     layout: layoutInfo(s),
@@ -280,6 +282,7 @@ r.get('/photos/:id', requireDevice(), (req, res) => {
 
 // Printing
 r.post('/photos/:id/print', limit('print', 20, 10 * 60_000), requireDevice(), (req, res) => {
+  if (!features.on('print')) return fail(res, 403, 'Printing is switched off.', 'off');
   const p = loadPhoto(req, res);
   if (!p) return;
   const s = settings.getAll();
@@ -314,6 +317,7 @@ r.get('/print-jobs/:id', requireDevice(), (req, res) => {
 r.post('/photos/:id/mail', limit('mail', 10, 10 * 60_000), requireDevice(), (req, res) => {
   const p = loadPhoto(req, res);
   if (!p) return;
+  if (!features.on('mail')) return fail(res, 403, 'Sending photos by mail is switched off.', 'off');
   if (!mailer.mailReady()) return fail(res, 503, 'Sending mail is not set up yet.');
   const s = settings.getAll();
   let list = (req.body && req.body.recipients) || [];

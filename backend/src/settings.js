@@ -19,6 +19,7 @@ const DEFAULTS = {
   fixedCodeEnabled: false,   // fixed code that always leads to the active party (for a poster that stays up)
   fixedCode: '',             // created when switched on, only changeable via setInternal
   boxEnabled: true,          // box view for the tablet. Off = only the guest page on the phones
+  features: { print: true, mail: true }, // switches for printing and sending photos by mail, see features.js
   overlay: true,             // legacy: banner on/off. Only applies while no default design is chosen
   designs: [],               // designs allowed for the print (empty = all), see designs.js
   defaultDesign: '',         // default design (empty = classic)

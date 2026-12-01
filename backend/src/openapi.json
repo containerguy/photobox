@@ -1103,6 +1103,41 @@
           }
         }
       }
+    },
+    "/admin/integrations": {
+      "get": {
+        "summary": "Integrations and features with on/off state",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/integrations/{id}": {
+      "put": {
+        "summary": "Switch an integration on or off {on}",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        }
+      }
     }
   }
 }

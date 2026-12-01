@@ -11,6 +11,7 @@ const settings = require('./settings');
 const partydate = require('./partydate');
 const { db, now, logEvent } = require('./db');
 const { filePath } = require('./images');
+const features = require('./features');
 
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -325,6 +326,14 @@ function status() {
   const total = db.prepare('SELECT COUNT(*) AS c FROM photos WHERE deleted = 0').get().c;
   return { enabled: !!raw().enabled, waiting: c.wartet || 0, done: c.fertig || 0, failed: c.fehler || 0, lastDone: c.last || null, lastError: err ? err.error : '', photos: total };
 }
+
+features.register({
+  id: 'cloud',
+  on: () => !!raw().enabled,
+  ready: () => { const c = raw(); return c.mode === 'share' ? !!c.shareUrl : !!(c.url && c.user && secrets(c).pass); },
+  provider: () => 'nextcloud',
+  set: (v) => save({ enabled: v }),
+});
 
 const timer = setInterval(tick, 30_000);
 timer.unref();
