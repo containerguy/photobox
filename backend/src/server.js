@@ -8,6 +8,8 @@ const express = require('express');
 const cfg = require('./config');
 const settings = require('./settings');
 const { db, now } = require('./db');
+// Decides before anything else writes settings whether this is a new installation (first-use installer)
+const setup = require('./setup');
 const { readDevice, readSession } = require('./auth');
 const { securityHeaders, cors } = require('./security');
 const images = require('./images');
@@ -17,6 +19,8 @@ const mailer = require('./mailer');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', cfg.trustProxy);
+// Proxy and address can be changed in the admin area and apply right away
+require('./serversettings').onChange((c) => app.set('trust proxy', c.trustProxy));
 app.use(securityHeaders);
 
 const api = express.Router();
@@ -28,6 +32,7 @@ api.use(readSession);
 api.use(readDevice);
 api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 api.use('/auth', require('./routes/authRoutes'));
+api.use('/setup', require('./routes/setupRoutes'));
 api.use('/admin', require('./routes/admin'));
 api.get('/openapi.json', (req, res) => res.sendFile(path.join(__dirname, 'openapi.json')));
 api.use(require('./routes/public'));
@@ -78,7 +83,8 @@ app.listen(cfg.port, cfg.host, () => {
   console.log(`  Public address: ${cfg.publicUrl}`);
   const o = require('./oidcsettings').effective();
   console.log(`  Sign-in: ${o.ready ? (o.provider === 'entra' ? 'Entra ID' : `OpenID Connect (${o.issuer})`) : o.enabled ? 'NOT set up (admin area, Settings, Sign-in)' : 'off'}`);
-  console.log(`  Emergency admin: ${cfg.emergencyAdmin.enabled ? 'on (home network only)' : 'off'}`);
+  console.log(`  Emergency admin: ${require('./localadmin').enabled() ? 'on (home network only)' : 'off'}`);
+  if (setup.pending()) console.log(setup.banner());
   // Take the printer address from the configuration while none was set in the web UI
   // An address set via environment variable wins (fixed setup in a container)
   const envUri = require('./ipp').normalizeUri(cfg.printerHost);

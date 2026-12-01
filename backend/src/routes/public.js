@@ -17,6 +17,8 @@ require('../nextcloud');
 require('../s3');
 const features = require('../features');
 const oidcSettings = require('../oidcsettings');
+const localAdmin = require('../localadmin');
+const setup = require('../setup');
 const legal = require('../legal');
 const printing = require('../printing');
 const mailer = require('../mailer');
@@ -98,7 +100,7 @@ r.get('/health', (req, res) => {
 // ---------- Info ----------
 function loginInfo(req) {
   const o = oidcSettings.effective();
-  return { oidc: o.ready, provider: o.provider, label: o.label, entra: o.ready && o.provider === 'entra', emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) };
+  return { oidc: o.ready, provider: o.provider, label: o.label, entra: o.ready && o.provider === 'entra', emergency: localAdmin.enabled() && isLan(req.ip) };
 }
 r.get('/info', (req, res) => {
   const s = settings.getAll();
@@ -114,6 +116,7 @@ r.get('/info', (req, res) => {
     ui: settings.uiView(s),
     layout: layoutInfo(s),
     login: loginInfo(req),
+    setup: setup.pending(),
     device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: staffDev ? 0 : req.device.prints_used, mailsUsed: staffDev ? 0 : req.device.mails_used, blocked: !!req.device.blocked, staff: staffDev } : null,
     user: req.user ? { name: req.user.name, given: req.user.given || '', role: req.user.role } : null,
   });

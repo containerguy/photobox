@@ -10,12 +10,12 @@ Photobox has three layers of settings:
 
 | Variable | Meaning |
 | --- | --- |
-| `PHOTOBOX_PUBLIC_URL` | Public address, for example `https://photobox.example.org`. Used for QR codes, the sign-in redirect and mails |
+| `PHOTOBOX_PUBLIC_URL` | Public address, for example `https://photobox.example.org`. Used for QR codes, the sign-in redirect and mails. Optional: also settable in the [First-use setup](First-use-setup) and under Settings, Server |
 | `PHOTOBOX_LANG` | Starting value for the language of texts the server writes without a user: warning mails, the test print, the default legal templates. `en` (default) or `de`. Change it later in the admin area under Settings → Look & language. The web UI follows each visitor's browser language |
-| `PHOTOBOX_TZ` | Time zone for the automatic party date, default `Europe/Berlin` |
+| `PHOTOBOX_TZ` | Time zone for the automatic party date, default `Europe/Berlin`. Optional: also settable in the [First-use setup](First-use-setup) and under Settings, Server |
 | `PHOTOBOX_PORT`, `PHOTOBOX_HOST` | Port and address the backend listens on (default `3000`, `0.0.0.0`) |
-| `PHOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy |
-| `PHOTOBOX_LAN_NETWORKS` | Networks that count as the home network, comma-separated. Default: all private networks. Narrow it down in a DMZ |
+| `PHOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy. Optional: also settable in the [First-use setup](First-use-setup) and under Settings, Server |
+| `PHOTOBOX_LAN_NETWORKS` | Networks that count as the home network, comma-separated. Default: all private networks. Narrow it down in a DMZ. Optional: also settable in the [First-use setup](First-use-setup) and under Settings, Server |
 | `PHOTOBOX_OIDC_*` | Optional: fixes sign-in fields that are otherwise set in the admin area, see [Sign-in (OpenID Connect)](OpenID-Connect#setting-it-via-environment-variables). `PHOTOBOX_OIDC_ENABLED=0` switches it off |
 | `PHOTOBOX_OIDC_CLIENT_SECRET` | Secret, optional: client secret for a confidential OIDC client |
 | `PHOTOBOX_PRINTER_URI` | Address of a printer (`ipp://` or `ipps://`) that is added at start. It is active as long as no other printer is chosen in the admin area |
@@ -24,7 +24,8 @@ Photobox has three layers of settings:
 | `PHOTOBOX_SMTP_PASS` | Secret: SMTP password |
 | `PHOTOBOX_S3_SECRET_KEY` | Secret, optional: secret key for the S3 backup. Without it the key entered in the admin area is stored encrypted in the database |
 | `PHOTOBOX_NEXTCLOUD_PASS` | Secret, optional: app password for the Nextcloud backup. Without it the password entered in the admin area is stored encrypted in the database |
-| `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on |
+| `PHOTOBOX_EMERGENCY_HASH` | Secret: hash of the emergency password, switches the emergency access on. Without it, the password can be set in the [First-use setup](First-use-setup) or under Settings, Sign-in |
+| `PHOTOBOX_SETUP` | `0` skips the [First-use setup](First-use-setup) on a new installation (for automated deployments) |
 | `PHOTOBOX_DRY_RUN=1` | Dry run without real printing and without sending mail |
 | `PHOTOBOX_CONFIG` | Path of `config.json`, default `backend/config.json` |
 

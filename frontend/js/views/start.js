@@ -8,6 +8,8 @@ export default async function start(root) {
   let info = null;
   try { info = await get('/info'); } catch { /* offline */ }
   if (info && info.ui) applyUi(info.ui);
+  // New installation: the installer comes first
+  if (info && info.setup) { location.hash = '#/setup'; return; }
   const party = info && info.party;
   const err = h('div', { class: 'err', role: 'alert' });
   const code = h('input', { class: 'input', id: 'code', autocomplete: 'off', autocapitalize: 'characters', placeholder: t('start.codePlaceholder'), maxlength: 8, style: { fontSize: '22px', letterSpacing: '.1em', textAlign: 'center' } });

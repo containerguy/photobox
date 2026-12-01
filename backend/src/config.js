@@ -36,6 +36,8 @@ const defaults = {
   lanNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7'],
   // Further origins allowed to use the API via CORS (only needed when the web UI is hosted elsewhere)
   corsOrigins: [],
+  // Time zone for the automatic party date (empty = Europe/Berlin)
+  timezone: '',
   dataDir: path.join(ROOT, 'data'),
   frontendDir: path.resolve(ROOT, '..', 'frontend'),
   // Sign-in. Usually set in the admin UI; values here or in PHOTOBOX_OIDC_* are fixed. See oidcsettings.js.
@@ -82,9 +84,17 @@ if (env.PHOTOBOX_PRINT_MODE) cfg.printMode = env.PHOTOBOX_PRINT_MODE;
 if (env.PHOTOBOX_LAN_NETWORKS) cfg.lanNetworks = env.PHOTOBOX_LAN_NETWORKS.split(',').map((x) => x.trim()).filter(Boolean);
 if (env.PHOTOBOX_HOST) cfg.host = env.PHOTOBOX_HOST;
 if (env.PHOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergencyAdmin.passwordHash = env.PHOTOBOX_EMERGENCY_HASH; }
+if (env.PHOTOBOX_TZ) cfg.timezone = env.PHOTOBOX_TZ;
 if (env.PHOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
 
-cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
+// Server values that are set in config.json or the environment are fixed. The others can be set in the
+// first-use setup or the admin area; they live in <data>/server.json (serversettings.js).
+const SERVER_ENV = { publicUrl: 'PHOTOBOX_PUBLIC_URL', trustProxy: 'PHOTOBOX_TRUST_PROXY', lanNetworks: 'PHOTOBOX_LAN_NETWORKS', timezone: 'PHOTOBOX_TZ' };
+// The example values from .env.example / config.example.json count as not set
+const PLACEHOLDER = { publicUrl: 'https://photobox.example.org', trustProxy: 'loopback, uniquelocal' };
+const given = (v, k) => v !== undefined && v !== '' && String(v).replace(/\/+$/, '') !== PLACEHOLDER[k];
+cfg.serverFixed = Object.keys(SERVER_ENV).filter((k) => given(env[SERVER_ENV[k]], k) || given(fileCfg[k], k));
+cfg.publicUrlSet = cfg.serverFixed.includes('publicUrl');
 
 // Sign-in (OIDC): fields from config.json or the environment are fixed; the admin UI can set the others (oidcsettings.js).
 const OIDC_ENV = {
@@ -104,6 +114,14 @@ if (cfg.oidcFixed.tenantId && !cfg.oidcFixed.provider) cfg.oidcFixed.provider = 
 
 fs.mkdirSync(cfg.dataDir, { recursive: true });
 fs.mkdirSync(path.join(cfg.dataDir, 'photos'), { recursive: true });
+
+cfg.serverFile = path.join(cfg.dataDir, 'server.json');
+try {
+  const saved = JSON.parse(fs.readFileSync(cfg.serverFile, 'utf8'));
+  for (const k of Object.keys(SERVER_ENV)) if (saved[k] !== undefined && !cfg.serverFixed.includes(k)) cfg[k] = saved[k];
+  if (saved.publicUrl) cfg.publicUrlSet = true;
+} catch { /* not set up in the web UI yet */ }
+cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
 
 // Secret key for signatures (links, cookies). Created once and kept.
 const secretFile = path.join(cfg.dataDir, 'secret.key');

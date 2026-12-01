@@ -4,10 +4,11 @@
 // so a party keeps its date past midnight.
 
 const settings = require('./settings');
+const cfg = require('./config');
 
 const DEFAULT_TZ = 'Europe/Berlin';
 function zone() {
-  const tz = process.env.PHOTOBOX_TZ || DEFAULT_TZ;
+  const tz = cfg.timezone || DEFAULT_TZ;
   try { new Intl.DateTimeFormat('de-DE', { timeZone: tz }); return tz; } catch { return DEFAULT_TZ; }
 }
 

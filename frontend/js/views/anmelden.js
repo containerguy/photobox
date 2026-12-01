@@ -7,6 +7,7 @@ export default async function anmelden(root, { params }) {
   let info = null;
   try { info = await get('/info'); } catch { /* offline */ }
   if (info && info.user && !params.get('fehler')) { location.hash = '#/admin'; return; }
+  if (info && info.setup) { location.hash = '#/setup'; return; }
   const login = (info && info.login) || {};
   // Error message from the sign-in redirect (English from the server, shown in the UI language)
   const fehler = params.get('fehler') ? serverText(params.get('fehler')) : '';

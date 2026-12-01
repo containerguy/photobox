@@ -79,7 +79,7 @@ function cleanIssuer(v) {
 }
 
 // Who could still sign in if OIDC were gone? Without an emergency admin, nobody.
-let emergencyAvailable = () => !!(cfg.emergencyAdmin.enabled && cfg.emergencyAdmin.passwordHash);
+let emergencyAvailable = () => require('./localadmin').enabled();
 const setEmergencyCheck = (fn) => { emergencyAvailable = fn; };
 
 let onChange = () => {};

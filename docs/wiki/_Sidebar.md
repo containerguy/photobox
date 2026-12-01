@@ -3,6 +3,7 @@
 - [Home](Home)
 - [Screenshots](Screenshots)
 - [Installation](Installation)
+- [First-use setup](First-use-setup)
 - [Configuration](Configuration)
 - [Printers](Printers)
 - [Sign-in (OpenID Connect)](OpenID-Connect)

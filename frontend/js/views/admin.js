@@ -669,6 +669,8 @@ export default async function admin(root, { match }) {
     const cloudPanel = h('section', { class: 'panel' });
     const integPanel = h('section', { class: 'panel' });
     const loginPanel = h('section', { class: 'panel' });
+    const localPanel = h('section', { class: 'panel' });
+    const serverPanel = h('section', { class: 'panel' });
     // Integrations and features: each one switches on and off right away, independent of "Save"
     const SETUP = { login: 'anmeldung', cloud: 'cloud', print: 'abzug', mail: 'mail' };
     function renderIntegrations(list) {
@@ -712,11 +714,14 @@ export default async function admin(root, { match }) {
     }
     await renderStorage(true);
     renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
+    renderLocalAdmin(localPanel, await get('/admin/local-admin'));
+    renderServer(serverPanel, await get('/admin/server'));
     renderIntegrations((await get('/admin/integrations')).integrations);
     // Submenu: one section at a time. All fields stay loaded, "Save" always saves everything.
     const sections = [
       ['integrationen', t('admin.int.tab'), [integPanel]],
-      ['anmeldung', t('admin.login.tab'), [loginPanel]],
+      ['anmeldung', t('admin.login.tab'), [loginPanel, localPanel]],
+      ['server', t('admin.server.tab'), [serverPanel]],
       ['gaeste', t('admin.set.tab.guests'), [
         panel(t('admin.set.limits'),
           h('div', { class: 'form-grid' }, field(t('admin.set.maxCopies'), f.maxCopies), field(t('admin.set.guestPrintLimit'), f.guestPrintLimit), field(t('admin.set.guestMailLimit'), f.guestMailLimit),
@@ -863,6 +868,63 @@ export default async function admin(root, { match }) {
         note);
     }
     draw();
+  }
+
+  // ---------- Server: public address, home network, proxies, time zone ----------
+  function renderServer(el, c) {
+    const fixed = new Set(c.fixed || []);
+    const txt = (key, extra = {}) => h('input', { class: 'input', value: c[key] || '', autocomplete: 'off', spellcheck: 'false', disabled: fixed.has(key), title: fixed.has(key) ? t('setup.fromEnv') : '', ...extra });
+    const f = {
+      publicUrl: txt('publicUrl', { type: 'url', inputmode: 'url' }),
+      lanNetworks: txt('lanNetworks'),
+      trustProxy: txt('trustProxy'),
+      timezone: txt('timezone', { placeholder: 'Europe/Berlin' }),
+    };
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    async function saveServer() {
+      const body = {};
+      for (const k of Object.keys(f)) if (!fixed.has(k)) body[k] = f[k].value;
+      try { const r = await put('/admin/server', body); renderServer(el, r); toast(t('admin.set.saved')); } catch (e) { note.textContent = e.message; note.style.color = 'var(--danger)'; }
+    }
+    mount(el,
+      h('h2', null, t('admin.server.title')),
+      field(t('setup.publicUrl'), f.publicUrl),
+      h('p', { class: 'small muted' }, t('admin.server.urlNote')),
+      h('div', { class: 'form-grid' }, field(t('setup.lanNetworks'), f.lanNetworks), field(t('setup.trustProxy'), f.trustProxy), field(t('setup.timezone'), f.timezone)),
+      h('p', { class: 'small muted' }, t('setup.yourAddress', { ip: c.ip || '?', lan: c.lan ? t('setup.yes') : t('setup.no') })),
+      fixed.size ? h('p', { class: 'small muted' }, t('setup.fromEnv')) : null,
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: saveServer }, t('guest.save'))),
+      note);
+  }
+
+  // ---------- Local admin password (sign-in from the home network without identity provider) ----------
+  function renderLocalAdmin(el, c) {
+    const pw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', minlength: c.minLength });
+    const pw2 = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    const say = (text, bad) => { note.textContent = text; note.style.color = bad ? 'var(--danger)' : 'var(--ok)'; };
+    async function setPw() {
+      if (pw.value !== pw2.value) return say(t('setup.passwordMismatch'), true);
+      try { const r = await put('/admin/local-admin', { password: pw.value }); renderLocalAdmin(el, r); toast(t('admin.local.saved')); } catch (e) { say(e.message, true); }
+    }
+    async function remove() {
+      if (!(await confirmBox(t('admin.local.removeConfirm'), t('admin.local.remove'), true))) return;
+      try { const r = await del('/admin/local-admin'); renderLocalAdmin(el, r); toast(t('admin.local.removed')); } catch (e) { say(e.message, true); }
+    }
+    mount(el,
+      h('h2', null, t('admin.local.title')),
+      h('p', { class: 'small muted' }, t('admin.local.text')),
+      h('div', null, h('span', { class: 'badge' + (c.enabled ? ' ok' : '') }, c.enabled ? t('admin.local.on') : t('admin.local.off'))),
+      c.fixed
+        ? h('p', { class: 'small muted' }, t('admin.local.fixed'))
+        : [
+          h('div', { class: 'form-grid' }, field(t('setup.password'), pw), field(t('setup.password2'), pw2)),
+          h('p', { class: 'small muted' }, t('setup.localText', { n: c.minLength })),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: setPw }, c.enabled ? t('admin.local.change') : t('admin.local.set')),
+            c.enabled ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: remove }, t('admin.local.remove')) : null),
+        ],
+      note);
   }
 
   // ---------- S3: back up photos without banner ----------

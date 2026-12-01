@@ -6,6 +6,7 @@ const cfg = require('../config');
 const { logEvent } = require('../db');
 const { oidcStart, oidcCallback, logoutUrl, destroySession, createSession, verifyPassword } = require('../auth');
 const oidcSettings = require('../oidcsettings');
+const localAdmin = require('../localadmin');
 const { limit, isLan, hit } = require('../security');
 
 const r = express.Router();
@@ -48,10 +49,11 @@ r.get('/logout', (req, res) => {
 });
 
 r.post('/emergency', limit('emergency', 5, 15 * 60_000), (req, res) => {
-  if (!cfg.emergencyAdmin.enabled || !cfg.emergencyAdmin.passwordHash) return res.status(404).json({ error: 'Not enabled' });
+  const stored = localAdmin.hash();
+  if (!stored) return res.status(404).json({ error: 'Not enabled' });
   if (!isLan(req.ip)) return res.status(403).json({ error: 'Emergency access only works in the home network.' });
   if (!hit('emergency-global', 20, 3600_000)) return res.status(429).json({ error: 'Locked. Try again later.' });
-  const ok = verifyPassword(String((req.body && req.body.password) || ''), cfg.emergencyAdmin.passwordHash);
+  const ok = verifyPassword(String((req.body && req.body.password) || ''), stored);
   logEvent({ actor: 'Emergency admin', ip: req.ip, action: ok ? 'anmeldung' : 'abgewiesen', detail: ok ? 'Emergency access' : 'Wrong emergency password' });
   if (!ok) return res.status(401).json({ error: 'Wrong password' });
   createSession(res, req, { user: 'notfall', name: 'Emergency admin', role: 'admin' });

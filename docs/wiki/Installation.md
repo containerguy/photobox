@@ -23,6 +23,8 @@ The container runs as a normal user (`node`, UID 1000), needs no devices, no USB
 
 Back up the volume `photobox-data`. Update with `git pull && docker compose up -d --build`.
 
+After the first start, open the link with the setup code from the log (`docker logs photobox 2>&1 | grep -A1 Setup`) and follow the [First-use setup](First-use-setup).
+
 All settings are described under [Configuration](Configuration). Secrets only go into `.env`, which is neither in the repository nor in the image.
 
 ### Upgrading from Fotobox
@@ -81,7 +83,7 @@ npm test          # all tests: printing against a simulated printer, sign-in, at
 npm run dev       # dry run on http://localhost:3000
 ```
 
-For the admin area in dry-run mode, set an emergency password first: run `npm run hash-password`, set the hash as environment variable `PHOTOBOX_EMERGENCY_HASH`, plus `PHOTOBOX_PUBLIC_URL=http://localhost:3000`.
+For the admin area in dry-run mode, set `PHOTOBOX_PUBLIC_URL=http://localhost:3000` and open the installer link from the console output. There you set a local admin password ([First-use setup](First-use-setup)).
 
 To test printing without a real printer, start `node backend/src/tools/fake-printer.js 8631` and set `PHOTOBOX_PRINTER_URI=ipp://127.0.0.1:8631/ipp/print`.
 

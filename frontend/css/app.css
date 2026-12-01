@@ -470,3 +470,12 @@ body.ui-terminal {
 .legal-text h1 { font-size: 28px; font-weight: 800; }
 .legal-text h2 { font-size: 18px; font-weight: 700; margin-top: 10px; }
 .legal-input { font-family: inherit; line-height: 1.5; min-height: 220px; resize: vertical; }
+
+/* First-use installer */
+.setup-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 16px; counter-reset: step; }
+.setup-steps li { counter-increment: step; font-size: 13px; font-weight: 600; color: var(--muted); padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.setup-steps li::before { content: counter(step) ". "; }
+.setup-steps li.on { color: #fff; background: #101828; border-color: #101828; }
+.setup-steps li.done { color: var(--ok); border-color: currentColor; }
+.setup-card { max-width: 760px; }
+.setup-card h3 { font-size: 16px; margin: 6px 0 0; }

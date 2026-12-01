@@ -339,20 +339,8 @@ features.register({
   set: (v) => oidcSettings.save({ enabled: v }),
 });
 
-// ---------- Emergency admin (home network only) ----------
-function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  const key = crypto.scryptSync(pw, salt, 32);
-  return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
-}
-function verifyPassword(pw, stored) {
-  const [alg, saltHex, keyHex] = String(stored).split('$');
-  if (alg !== 'scrypt' || !saltHex || !keyHex) return false;
-  const want = Buffer.from(keyHex, 'hex');
-  if (want.length !== 32) return false;
-  const key = crypto.scryptSync(String(pw), Buffer.from(saltHex, 'hex'), 32);
-  return crypto.timingSafeEqual(key, want);
-}
+// ---------- Emergency admin (home network only): see localadmin.js ----------
+const { hashPassword, verifyPassword } = require('./localadmin');
 
 module.exports = {
   readDevice, requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel, NICK_MAX,
