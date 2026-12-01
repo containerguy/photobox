@@ -418,10 +418,14 @@ r.post('/supplies/adjust', admin, wrap(async (req, res) => {
   const id = String(body.id || printers.activeId());
   const p = id ? printers.get(id) : null;
   if (id && !p) return res.status(404).json({ error: 'Printer not found' });
+  const before = p ? printers.supplies(p) : printing.supplies();
   const sup = printing.adjustSupplies(delta, id);
+  // Counters stop at 0 and at the capacity: the statistics and the log take only what was actually applied,
+  // so undoing with the opposite number brings both back to the same state
+  const applied = sup.set ? before.setLeft - sup.setLeft : sup.cassette ? before.cassetteLeft - sup.cassetteLeft : delta;
   const party = body.party === false ? null : activeParty();
-  if (party) db.prepare('UPDATE parties SET extra_prints = MAX(0, extra_prints + ?) WHERE id = ?').run(delta, party.id);
-  const n = (delta > 0 ? '+' : '') + delta;
+  if (party && applied) db.prepare('UPDATE parties SET extra_prints = MAX(0, extra_prints + ?) WHERE id = ?').run(applied, party.id);
+  const n = (applied > 0 ? '+' : '') + applied;
   logEvent({ partyId: party ? party.id : undefined, actor: who(req), ip: req.ip, action: 'drucker',
     detail: (p ? `Counter corrected by hand: ${n} prints (${p.name})` : `Counter corrected by hand: ${n} prints`).slice(0, 200) });
   res.json(sup);

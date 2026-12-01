@@ -35,4 +35,11 @@ test('admin corrects the counter after prints from a phone', async (t) => {
   s = (await srv.call('GET', '/api/v1/admin/stats', { cookie: admin })).body;
   assert.strictEqual(s.counts.prints, before.counts.prints);
   assert.strictEqual(s.supplies.setLeft, before.supplies.setLeft);
+
+  // Beyond the capacity only the part that fits counts, so the opposite number undoes it exactly
+  await srv.call('POST', '/api/v1/admin/supplies/adjust', { cookie: admin, body: { delta: 500 } });
+  s = (await srv.call('GET', '/api/v1/admin/stats', { cookie: admin })).body;
+  assert.strictEqual(s.supplies.setLeft, 0);
+  assert.strictEqual(s.counts.prints, before.counts.prints + before.supplies.setLeft);
+  assert.ok(s.activity[0].detail.startsWith(`Counter corrected by hand: +${before.supplies.setLeft} prints`));
 });
