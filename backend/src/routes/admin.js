@@ -52,7 +52,7 @@ r.get('/stats', staff, wrap(async (req, res) => {
   const p = activeParty();
   const pid = p ? p.id : '';
   const photos = db.prepare("SELECT COUNT(*) AS total, SUM(source='box') AS box, SUM(source='gast') AS gast FROM photos WHERE party_id = ? AND deleted = 0").get(pid);
-  const prints = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id WHERE ph.party_id = ? AND j.status = 'fertig'").get(pid).c;
+  const prints = db.prepare("SELECT COALESCE(SUM(j.copies),0) AS c FROM print_jobs j JOIN photos ph ON ph.id = j.photo_id WHERE ph.party_id = ? AND j.status = 'fertig'").get(pid).c + (p ? p.extra_prints || 0 : 0);
   const mails = db.prepare("SELECT SUM(m.status='gesendet') AS sent, SUM(m.status='wartet') AS queued, SUM(m.status='fehler') AS failed FROM mails m JOIN photos ph ON ph.id = m.photo_id WHERE ph.party_id = ?").get(pid);
   const devices = db.prepare("SELECT SUM(kind='box') AS box, SUM(kind='gast') AS gast FROM devices WHERE last_seen > ? AND (party_id = ? OR kind = 'box')").get(now() - 3600_000, pid);
   const rejected = db.prepare("SELECT COUNT(*) AS c FROM events WHERE action = 'abgewiesen' AND at > ?").get(p ? p.created_at : 0).c;
@@ -407,6 +407,23 @@ r.post('/supplies/reset', admin, wrap(async (req, res) => {
   if (id && !printers.get(id)) return res.status(404).json({ error: 'Printer not found' });
   const sup = printing.resetSupplies(what, id);
   logEvent({ actor: who(req), ip: req.ip, action: 'drucker', detail: what === 'set' ? 'New set inserted, counter reset' : 'Ink cassette changed, counter reset' });
+  res.json(sup);
+}));
+// Correct the counters by hand, e.g. after prints sent straight from a phone past the box.
+// delta > 0: that many more prints used, < 0: undo a wrong correction. Optionally counted for the active party.
+r.post('/supplies/adjust', admin, wrap(async (req, res) => {
+  const body = req.body || {};
+  const delta = Number(body.delta);
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 500) return res.status(400).json({ error: 'Invalid number' });
+  const id = String(body.id || printers.activeId());
+  const p = id ? printers.get(id) : null;
+  if (id && !p) return res.status(404).json({ error: 'Printer not found' });
+  const sup = printing.adjustSupplies(delta, id);
+  const party = body.party === false ? null : activeParty();
+  if (party) db.prepare('UPDATE parties SET extra_prints = MAX(0, extra_prints + ?) WHERE id = ?').run(delta, party.id);
+  const n = (delta > 0 ? '+' : '') + delta;
+  logEvent({ partyId: party ? party.id : undefined, actor: who(req), ip: req.ip, action: 'drucker',
+    detail: (p ? `Counter corrected by hand: ${n} prints (${p.name})` : `Counter corrected by hand: ${n} prints`).slice(0, 200) });
   res.json(sup);
 }));
 r.post('/printers/:name/activate', admin, (req, res) => {

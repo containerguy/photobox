@@ -269,6 +269,11 @@
   "admin.pr.cassette": "Farbkassette",
   "admin.pr.cassetteChanged": "Farbkassette gewechselt",
   "admin.pr.checked": "Zuletzt geprüft",
+  "admin.pr.correct": "Korrigieren",
+  "admin.pr.correctLabel": "Am Drucker vorbei gedruckt (negativ = zurücknehmen)",
+  "admin.pr.correctParty": "In der Party-Statistik mitzählen",
+  "admin.pr.correctTitle": "Zähler korrigieren",
+  "admin.pr.corrected": "Zähler korrigiert.",
   "admin.pr.counterReset": "Zähler zurückgesetzt.",
   "admin.pr.created": "Drucker angelegt.",
   "admin.pr.cupsStopped": "CUPS hat die Warteschlange angehalten. Problem am Drucker beheben, dann „Wieder starten“.",
@@ -857,6 +862,9 @@
     "Printing is switched off.": "Drucken ist ausgeschaltet.",
     "Sending photos by mail is switched off.": "Fotos per Mail ist ausgeschaltet.",
     "Unknown integration": "Unbekannte Integration",
-    "Sign-in is configured via environment variables (FOTOBOX_OIDC_*).": "Die Anmeldung wird über Umgebungsvariablen eingerichtet (FOTOBOX_OIDC_*)."
+    "Sign-in is configured via environment variables (FOTOBOX_OIDC_*).": "Die Anmeldung wird über Umgebungsvariablen eingerichtet (FOTOBOX_OIDC_*).",
+    "Counter corrected by hand: {a} prints ({b})": "Zähler von Hand korrigiert: {a} Abzüge ({b})",
+    "Counter corrected by hand: {a} prints": "Zähler von Hand korrigiert: {a} Abzüge",
+    "Invalid number": "Ungültige Zahl"
   }
 }
