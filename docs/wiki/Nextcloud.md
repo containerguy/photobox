@@ -1,6 +1,6 @@
 # Backing up photos to Nextcloud
 
-Under "Settings" there is the section "Nextcloud: back up photos without banner". Photobox always uploads the original without banner and without capture metadata.
+Under **Settings → Cloud backup**, choose **Nextcloud**. Alternatively the photos can go to an [S3 storage](S3); only one storage is active at a time. Photobox always uploads the original without banner and without capture metadata.
 
 ## With a user (recommended)
 

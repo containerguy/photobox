@@ -40,8 +40,10 @@ function datenschutzTemplateDe(s) {
   const keep = Number(s.retentionDays) > 0 ? `Fotos werden nach ${s.retentionDays} Tagen automatisch gelöscht.` : 'Fotos bleiben gespeichert, bis der Gastgeber sie löscht.';
   const ip = Number(s.ipRetentionDays) > 0 ? `Nach ${s.ipRetentionDays} Tagen wird die IP-Adresse im Protokoll gekürzt.` : 'Die IP-Adresse bleibt im Protokoll, bis der Gastgeber es löscht.';
   const log = Number(s.logRetentionDays) > 0 ? ` Nach ${s.logRetentionDays} Tagen werden die Einträge im Protokoll und die Kennung deines Geräts gelöscht.` : '';
-  const cloud = s.nextcloud && s.nextcloud.enabled
-    ? '\n\n# Sicherung der Fotos\n\nJedes Foto wird zusätzlich als Original ohne Banner in eine Nextcloud des Gastgebers kopiert. [Hier eintragen, wo diese Nextcloud betrieben wird, zum Beispiel beim Anbieter XY in Deutschland.] Wird ein Foto in der Fotobox gelöscht, bleibt die Kopie dort liegen, bis der Gastgeber sie entfernt.'
+  const b = settings.backupOf(s);
+  const where = b.provider === 's3' ? 'einen Cloud-Speicher (S3)' : 'eine Nextcloud';
+  const cloud = b.enabled
+    ? `\n\n# Sicherung der Fotos\n\nJedes Foto wird zusätzlich als Original ohne Banner in ${where} des Gastgebers kopiert. [Hier eintragen, wo dieser Speicher betrieben wird, zum Beispiel beim Anbieter XY in Deutschland.] Wird ein Foto in der Fotobox gelöscht, bleibt die Kopie dort liegen, bis der Gastgeber sie entfernt.`
     : '';
   return `# Datenschutzerklärung
 
@@ -96,8 +98,10 @@ function datenschutzTemplateEn(s) {
   const keep = Number(s.retentionDays) > 0 ? `Photos are deleted automatically after ${s.retentionDays} days.` : 'Photos are kept until the host deletes them.';
   const ip = Number(s.ipRetentionDays) > 0 ? `After ${s.ipRetentionDays} days the IP address in the log is shortened.` : 'The IP address stays in the log until the host deletes it.';
   const log = Number(s.logRetentionDays) > 0 ? ` After ${s.logRetentionDays} days the log entries and your device's identifier are deleted.` : '';
-  const cloud = s.nextcloud && s.nextcloud.enabled
-    ? '\n\n# Backup of the photos\n\nEach photo is also copied as an original without banner to a Nextcloud of the host. [Enter here where this Nextcloud is run, for example at provider XY in Germany.] If a photo is deleted in the photo box, the copy stays there until the host removes it.'
+  const b = settings.backupOf(s);
+  const where = b.provider === 's3' ? 'a cloud storage (S3)' : 'a Nextcloud';
+  const cloud = b.enabled
+    ? `\n\n# Backup of the photos\n\nEach photo is also copied as an original without banner to ${where} of the host. [Enter here where this storage is run, for example at provider XY in Germany.] If a photo is deleted in the photo box, the copy stays there until the host removes it.`
     : '';
   return `# Privacy policy
 

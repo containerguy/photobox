@@ -105,6 +105,7 @@ p { margin: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2, var(--muted)); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; min-height: 44px; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: 0 0 auto; }
+.stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
 /* Integrations: one row per feature with status and an on/off switch */
 .integrations { display: grid; gap: 0; }
 .integration { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }

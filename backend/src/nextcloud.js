@@ -1,21 +1,16 @@
 'use strict';
-// Back up photos without banner (originals without metadata) to a Nextcloud.
+// Backup storage Nextcloud (the queue is in backup.js).
 // Two ways: a user with an app password (WebDAV) or a share link with upload permission.
-// Uploads run in the background with a queue; the party goes on without internet too.
 // The password is stored encrypted in the database or comes from PHOTOBOX_NEXTCLOUD_PASS. It is never returned.
 
 const crypto = require('crypto');
 const fs = require('fs');
-const cfg = require('./config');
 const settings = require('./settings');
-const partydate = require('./partydate');
-const { db, now, logEvent } = require('./db');
+const backup = require('./backup');
 const { filePath } = require('./images');
-const features = require('./features');
 
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
-const MAX_TRIES = 12;
 const DEFAULTS = { enabled: false, mode: 'user', url: '', user: '', userId: '', folder: '', dayFolders: true, shareUrl: '', shareDav: '', pass: '', sharePass: '' };
 
 // ---------- Store the password encrypted (AES-256-GCM, key from the installation secret) ----------
@@ -37,7 +32,7 @@ function secrets(c = raw()) {
 function view() {
   const c = raw();
   return {
-    enabled: !!c.enabled, mode: c.mode === 'share' ? 'share' : 'user', url: c.url, user: c.user, folder: c.folder, dayFolders: c.dayFolders !== false,
+    enabled: (() => { const b = backup.conf(); return b.enabled && b.provider === 'nextcloud'; })(), mode: c.mode === 'share' ? 'share' : 'user', url: c.url, user: c.user, folder: c.folder, dayFolders: c.dayFolders !== false,
     shareUrl: c.shareUrl, passSet: !!(envPass() || c.pass), passFromEnv: !!envPass(), sharePassSet: !!c.sharePass,
   };
 }
@@ -68,7 +63,6 @@ function save(patch) {
   const cur = raw();
   const b = patch || {};
   const next = { ...cur };
-  if (b.enabled !== undefined) next.enabled = !!b.enabled;
   if (b.mode !== undefined) next.mode = b.mode === 'share' ? 'share' : 'user';
   if (b.dayFolders !== undefined) next.dayFolders = !!b.dayFolders;
   if (b.url !== undefined) next.url = cleanUrl(b.url).replace(/\/index\.php$/, '');
@@ -85,6 +79,9 @@ function save(patch) {
   if (next.shareUrl !== cur.shareUrl) next.shareDav = '';
   settings.setInternal('nextcloud', next);
   madeDirs.clear();
+  // Switching on here means: back up to this Nextcloud
+  if (b.enabled === true) backup.setConf({ enabled: true, provider: 'nextcloud' });
+  else if (b.enabled === false && backup.conf().provider === 'nextcloud') backup.setConf({ enabled: false });
   return view();
 }
 
@@ -230,22 +227,11 @@ async function ensureDir(t, rel) {
   }
 }
 
-const safeName = (s) => String(s || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-
-// Target path of a photo: with a user "<folder>/<date party>/file.jpg", with a share link everything in the file name
-function remotePath(c, photo, party) {
-  const day = partydate.autoIso(photo.created_at, settings.get('dateRollHour'));
-  const pname = safeName(party && party.name) || 'Photobox';
-  const file = `photobox-${String(photo.no).padStart(4, '0')}-${photo.id.slice(0, 8)}.jpg`;
-  if (c.mode === 'share') return { dir: '', file: `${day}_${pname.replace(/ /g, '-')}_${file}` };
-  const dir = [c.folder, c.dayFolders !== false ? `${day} ${pname}` : ''].filter(Boolean).join('/');
-  return { dir, file: c.dayFolders !== false ? file : `${day}_${file}` };
-}
-
-async function uploadOne(c, t, photo, party) {
+async function uploadOne(t, photo, party) {
+  const c = raw();
   const src = filePath(photo.id, 'orig');
   if (!fs.existsSync(src)) throw Object.assign(new Error('The file is missing on the Photobox.'), { permanent: true });
-  const { dir, file } = remotePath(c, photo, party);
+  const { dir, file } = backup.remotePath(c, photo, party);
   if (dir) await ensureDir(t, dir);
   const body = await fs.promises.readFile(src);
   const url = `${t.root}/${dir ? enc(dir) + '/' : ''}${encodeURIComponent(file)}`;
@@ -255,88 +241,15 @@ async function uploadOne(c, t, photo, party) {
   return dir ? `${dir}/${file}` : file;
 }
 
-function enqueue(photoId) {
-  if (!raw().enabled) return;
-  db.prepare("INSERT OR IGNORE INTO cloud_uploads (photo_id,status,tries,next_try,created_at) VALUES (?, 'wartet', 0, 0, ?)").run(photoId, now());
-  setImmediate(tick);
-}
-
-// Queue all photos that were not uploaded yet (e.g. after setting up)
-function backfill() {
-  const r = db.prepare("INSERT OR IGNORE INTO cloud_uploads (photo_id,status,tries,next_try,created_at) SELECT id, 'wartet', 0, 0, ? FROM photos WHERE deleted = 0").run(now());
-  setImmediate(tick);
-  return r.changes;
-}
-
-// Retry failed uploads
-function retry() {
-  const r = db.prepare("UPDATE cloud_uploads SET status = 'wartet', tries = 0, next_try = 0 WHERE status IN ('fehler', 'wartet')").run();
-  setImmediate(tick);
-  return r.changes;
-}
-
-let busy = false;
-let lastProblem = '';
-async function tick() {
-  if (busy) return;
+function ready() {
   const c = raw();
-  if (!c.enabled) return;
-  busy = true;
-  try {
-    const rows = db.prepare("SELECT * FROM cloud_uploads WHERE status = 'wartet' AND next_try <= ? ORDER BY created_at LIMIT 5").all(now());
-    if (!rows.length) return;
-    let t;
-    try { t = target(c); } catch (e) { noteProblem(e.message); return; }
-    for (const row of rows) {
-      const photo = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(row.photo_id);
-      if (!photo) { db.prepare('DELETE FROM cloud_uploads WHERE photo_id = ?').run(row.photo_id); continue; }
-      const party = photo.party_id ? db.prepare('SELECT * FROM parties WHERE id = ?').get(photo.party_id) : null;
-      try {
-        const remote = await uploadOne(c, t, photo, party);
-        db.prepare("UPDATE cloud_uploads SET status = 'fertig', done_at = ?, remote_path = ?, error = NULL WHERE photo_id = ?").run(now(), remote, row.photo_id);
-        if (lastProblem) { logEvent({ actor: 'System', action: 'nextcloud', detail: 'Uploading to the Nextcloud works again' }); lastProblem = ''; }
-      } catch (e) {
-        const tries = row.tries + 1;
-        const give = e.permanent || tries >= MAX_TRIES;
-        db.prepare('UPDATE cloud_uploads SET tries = ?, next_try = ?, error = ?, status = ? WHERE photo_id = ?')
-          .run(tries, now() + Math.min(60, 2 ** tries) * 60_000, String(e.message).slice(0, 300), give ? 'fehler' : 'wartet', row.photo_id);
-        noteProblem(e.message);
-        // After an error, do not try all further photos right away
-        break;
-      }
-    }
-  } catch (e) {
-    console.error('Nextcloud queue:', e.message);
-  } finally {
-    busy = false;
-  }
-  if (db.prepare("SELECT 1 FROM cloud_uploads WHERE status = 'wartet' AND next_try <= ? LIMIT 1").get(now())) setImmediate(tick);
+  return c.mode === 'share' ? !!c.shareUrl : !!(c.url && c.user && secrets(c).pass);
 }
 
-// The same error is logged only once until uploads work again
-function noteProblem(message) {
-  const m = String(message).slice(0, 200);
-  if (m === lastProblem) return;
-  lastProblem = m;
-  logEvent({ actor: 'System', action: 'nextcloud', detail: `Uploading to the Nextcloud fails: ${m}` });
-}
+backup.register({ id: 'nextcloud', label: 'Nextcloud', ready, target: () => target(), upload: uploadOne });
 
-function status() {
-  const c = db.prepare("SELECT SUM(status='wartet') AS wartet, SUM(status='fertig') AS fertig, SUM(status='fehler') AS fehler, MAX(done_at) AS last FROM cloud_uploads").get();
-  const err = db.prepare("SELECT error FROM cloud_uploads WHERE error IS NOT NULL AND status IN ('wartet','fehler') ORDER BY next_try DESC LIMIT 1").get();
-  const total = db.prepare('SELECT COUNT(*) AS c FROM photos WHERE deleted = 0').get().c;
-  return { enabled: !!raw().enabled, waiting: c.wartet || 0, done: c.fertig || 0, failed: c.fehler || 0, lastDone: c.last || null, lastError: err ? err.error : '', photos: total };
-}
-
-features.register({
-  id: 'cloud',
-  on: () => !!raw().enabled,
-  ready: () => { const c = raw(); return c.mode === 'share' ? !!c.shareUrl : !!(c.url && c.user && secrets(c).pass); },
-  provider: () => 'nextcloud',
-  set: (v) => save({ enabled: v }),
-});
-
-const timer = setInterval(tick, 30_000);
-timer.unref();
-
-module.exports = { view, save, test, folders, enqueue, backfill, retry, tick, status, parseMultistatus, parseShare, cleanUrl, cleanFolder, remotePath, seal, open, raw };
+module.exports = {
+  view, save, test, folders, ready, parseMultistatus, parseShare, cleanUrl, cleanFolder, seal, open, raw,
+  // The queue moved to backup.js; kept here for callers of older versions
+  enqueue: backup.enqueue, backfill: backup.backfill, retry: backup.retry, tick: backup.tick, status: backup.status, remotePath: backup.remotePath,
+};

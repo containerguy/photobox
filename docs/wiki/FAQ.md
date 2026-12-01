@@ -26,7 +26,7 @@ Yes. Use any OpenID Connect provider such as Keycloak, Authentik or Authelia, se
 
 ## Where are the photos?
 
-In the data folder (`/data` in the container, volume `photobox-data`): the original without banner, the print with banner and a thumbnail per photo, plus the SQLite database. In the admin area all photos of a party can be downloaded as ZIP. Optionally they are backed up to a [Nextcloud](Nextcloud).
+In the data folder (`/data` in the container, volume `photobox-data`): the original without banner, the print with banner and a thumbnail per photo, plus the SQLite database. In the admin area all photos of a party can be downloaded as ZIP. Optionally they are backed up to a [Nextcloud](Nextcloud) or an [S3 storage](S3).
 
 ## Can I change the banner of a photo afterwards?
 
@@ -45,5 +45,5 @@ Not under the free license. Photobox is free for noncommercial use (PolyForm Non
 - **SELPHY CP1500:** printing via IPP is tested against a simulated printer, not yet against the real device. On the first real test, check whether the print is borderless and complete, whether the printer's error messages are recognized (unknown ones are shown verbatim in the admin area) and whether the printer lists its jobs after a restart in the middle of printing.
 - **Epson ET-2720:** a test print over `ipps://` is still pending.
 - **Entra ID:** sign-in worked against the real service once; since the switch to openid-client 6 it is only tested against a simulated identity provider.
-- **Mail and Nextcloud:** only tested in dry-run mode and against simulated counterparts.
+- **Mail, Nextcloud and S3:** only tested in dry-run mode and against simulated counterparts.
 - **Dates** on the banner and poster use the format `DD.MM.YYYY`.
