@@ -9,11 +9,11 @@ const http = require('http');
 const crypto = require('crypto');
 
 const TENANT = '11111111-2222-3333-4444-555555555555';
-const CLIENT = 'fotobox-test-client';
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-oidc-'));
-process.env.FOTOBOX_OIDC_TENANT = TENANT;
-process.env.FOTOBOX_OIDC_CLIENT_ID = CLIENT;
-process.env.FOTOBOX_PUBLIC_URL = 'https://fotobox.example.org';
+const CLIENT = 'photobox-test-client';
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-oidc-'));
+process.env.PHOTOBOX_OIDC_TENANT = TENANT;
+process.env.PHOTOBOX_OIDC_CLIENT_ID = CLIENT;
+process.env.PHOTOBOX_PUBLIC_URL = 'https://photobox.example.org';
 
 const cfg = require('../src/config');
 const { db } = require('../src/db');
@@ -74,7 +74,7 @@ const callback = (cookie, query) => {
 test.before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   idp.issuer = `http://127.0.0.1:${server.address().port}/${TENANT}/v2.0`;
-  process.env.FOTOBOX_OIDC_ISSUER = idp.issuer;
+  process.env.PHOTOBOX_OIDC_ISSUER = idp.issuer;
 });
 test.after(() => server.close());
 
@@ -84,7 +84,7 @@ test('Start: redirect with PKCE, state and nonce, without secret', async () => {
   assert.strictEqual(url.origin + url.pathname, `${idp.issuer}/authorize`);
   const q = Object.fromEntries(url.searchParams);
   assert.strictEqual(q.client_id, CLIENT);
-  assert.strictEqual(q.redirect_uri, 'https://fotobox.example.org/api/v1/auth/callback');
+  assert.strictEqual(q.redirect_uri, 'https://photobox.example.org/api/v1/auth/callback');
   assert.strictEqual(q.response_type, 'code');
   assert.strictEqual(q.code_challenge_method, 'S256');
   assert.strictEqual(q.scope, 'openid profile email');
@@ -99,7 +99,7 @@ test('Callback: admin role yields a session, token request without secret but wi
   assert.deepStrictEqual(u, { user: 'admin@example.org', role: 'admin' });
   assert.strictEqual(idp.last.grant_type, 'authorization_code');
   assert.strictEqual(idp.last.client_id, CLIENT);
-  assert.strictEqual(idp.last.redirect_uri, 'https://fotobox.example.org/api/v1/auth/callback');
+  assert.strictEqual(idp.last.redirect_uri, 'https://photobox.example.org/api/v1/auth/callback');
   assert.ok(idp.last.code_verifier.length >= 43);
   assert.strictEqual(idp.last.client_secret, undefined);
   assert.ok(res.cookies.some((c) => c.startsWith('fb_oidc=;') && c.includes('Max-Age=0')), 'the sign-in cookie is deleted');
@@ -112,7 +112,7 @@ test('Callback: helper role, and without a role there is no session', async () =
   assert.strictEqual((await callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') })).u.role, 'helfer');
   idp.claims = { roles: [], preferred_username: 'stranger@example.org' };
   s = await start();
-  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), (e) => e.public === true && /no Fotobox role/.test(e.message) && e.user === 'stranger@example.org');
+  await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), (e) => e.public === true && /no Photobox role/.test(e.message) && e.user === 'stranger@example.org');
   assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user = 'stranger@example.org'").get().n, 0);
 });
 

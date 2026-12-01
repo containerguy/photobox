@@ -1,6 +1,6 @@
 {
-  "name": "Fotobox",
-  "short_name": "Fotobox",
+  "name": "Photobox",
+  "short_name": "Photobox",
   "description": "Take a photo, print it, save it or send it by mail.",
   "start_url": "/",
   "scope": "/",

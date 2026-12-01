@@ -23,7 +23,7 @@ Telefon: [Telefonnummer, falls gewünscht]
 Diese Fotobox ist ein privates Angebot für die Gäste unserer Feiern und verfolgt keine geschäftlichen Zwecke.`;
 
 // ---------- German ----------
-// Describes what the Fotobox actually does. Numbers come from the current settings.
+// Describes what the Photobox actually does. Numbers come from the current settings.
 function datenschutzTemplateDe(s) {
   const keep = Number(s.retentionDays) > 0 ? `Fotos werden nach ${s.retentionDays} Tagen automatisch gelöscht.` : 'Fotos bleiben gespeichert, bis der Gastgeber sie löscht.';
   const ip = Number(s.ipRetentionDays) > 0 ? `Nach ${s.ipRetentionDays} Tagen wird die IP-Adresse im Protokoll gekürzt.` : 'Die IP-Adresse bleibt im Protokoll, bis der Gastgeber es löscht.';

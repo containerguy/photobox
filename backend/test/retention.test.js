@@ -9,12 +9,12 @@ const path = require('path');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-retention-'));
-process.env.FOTOBOX_DATA_DIR = dir;
-delete process.env.FOTOBOX_SMTP_PASS;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-retention-'));
+process.env.PHOTOBOX_DATA_DIR = dir;
+delete process.env.PHOTOBOX_SMTP_PASS;
 // Simulate an old install: settings table with a readable password, before the app starts
 const oldPass = 'old-' + crypto.randomBytes(9).toString('base64url');
-const pre = new Database(path.join(dir, 'fotobox.db'));
+const pre = new Database(path.join(dir, 'photobox.db'));
 pre.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 pre.prepare('INSERT INTO settings (key,value) VALUES (?,?)').run('mail', JSON.stringify({ host: 'smtp.example.org', pass: oldPass }));
 pre.close();
@@ -36,13 +36,13 @@ test('An old SMTP password is encrypted at start and stays usable', () => {
 });
 
 test('A password from the environment never ends up in the database', () => {
-  process.env.FOTOBOX_SMTP_PASS = 'env-' + crypto.randomBytes(9).toString('base64url');
+  process.env.PHOTOBOX_SMTP_PASS = 'env-' + crypto.randomBytes(9).toString('base64url');
   try {
     settings.update({ mail: { from: 'foto@example.org' } });
-    assert.strictEqual(settings.get('mail').pass, process.env.FOTOBOX_SMTP_PASS);
+    assert.strictEqual(settings.get('mail').pass, process.env.PHOTOBOX_SMTP_PASS);
     const raw = db.prepare("SELECT value FROM settings WHERE key = 'mail'").get().value;
-    assert.ok(!raw.includes(process.env.FOTOBOX_SMTP_PASS));
-  } finally { delete process.env.FOTOBOX_SMTP_PASS; }
+    assert.ok(!raw.includes(process.env.PHOTOBOX_SMTP_PASS));
+  } finally { delete process.env.PHOTOBOX_SMTP_PASS; }
   assert.strictEqual(settings.get('mail').pass, oldPass, 'the stored one is still there');
 });
 

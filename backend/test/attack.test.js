@@ -13,7 +13,7 @@ const { spawn } = require('child_process');
 const Database = require('better-sqlite3');
 const sharp = require('sharp');
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-attack-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-attack-'));
 // Random emergency password just for this run
 const emergencyWord = crypto.randomBytes(12).toString('base64url');
 const salt = crypto.randomBytes(16);
@@ -35,14 +35,14 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['src/server.js', '--dry-run'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, FOTOBOX_PORT: String(port), FOTOBOX_HOST: '127.0.0.1', FOTOBOX_DATA_DIR: dataDir, FOTOBOX_PUBLIC_URL: base, FOTOBOX_EMERGENCY_HASH: emergencyHash, FOTOBOX_OIDC_ENABLED: '0', FOTOBOX_CONFIG: path.join(dataDir, 'no-config.json') },
+    env: { ...process.env, PHOTOBOX_PORT: String(port), PHOTOBOX_HOST: '127.0.0.1', PHOTOBOX_DATA_DIR: dataDir, PHOTOBOX_PUBLIC_URL: base, PHOTOBOX_EMERGENCY_HASH: emergencyHash, PHOTOBOX_OIDC_ENABLED: '0', PHOTOBOX_CONFIG: path.join(dataDir, 'no-config.json') },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(base + '/api/v1/health')).ok) break; } catch { /* still starting */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  db = new Database(path.join(dataDir, 'fotobox.db'));
+  db = new Database(path.join(dataDir, 'photobox.db'));
   partyCode = db.prepare('SELECT code FROM parties WHERE active = 1').get().code;
 });
 test.after(() => { try { db.close(); } catch { /* ignore */ } child.kill(); });
@@ -67,7 +67,7 @@ async function call(method, url, { cookie, token, body, from, headers = {}, raw,
   try { json = JSON.parse(text); } catch { /* not JSON */ }
   return { status: r.status, text, body: json, headers: r.headers };
 }
-const admin = (method, url, opt = {}) => call(method, url, { headers: { 'X-Fotobox': '1' }, ...opt });
+const admin = (method, url, opt = {}) => call(method, url, { headers: { 'X-Photobox': '1' }, ...opt });
 async function guest(from) {
   const r = await call('POST', '/api/v1/devices/join', { body: { code: partyCode }, from });
   assert.strictEqual(r.status, 200);
@@ -128,7 +128,7 @@ test('CSRF and CORS: foreign sites can neither trigger nor read anything', async
   assert.strictEqual((await call('POST', '/api/v1/admin/parties', { cookie, raw: 'name=evil', type: 'application/x-www-form-urlencoded' })).status, 403);
   // A foreign origin gets no CORS permission, not even in the preflight
   for (const m of ['GET', 'OPTIONS']) {
-    const r = await call(m, '/api/v1/admin/settings', { cookie, headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'PUT', 'X-Fotobox': '1' } });
+    const r = await call(m, '/api/v1/admin/settings', { cookie, headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'PUT', 'X-Photobox': '1' } });
     assert.strictEqual(r.headers.get('access-control-allow-origin'), null);
     assert.strictEqual(r.headers.get('access-control-allow-credentials'), null);
   }
@@ -263,7 +263,7 @@ test('Files: no escape from the photo folder, links cannot be rebuilt', async ()
   const secret = fs.readFileSync(path.join(dataDir, 'secret.key'), 'utf8');
   const cookie = login('admin');
   const tries = [`/api/v1/files/..%2f..%2fsecret.key/orig`, `/api/v1/files/${id}/..%2f..%2fsecret.key`, `/api/v1/files/${id}/orig%2f..%2f..%2fsecret.key`, `/api/v1/files/${id}%00/orig`, `/api/v1/files/${id}/orig.jpg`,
-    `/api/v1/files/%2e%2e/%2e%2e`, `/api/v1/files/${id}/fotobox.db`, '/..%2fbackend/src/config.js', '/%2e%2e/%2e%2e/etc/passwd', '/..%5c..%5cbackend%5cpackage.json', '/.git/config', '/../backend/package.json',
+    `/api/v1/files/%2e%2e/%2e%2e`, `/api/v1/files/${id}/photobox.db`, '/..%2fbackend/src/config.js', '/%2e%2e/%2e%2e/etc/passwd', '/..%5c..%5cbackend%5cpackage.json', '/.git/config', '/../backend/package.json',
     '/js/..%2f..%2fbackend/package.json', '/api/v1/openapi.json/../../../secret.key'];
   for (const u of tries) {
     // As admin: needs no signature for files, so nobody gets further
@@ -340,12 +340,12 @@ test('Injection: scripts, SQL and mail headers have no effect', async () => {
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM mails').get().c, 0);
 
   // Broken, huge and crafted requests: the server stays up and reveals nothing
-  const big = await call('PUT', '/api/v1/admin/settings', { cookie, headers: { 'X-Fotobox': '1' }, raw: JSON.stringify({ bannerText: 'x'.repeat(200_000) }), type: 'application/json' });
+  const big = await call('PUT', '/api/v1/admin/settings', { cookie, headers: { 'X-Photobox': '1' }, raw: JSON.stringify({ bannerText: 'x'.repeat(200_000) }), type: 'application/json' });
   assert.strictEqual(big.status, 413);
   const broken = await call('POST', '/api/v1/devices/join', { raw: '{"code": ', type: 'application/json', from: outside(17) });
   assert.strictEqual(broken.status, 400);
   assert.doesNotMatch(broken.text, /at .*\.js|SyntaxError|node_modules/);
-  await call('PUT', '/api/v1/admin/settings', { cookie, headers: { 'X-Fotobox': '1' }, raw: '{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":1}},"mail":{"__proto__":{"polluted":1}},"fixedCode":"AAA-AAA","nextcloud":{"enabled":true},"printers":[{"uri":"ipp://evil"}]}', type: 'application/json' });
+  await call('PUT', '/api/v1/admin/settings', { cookie, headers: { 'X-Photobox': '1' }, raw: '{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":1}},"mail":{"__proto__":{"polluted":1}},"fixedCode":"AAA-AAA","nextcloud":{"enabled":true},"printers":[{"uri":"ipp://evil"}]}', type: 'application/json' });
   const s = await admin('GET', '/api/v1/admin/settings', { cookie });
   assert.deepStrictEqual([s.status, s.body.polluted, s.body.fixedCode, s.body.printers.length], [200, undefined, '', 0]);
   assert.strictEqual((await call('GET', '/api/v1/info')).body.polluted, undefined);

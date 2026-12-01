@@ -39,7 +39,7 @@ export default async function anmelden(root, { params }) {
   mount(root,
     h('header', { class: 'topbar' },
       h('div', { class: 'topbar-inner' },
-        h('a', { class: 'brand', href: '#/' }, logo(), 'Fotobox'),
+        h('a', { class: 'brand', href: '#/' }, logo(), t('app.name')),
         h('a', { class: 'btn btn-sm', href: '#/' }, t('signin.toStart'))),
       h('div', { class: 'hero' },
         h('h1', null, t('signin.title')),

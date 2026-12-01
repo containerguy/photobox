@@ -74,7 +74,7 @@ export default async function admin(root, { match }) {
 
   mount(root, h('div', { class: 'admin' },
     h('nav', { class: 'side', 'aria-label': 'Admin' },
-      h('a', { class: 'brand', href: '#/' }, logo(), h('span', null, 'Fotobox', h('small', null, isAdmin ? t('admin.roleAdmin') : t('admin.roleHelper')))),
+      h('a', { class: 'brand', href: '#/' }, logo(), h('span', null, t('app.name'), h('small', null, isAdmin ? t('admin.roleAdmin') : t('admin.roleHelper')))),
       pages.map(([id]) => h('a', { class: 'nav' + (id === page ? ' active' : ''), href: `#/admin/${id}`, 'aria-current': id === page ? 'page' : null }, pageTitle(id))),
       h('div', { class: 'foot' }, h('span', null, me.user === 'notfall' ? t('admin.emergencyAdmin') : me.name), h('button', { onclick: logout }, t('admin.signOut')), legalLinks('no-print'))),
     main));
@@ -467,20 +467,20 @@ export default async function admin(root, { match }) {
 
     // Poster with or without the Wi-Fi part. The choice applies to preview and print and is remembered in the browser.
     let withWifi = Boolean(poster.wifiQr);
-    try { if (localStorage.getItem('fotobox-aushang-wlan') === '0') withWifi = false; } catch { /* without storage the default applies */ }
+    try { if (localStorage.getItem('photobox-aushang-wlan') === '0') withWifi = false; } catch { /* without storage the default applies */ }
     const posterGrid = h('div', { class: 'grid' });
     const wifiBtns = [[t('admin.party.withWifi'), true], [t('admin.party.withoutWifi'), false]].map(([text, on]) => h('button', { class: 'btn', type: 'button', onclick: () => {
       withWifi = on;
-      try { localStorage.setItem('fotobox-aushang-wlan', on ? '1' : '0'); } catch { /* not a problem */ }
+      try { localStorage.setItem('photobox-aushang-wlan', on ? '1' : '0'); } catch { /* not a problem */ }
       drawPoster();
     } }, text));
     // Fixed code (always leads to the active party) or the code of this one party
     const fixed = poster.fixed && poster.fixed.enabled ? poster.fixed : null;
     let useFixed = Boolean(fixed);
-    try { if (localStorage.getItem('fotobox-aushang-code') === 'party') useFixed = false; } catch { /* without storage the default applies */ }
+    try { if (localStorage.getItem('photobox-aushang-code') === 'party') useFixed = false; } catch { /* without storage the default applies */ }
     const codeBtns = [[t('admin.party.fixedCode'), true], [t('start.partyCode'), false]].map(([text, on]) => h('button', { class: 'btn', type: 'button', onclick: () => {
       useFixed = on;
-      try { localStorage.setItem('fotobox-aushang-code', on ? 'fest' : 'party'); } catch { /* not a problem */ }
+      try { localStorage.setItem('photobox-aushang-code', on ? 'fest' : 'party'); } catch { /* not a problem */ }
       drawPoster();
     } }, text));
     const posterTitle = h('div', { style: { fontSize: '20px', color: '#5B6474', marginTop: '6px' } });
@@ -514,7 +514,7 @@ export default async function admin(root, { match }) {
         poster.wifiQr ? h('div', { class: 'row', role: 'group', 'aria-label': t('admin.party.wifiChoice') }, ...wifiBtns) : null,
         h('button', { class: 'btn btn-primary', onclick: () => window.print() }, icon('print', 18), t('admin.party.printPoster'))),
       h('section', { class: 'panel poster' },
-        h('h1', null, 'Fotobox'),
+        h('h1', null, t('app.name')),
         posterTitle,
         posterGrid,
         h('p', { style: { marginTop: '24px', fontSize: '18px' } }, t('admin.party.posterText'))),
@@ -717,13 +717,13 @@ export default async function admin(root, { match }) {
             h('a', { class: 'btn btn-ghost', href: '#/datenschutz', target: '_blank', rel: 'noopener' }, t('admin.set.viewPage'))))]],
     ];
     let current = sections[0][0];
-    try { const k = sessionStorage.getItem('fotobox-einstellungen'); if (sections.some((x) => x[0] === k)) current = k; } catch { /* then the first section */ }
+    try { const k = sessionStorage.getItem('photobox-einstellungen'); if (sections.some((x) => x[0] === k)) current = k; } catch { /* then the first section */ }
     const bodies = sections.map(([id, , list]) => h('div', { class: 'cols' + (list.length === 1 ? ' cols-one' : ''), id: `set-${id}`, role: 'tabpanel', 'aria-labelledby': `tab-${id}` }, list));
     const tabs = sections.map(([id, label]) => h('button', { type: 'button', class: 'subnav-tab', id: `tab-${id}`, role: 'tab', 'aria-controls': `set-${id}`, onclick: () => pick(id) }, label));
     const jump = h('select', { class: 'input subnav-select', 'aria-label': t('admin.set.section'), onchange: () => pick(jump.value) }, sections.map(([id, label]) => h('option', { value: id }, label)));
     function pick(id) {
       current = id;
-      try { sessionStorage.setItem('fotobox-einstellungen', id); } catch { /* not a problem */ }
+      try { sessionStorage.setItem('photobox-einstellungen', id); } catch { /* not a problem */ }
       sections.forEach(([sid], i) => {
         bodies[i].hidden = sid !== id;
         tabs[i].classList.toggle('on', sid === id);

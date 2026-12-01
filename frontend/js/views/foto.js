@@ -16,7 +16,7 @@ export default async function foto(root, { match, params }) {
       h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, t('foto.sorry')),
       h('p', { class: 'muted', style: { maxWidth: '320px' } }, e.message))));
   }
-  const name = `fotobox-${String(photo.no).padStart(4, '0')}.jpg`;
+  const name = `photobox-${String(photo.no).padStart(4, '0')}.jpg`;
   const btn = h('button', { class: 'btn btn-primary btn-lg', onclick: async () => {
     btn.disabled = true;
     try {

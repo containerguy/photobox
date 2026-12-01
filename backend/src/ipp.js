@@ -1,6 +1,6 @@
 'use strict';
 // Small IPP client: asks the printer directly for its state (Get-Printer-Attributes).
-// This way the Fotobox sees errors such as "out of paper" or "ink ribbon empty" that CUPS does not report.
+// This way the Photobox sees errors such as "out of paper" or "ink ribbon empty" that CUPS does not report.
 
 const http = require('http');
 const tls = require('tls');
@@ -39,7 +39,7 @@ function target(input) {
   return { uri, tls: secure, hostname: m[1], port: m[3] ? parseInt(m[3], 10) : 631, path: m[4] };
 }
 
-// Printers have self-signed certificates. Instead of trusting a certificate authority, the Fotobox remembers
+// Printers have self-signed certificates. Instead of trusting a certificate authority, the Photobox remembers
 // the certificate fingerprint at the first contact and from then on accepts only exactly that one.
 let pinLookup = () => null;
 const setPinLookup = (fn) => { pinLookup = fn; };
@@ -202,9 +202,9 @@ async function getCapabilities(input) {
 const IPP_ERRORS = { 0x0400: 'invalid request', 0x0401: 'forbidden', 0x0403: 'not authorized', 0x0406: 'printer not found', 0x040a: 'image format not supported', 0x040b: 'setting not supported', 0x0506: 'printer is not accepting jobs right now', 0x0507: 'printer is busy' };
 
 // Send a JPEG straight to the printer. Returns the printer's job number.
-async function printJob(input, jpeg, { copies = 1, media = null, scaling = null, name = 'Fotobox' } = {}) {
+async function printJob(input, jpeg, { copies = 1, media = null, scaling = null, name = 'Photobox' } = {}) {
   const t = target(input);
-  const op = [attr(TAG.name, 'requesting-user-name', 'fotobox'), attr(TAG.name, 'job-name', name), attr(TAG.mime, 'document-format', 'image/jpeg')];
+  const op = [attr(TAG.name, 'requesting-user-name', 'photobox'), attr(TAG.name, 'job-name', name), attr(TAG.mime, 'document-format', 'image/jpeg')];
   const job = [];
   if (copies > 1) job.push(attr(TAG.int, 'copies', copies));
   if (media) job.push(attr(TAG.keyword, 'media', media));
@@ -261,7 +261,7 @@ function parseJobs(buf) {
 async function findJob(input, name) {
   const t = target(input);
   for (const which of ['not-completed', 'completed']) {
-    const r = await send(input, buildRequest(OP.getJobs, t.uri, [attr(TAG.name, 'requesting-user-name', 'fotobox'), attr(TAG.int, 'limit', 50),
+    const r = await send(input, buildRequest(OP.getJobs, t.uri, [attr(TAG.name, 'requesting-user-name', 'photobox'), attr(TAG.int, 'limit', 50),
       attr(TAG.keyword, 'which-jobs', which), ...attrs(TAG.keyword, 'requested-attributes', ['job-id', 'job-name', 'job-state'])]), 5000);
     if (r.statusCode >= 0x0400) continue;
     const hit = parseJobs(r.raw).filter((j) => (j['job-name'] || [])[0] === name && typeof (j['job-id'] || [])[0] === 'number');
@@ -272,7 +272,9 @@ async function findJob(input, name) {
 
 async function cancelJob(input, jobId) {
   const t = target(input);
-  await send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', 'fotobox')]), 5000);
+  const cancelAs = (user) => send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', user)]), 5000);
+  // Jobs sent before the rename belong to the user "fotobox"; printers that check the owner only accept that name
+  try { await cancelAs('photobox'); } catch (e) { await cancelAs('fotobox').catch(() => { throw e; }); }
 }
 
 // Translate the state into plain text. The SELPHY reports errors partly as keywords, partly only as text.

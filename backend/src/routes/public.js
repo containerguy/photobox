@@ -367,7 +367,7 @@ r.get('/files/:id/:variant', (req, res) => {
   const p = db.prepare('SELECT no, deleted FROM photos WHERE id = ?').get(id);
   if (!p || p.deleted) return fail(res, 404, 'Not found');
   res.setHeader('Cache-Control', 'private, max-age=600');
-  if (req.query.dl) res.attachment(`fotobox-${String(p.no).padStart(4, '0')}.jpg`);
+  if (req.query.dl) res.attachment(`photobox-${String(p.no).padStart(4, '0')}.jpg`);
   // In images.filePath the path is only built from a checked 24-digit hex id and a fixed list of variants.
   // nosemgrep: javascript.express.security.audit.express-res-sendfile.express-res-sendfile
   res.sendFile(file);

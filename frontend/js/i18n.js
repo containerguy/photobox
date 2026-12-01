@@ -7,7 +7,7 @@
 
 export const LANGUAGES = { de: 'Deutsch', en: 'English' };
 export const FALLBACK = 'en';
-const KEY = 'fotobox-lang';
+const KEY = 'photobox-lang';
 
 let lang = FALLBACK;
 let dict = {};

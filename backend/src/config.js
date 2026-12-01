@@ -6,14 +6,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// Until the rename the variables were called FOTOBOX_*. They still work; the new name wins if both are set and not empty.
+const legacyEnv = Object.keys(process.env).filter((k) => k.startsWith('FOTOBOX_'));
+for (const k of legacyEnv) {
+  const n = 'PH' + k.slice(1); // FOTOBOX_X -> PHOTOBOX_X
+  if (!process.env[n]) process.env[n] = process.env[k];
+}
+if (legacyEnv.length) console.warn(`Deprecated environment variables, please rename to PHOTOBOX_*: ${legacyEnv.join(', ')}`);
+
 const ROOT = path.resolve(__dirname, '..');
-const CONFIG_FILE = process.env.FOTOBOX_CONFIG || path.join(ROOT, 'config.json');
+const CONFIG_FILE = process.env.PHOTOBOX_CONFIG || path.join(ROOT, 'config.json');
 
 const defaults = {
   port: 3000,
   host: '0.0.0.0',
   // Public address behind the reverse proxy (for QR codes, OIDC redirect, mails)
-  publicUrl: 'https://fotobox.example.org',
+  publicUrl: 'https://photobox.example.org',
   // Which proxies may set X-Forwarded-For. Ideally only the proxy's IP, e.g. "192.168.1.5".
   trustProxy: 'loopback, uniquelocal',
   // Networks that count as the "home network" (emergency admin, optional print approval for remote guests)
@@ -26,8 +34,8 @@ const defaults = {
     enabled: true,
     tenantId: '',
     clientId: '',
-    adminRole: 'Fotobox.Admin',
-    helperRole: 'Fotobox.Helfer',
+    adminRole: 'Photobox.Admin',
+    helperRole: 'Photobox.Helper',
   },
   emergencyAdmin: {
     enabled: false,
@@ -61,20 +69,20 @@ const cfg = deepMerge(defaults, fileCfg);
 
 // Environment variables win (secrets do not belong in files that get copied around)
 const env = process.env;
-if (env.FOTOBOX_PORT) cfg.port = parseInt(env.FOTOBOX_PORT, 10);
-if (env.FOTOBOX_PUBLIC_URL) cfg.publicUrl = env.FOTOBOX_PUBLIC_URL;
-if (env.FOTOBOX_TRUST_PROXY) cfg.trustProxy = env.FOTOBOX_TRUST_PROXY;
-if (env.FOTOBOX_DATA_DIR) cfg.dataDir = env.FOTOBOX_DATA_DIR;
-if (env.FOTOBOX_OIDC_TENANT) cfg.oidc.tenantId = env.FOTOBOX_OIDC_TENANT;
-if (env.FOTOBOX_OIDC_CLIENT_ID) cfg.oidc.clientId = env.FOTOBOX_OIDC_CLIENT_ID;
-if (env.FOTOBOX_PRINTER_HOST) cfg.printerHost = env.FOTOBOX_PRINTER_HOST;
-if (env.FOTOBOX_PRINTER_URI) cfg.printerHost = env.FOTOBOX_PRINTER_URI;
-if (env.FOTOBOX_PRINT_MODE) cfg.printMode = env.FOTOBOX_PRINT_MODE;
-if (env.FOTOBOX_LAN_NETWORKS) cfg.lanNetworks = env.FOTOBOX_LAN_NETWORKS.split(',').map((x) => x.trim()).filter(Boolean);
-if (env.FOTOBOX_HOST) cfg.host = env.FOTOBOX_HOST;
-if (env.FOTOBOX_OIDC_ENABLED === '0') cfg.oidc.enabled = false;
-if (env.FOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergencyAdmin.passwordHash = env.FOTOBOX_EMERGENCY_HASH; }
-if (env.FOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
+if (env.PHOTOBOX_PORT) cfg.port = parseInt(env.PHOTOBOX_PORT, 10);
+if (env.PHOTOBOX_PUBLIC_URL) cfg.publicUrl = env.PHOTOBOX_PUBLIC_URL;
+if (env.PHOTOBOX_TRUST_PROXY) cfg.trustProxy = env.PHOTOBOX_TRUST_PROXY;
+if (env.PHOTOBOX_DATA_DIR) cfg.dataDir = env.PHOTOBOX_DATA_DIR;
+if (env.PHOTOBOX_OIDC_TENANT) cfg.oidc.tenantId = env.PHOTOBOX_OIDC_TENANT;
+if (env.PHOTOBOX_OIDC_CLIENT_ID) cfg.oidc.clientId = env.PHOTOBOX_OIDC_CLIENT_ID;
+if (env.PHOTOBOX_PRINTER_HOST) cfg.printerHost = env.PHOTOBOX_PRINTER_HOST;
+if (env.PHOTOBOX_PRINTER_URI) cfg.printerHost = env.PHOTOBOX_PRINTER_URI;
+if (env.PHOTOBOX_PRINT_MODE) cfg.printMode = env.PHOTOBOX_PRINT_MODE;
+if (env.PHOTOBOX_LAN_NETWORKS) cfg.lanNetworks = env.PHOTOBOX_LAN_NETWORKS.split(',').map((x) => x.trim()).filter(Boolean);
+if (env.PHOTOBOX_HOST) cfg.host = env.PHOTOBOX_HOST;
+if (env.PHOTOBOX_OIDC_ENABLED === '0') cfg.oidc.enabled = false;
+if (env.PHOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergencyAdmin.passwordHash = env.PHOTOBOX_EMERGENCY_HASH; }
+if (env.PHOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
 
 cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
 // Public client with PKCE: no client secret needed

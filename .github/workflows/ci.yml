@@ -42,18 +42,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t fotobox:ci .
+      - run: docker build -t photobox:ci .
       - name: Start as in production (no root, read-only, no special privileges)
         run: |
-          docker run -d --name fotobox --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true -e FOTOBOX_DRY_RUN=1 -p 3000:3000 fotobox:ci
+          docker run -d --name photobox --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -e PHOTOBOX_DRY_RUN=1 -p 3000:3000 photobox:ci
           for i in $(seq 1 30); do
-            s=$(docker inspect --format '{{.State.Health.Status}}' fotobox)
+            s=$(docker inspect --format '{{.State.Health.Status}}' photobox)
             [ "$s" = healthy ] && break
             sleep 2
           done
-          docker logs fotobox
+          docker logs photobox
           [ "$s" = healthy ]
-          test "$(docker exec fotobox id -u)" != 0
+          test "$(docker exec photobox id -u)" != 0
           curl -fsS http://127.0.0.1:3000/api/v1/health
           curl -fsS -o /dev/null http://127.0.0.1:3000/

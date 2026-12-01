@@ -1,6 +1,6 @@
 # Security
 
-Fotobox is meant to be reachable from the internet so guests can use their own phones. This is how it protects guests, photos and the admin area.
+Photobox is meant to be reachable from the internet so guests can use their own phones. This is how it protects guests, photos and the admin area.
 
 ## Guests and photos
 
@@ -11,7 +11,7 @@ Fotobox is meant to be reachable from the internet so guests can use their own p
 
 ## Privacy
 
-- For every upload the IP address is stored in the internal log. It is only visible in the admin area, never in the photo and never to guests. Behind a reverse proxy the real address comes from `X-Forwarded-For` (see `FOTOBOX_TRUST_PROXY`).
+- For every upload the IP address is stored in the internal log. It is only visible in the admin area, never in the photo and never to guests. Behind a reverse proxy the real address comes from `X-Forwarded-For` (see `PHOTOBOX_TRUST_PROXY`).
 - Mail addresses are deleted after sending and appear in the log only shortened. IP addresses are shortened after 7 days, photos deleted after 30 days, the log, finished print and mail jobs and guest devices that have not been seen for that long after 90 days (all configurable).
 - Nothing belongs in search engines: the party code is in the address after the `#` (`/#/p/CODE`), which the browser never sends to a server, and it is removed from the address bar and history right after joining. Every response carries `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer`, the page the matching `meta` tag. `robots.txt` only blocks `/api/`, because search engines only see a `noindex` on pages they may load.
 - No tracking, no advertising, no third-party resources.
@@ -26,7 +26,7 @@ Fotobox is meant to be reachable from the internet so guests can use their own p
 
 ## Tests and pipeline
 
-The attack tests (`backend/test/attack.test.js`) start Fotobox as a separate process and try what must not work: admin area without sign-in or as a helper, cross-site requests (CSRF, CORS), emergency access from outside, other guests' photos, crafted uploads (wrong type, decompression bomb, capture metadata), escaping the photo folder, rebuilt links, scripts, SQL, mail headers and guessing codes.
+The attack tests (`backend/test/attack.test.js`) start Photobox as a separate process and try what must not work: admin area without sign-in or as a helper, cross-site requests (CSRF, CORS), emergency access from outside, other guests' photos, crafted uploads (wrong type, decompression bomb, capture metadata), escaping the photo folder, rebuilt links, scripts, SQL, mail headers and guessing codes.
 
 On every push to `main`, in every pull request and every Monday, GitHub Actions run:
 

@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-queue-'));
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-queue-'));
 const { db, now, newId } = require('../src/db');
 const ipp = require('../src/ipp');
 const printqueue = require('../src/printqueue');
@@ -59,7 +59,7 @@ test('Printer prints one at a time: three copies, three submissions, each with i
   const r = await runToEnd(job, () => driver(uri, { counted }));
   assert.strictEqual(r.state, 'fertig');
   assert.deepStrictEqual(state.received.map((x) => x.copies), [1, 1, 1]);
-  assert.deepStrictEqual([...state.jobs.values()].map((j) => j.name), [1, 2, 3].map((n) => `Fotobox ${job().id}-${n}`));
+  assert.deepStrictEqual([...state.jobs.values()].map((j) => j.name), [1, 2, 3].map((n) => `Photobox ${job().id}-${n}`));
   assert.deepStrictEqual(statuses(job), ['fertig', 'fertig', 'fertig']);
   assert.deepStrictEqual(counted, [1, 1, 1]);
 }));
@@ -89,7 +89,7 @@ test('Crash while sending, the printer got the job: it is found again and not pr
   const job = newJob(2);
   printqueue.ensureCopies(job());
   // State as after a crash: the database says "sendet" (sending), but the printer already has the submission.
-  const name = `Fotobox ${job().id}-1`;
+  const name = `Photobox ${job().id}-1`;
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ?, sent_at = ? WHERE job_id = ? AND no = 1").run(name, now(), job().id);
   const atPrinter = await ipp.printJob(uri, await jpeg, { copies: 1, name });
   const d = driver(uri);
@@ -106,7 +106,7 @@ test('Crash while sending, the printer got the job: it is found again and not pr
 test('Finding again also works when the printer has finished meanwhile', () => withPrinter({ maxCopies: 1, printMs: 10 }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
-  const name = `Fotobox ${job().id}-1`;
+  const name = `Photobox ${job().id}-1`;
   db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(name, job().id);
   await ipp.printJob(uri, await jpeg, { copies: 1, name });
   await sleep(40);
@@ -117,7 +117,7 @@ test('Finding again also works when the printer has finished meanwhile', () => w
 test('Crash while sending, the printer got nothing: it is sent again', () => withPrinter({ maxCopies: 1 }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
-  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Fotobox ${job().id}-1`, job().id);
+  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Photobox ${job().id}-1`, job().id);
   assert.strictEqual((await runToEnd(job, () => driver(uri))).state, 'fertig');
   assert.strictEqual(state.received.length, 1);
 }));
@@ -125,7 +125,7 @@ test('Crash while sending, the printer got nothing: it is sent again', () => wit
 test('Printer unreachable with an unclear submission: wait, do not blindly print again', async () => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
-  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = 'Fotobox x-1' WHERE job_id = ?").run(job().id);
+  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = 'Photobox x-1' WHERE job_id = ?").run(job().id);
   const r = await printqueue.step(job(), driver('ipp://127.0.0.1:9/ipp/print'));
   assert.strictEqual(r.state, 'aktiv');
   assert.ok(r.retry);
@@ -153,7 +153,7 @@ test('A network error while sending leaves the copy on "sendet", a final refusal
 test('Printer without a job list: an unclear submission is sent again', () => withPrinter({ maxCopies: 1, getJobs: false }, async (uri, state) => {
   const job = newJob(1);
   printqueue.ensureCopies(job());
-  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Fotobox ${job().id}-1`, job().id);
+  db.prepare("UPDATE print_copies SET status = 'sendet', send_name = ? WHERE job_id = ?").run(`Photobox ${job().id}-1`, job().id);
   assert.strictEqual((await runToEnd(job, () => driver(uri))).state, 'fertig');
   assert.strictEqual(state.received.length, 1);
 }));

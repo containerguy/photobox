@@ -49,7 +49,7 @@ function status(u = usage()) {
   return { known: true, level, state: LEVELS[level], total: u.total, free: u.free, freePct: u.freePct, freeText: gb(u.free), totalText: gb(u.total), warnPct: t.warn, critPct: t.crit };
 }
 
-// Warning mail in the server language (FOTOBOX_LANG)
+// Warning mail in the server language (PHOTOBOX_LANG)
 function mailText(st, lang = serverLanguage()) {
   if (lang === 'de') {
     const kind = st.level === 2 ? 'fast voll' : 'wird knapp';
@@ -68,9 +68,9 @@ function mailText(st, lang = serverLanguage()) {
   }
   const kind = st.level === 2 ? 'almost full' : 'running low';
   return {
-    subject: `Fotobox: disk space ${kind} (${st.freeText} free)`,
+    subject: `Photobox: disk space ${kind} (${st.freeText} free)`,
     text: [
-      `The storage of the Fotobox is ${kind}.`,
+      `The storage of the Photobox is ${kind}.`,
       '',
       `Free: ${st.freeText} of ${st.totalText} (${num(st.freePct, lang)} %).`,
       `Warning below ${st.warnPct} % free, critical below ${st.critPct} %.`,

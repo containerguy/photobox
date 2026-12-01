@@ -6,10 +6,10 @@ import { applyUi } from '../theme.js';
 import { createEditor } from '../layout.js';
 import { shrinkFile, saveToDevice, suggestEmail, looksLikeEmail } from '../photo.js';
 
-const MAIL_KEY = 'fotobox-mail';
+const MAIL_KEY = 'photobox-mail';
 const NAME_MAX = 30;
 
-const AUTO_KEY = 'fotobox-name-auto';
+const AUTO_KEY = 'photobox-name-auto';
 const autoName = () => { try { return localStorage.getItem(AUTO_KEY) || ''; } catch { return ''; } };
 const setAutoName = (v) => { try { localStorage.setItem(AUTO_KEY, v); } catch { /* private mode */ } };
 let staffTried = false; // at most one attempt per page load, so nothing runs in circles
@@ -69,7 +69,7 @@ export default async function gast(root, { match, mode }) {
     mount(root, h('div', { class: 'mobile' },
       h('div', { class: 'center', style: { paddingTop: '6vh' } },
         h('div', { class: 'app-icon' }, icon('camera', 34)),
-        h('h1', { style: { fontSize: '28px', fontWeight: 800 } }, 'Fotobox'),
+        h('h1', { style: { fontSize: '28px', fontWeight: 800 } }, t('app.name')),
         h('div', { class: 'muted' }, `${info.party.name} · ${info.party.dateLabel}`)),
       h('div', { class: 'grow' }),
       h('label', { class: 'btn btn-primary btn-lg', for: 'cam' }, icon('camera', 28), t('guest.takePhoto')), cam,
@@ -220,7 +220,7 @@ export default async function gast(root, { match, mode }) {
   async function save(photo) {
     try {
       const fresh = await get(`/photos/${photo.id}`);
-      const r = await saveToDevice(apiUrl(fresh.downloadUrl), `fotobox-${String(photo.no).padStart(4, '0')}.jpg`);
+      const r = await saveToDevice(apiUrl(fresh.downloadUrl), `photobox-${String(photo.no).padStart(4, '0')}.jpg`);
       if (r === 'downloaded') toast(t('foto.downloaded'));
     } catch (e) { toast(e.message, true); }
   }
@@ -304,7 +304,7 @@ function closed(text) {
   return h('div', { class: 'mobile' },
     h('div', { class: 'center', style: { marginTop: '20vh' } },
       h('div', { class: 'app-icon' }, icon('camera', 34)),
-      h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, 'Fotobox'),
+      h('h1', { style: { fontSize: '24px', fontWeight: 800 } }, t('app.name')),
       h('p', { class: 'muted', style: { maxWidth: '320px' } }, text),
       h('a', { class: 'btn btn-ghost', href: '#/', style: { marginTop: '12px' } }, t('guest.enterCode'))),
     h('div', { class: 'grow' }),

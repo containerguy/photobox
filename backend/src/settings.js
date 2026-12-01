@@ -6,7 +6,7 @@ const box = require('./secretbox');
 const i18n = require('./i18n');
 
 // The SMTP password is stored encrypted in the database
-const MAIL = 'fotobox-smtp';
+const MAIL = 'fotobox-smtp'; // old project name on purpose: it is the encryption context of the stored SMTP password
 
 const DEFAULTS = {
   maxCopies: 2,              // at most this many prints per print job
@@ -30,10 +30,10 @@ const DEFAULTS = {
   dateRollHour: 5,           // automatic party date: until this hour the previous day still counts
   diskWarnFreePct: 15,       // storage warning by mail when less than this percentage is free (0 = off)
   diskCritFreePct: 5,        // second, urgent warning
-  diskWarnMail: '',          // recipient of the warning (empty = sender address of the Fotobox)
+  diskWarnMail: '',          // recipient of the warning (empty = sender address of the Photobox)
   diskLevel: 0,              // last reported level (internal)
   nextcloud: {},             // backup to Nextcloud, see nextcloud.js (own validation, password encrypted)
-  language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value FOTOBOX_LANG
+  language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value PHOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
   uiAccent: '',              // custom accent color as #RRGGBB (empty = color of the chosen look)
   ipRetentionDays: 7,        // shorten IP addresses in the log after this many days (0 = never)
@@ -90,7 +90,7 @@ function getAll() {
     } catch { /* ignore a broken row */ }
   }
   if (box.isSealed(out.mail.pass)) out.mail.pass = box.open(out.mail.pass, MAIL);
-  if (process.env.FOTOBOX_SMTP_PASS) out.mail.pass = process.env.FOTOBOX_SMTP_PASS;
+  if (process.env.PHOTOBOX_SMTP_PASS) out.mail.pass = process.env.PHOTOBOX_SMTP_PASS;
   return out;
 }
 
@@ -155,7 +155,7 @@ function update(patch) {
     }
     // getAll() returns the SMTP password in plain text (also one from the environment). It is only stored encrypted,
     // and a password from the environment not at all.
-    if (k === 'mail') val.pass = process.env.FOTOBOX_SMTP_PASS && !('pass' in v && v.pass) ? storedMailPass() : box.seal(val.pass, MAIL);
+    if (k === 'mail') val.pass = process.env.PHOTOBOX_SMTP_PASS && !('pass' in v && v.pass) ? storedMailPass() : box.seal(val.pass, MAIL);
     stmt.run(k, JSON.stringify(val));
   }
   return getAll();

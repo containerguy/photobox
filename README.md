@@ -1,8 +1,20 @@
-# Fotobox
+# Photobox
 
 A self-hosted photo booth for parties. A tablet shows the live camera image with a countdown, a photo printer such as the Canon SELPHY CP1500 prints right away, and guests get their photo on their phone via QR code or by mail. With a QR code on a poster, guests can also take and print photos with their own phones.
 
 The web UI is available in English and German. It follows the browser language and can be switched at the bottom of every page.
+
+## Screenshots
+
+| Box view on the tablet | After the countdown |
+| --- | --- |
+| ![Box view: live camera image with the party banner](docs/wiki/images/box-live.png) | ![Box view: print, mail and QR code](docs/wiki/images/box-result.png) |
+
+| Guest page on a phone | Admin overview |
+| --- | --- |
+| ![Guest page: start and result](docs/wiki/images/guest.png) | ![Admin overview with print queue and latest photos](docs/wiki/images/admin-overview.png) |
+
+More in the [wiki](https://github.com/containerguy/photobox/wiki/Screenshots).
 
 ## Features
 
@@ -39,6 +51,7 @@ npm run dev       # dry run on http://localhost:3000
 
 Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 
+- [Screenshots](https://github.com/containerguy/photobox/wiki/Screenshots): box, guest page and admin area
 - [Installation](https://github.com/containerguy/photobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [Configuration](https://github.com/containerguy/photobox/wiki/Configuration): environment variables and admin settings
 - [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
@@ -65,7 +78,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see [SECURITY.md](SECUR
 
 ## License
 
-Fotobox is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, for example private parties, clubs, schools or charities.
+Photobox is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, for example private parties, clubs, schools or charities.
 
 **Commercial use needs a separate license**, for example renting out a photo box, using it at paid events or selling it. See [COMMERCIAL.md](COMMERCIAL.md).
 

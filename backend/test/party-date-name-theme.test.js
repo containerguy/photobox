@@ -7,8 +7,8 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-date-'));
-delete process.env.FOTOBOX_TZ;
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-date-'));
+delete process.env.PHOTOBOX_TZ;
 const settings = require('../src/settings');
 const partydate = require('../src/partydate');
 const designs = require('../src/designs');

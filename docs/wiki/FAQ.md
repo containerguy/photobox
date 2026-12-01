@@ -2,7 +2,7 @@
 
 ## Which printer do I need?
 
-A printer that is on the network, supports AirPrint or IPP and accepts JPEG. Fotobox is built around the Canon SELPHY CP1500 (postcard 100 × 148 mm). Inkjets work too, see [Printers](Printers).
+A printer that is on the network, supports AirPrint or IPP and accepts JPEG. Photobox is built around the Canon SELPHY CP1500 (postcard 100 × 148 mm). Inkjets work too, see [Printers](Printers).
 
 ## Which tablet works as the box?
 
@@ -14,27 +14,27 @@ The browser only allows the camera over HTTPS. Use the HTTPS address of your rev
 
 ## How do I switch the language?
 
-The web UI follows the browser language. At the bottom of every page there is a language switch; the choice is remembered on the device. Texts the server writes itself (warning mails, test print, default legal templates when no language is requested) follow the language set in the admin area under Settings → Look & language (starting value `FOTOBOX_LANG`).
+The web UI follows the browser language. At the bottom of every page there is a language switch; the choice is remembered on the device. Texts the server writes itself (warning mails, test print, default legal templates when no language is requested) follow the language set in the admin area under Settings → Look & language (starting value `PHOTOBOX_LANG`).
 
 ## How do I add a language?
 
 Copy `frontend/i18n/en.json` to `frontend/i18n/<code>.json`, translate the values, add the code to `LANGUAGES` in `frontend/js/i18n.js` and add the file to the cache list in `frontend/sw.js`. The `server` section maps English API messages to your language; English is the fallback for anything missing.
 
-## Can I use Fotobox without Entra ID?
+## Can I use Photobox without Entra ID?
 
-Yes. Set `FOTOBOX_OIDC_ENABLED=0` and use the emergency access from the home network, see [Entra ID](Entra#without-entra-id).
+Yes. Set `PHOTOBOX_OIDC_ENABLED=0` and use the emergency access from the home network, see [Entra ID](Entra#without-entra-id).
 
 ## Where are the photos?
 
-In the data folder (`/data` in the container, volume `fotobox-data`): the original without banner, the print with banner and a thumbnail per photo, plus the SQLite database. In the admin area all photos of a party can be downloaded as ZIP. Optionally they are backed up to a [Nextcloud](Nextcloud).
+In the data folder (`/data` in the container, volume `photobox-data`): the original without banner, the print with banner and a thumbnail per photo, plus the SQLite database. In the admin area all photos of a party can be downloaded as ZIP. Optionally they are backed up to a [Nextcloud](Nextcloud).
 
 ## Can I change the banner of a photo afterwards?
 
 Yes. Under "Photos", the admin can "Change banner" (another design, format, text, crop) or "Remove banner" for every photo. The original is always kept without banner and the print is re-rendered from it. Reprints, mails and downloads then use the new version.
 
-## May I use Fotobox for my business?
+## May I use Photobox for my business?
 
-Not under the free license. Fotobox is free for noncommercial use (PolyForm Noncommercial 1.0.0). For commercial use, for example renting out a photo box or using it at paid events, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).
+Not under the free license. Photobox is free for noncommercial use (PolyForm Noncommercial 1.0.0). For commercial use, for example renting out a photo box or using it at paid events, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).
 
 ## Known limitations
 

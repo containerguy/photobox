@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 
-process.env.FOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fotobox-disk-'));
+process.env.PHOTOBOX_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-disk-'));
 const settings = require('../src/settings');
 const disk = require('../src/disk');
 const images = require('../src/images');

@@ -1,6 +1,7 @@
-**Fotobox**
+**Photobox**
 
 - [Home](Home)
+- [Screenshots](Screenshots)
 - [Installation](Installation)
 - [Configuration](Configuration)
 - [Printers](Printers)

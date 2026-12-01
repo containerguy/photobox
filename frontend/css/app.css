@@ -1,4 +1,4 @@
-/* Fotobox web UI.
+/* Photobox web UI.
    theme-dark / theme-light: dark or light colors for the page currently shown.
    ui-standard / ui-terminal / ui-nacht / ui-hell: the look the admin picks under "Settings"
    (js/theme.js sets both classes and an optional custom accent color). */
