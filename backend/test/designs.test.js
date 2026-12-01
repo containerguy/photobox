@@ -172,3 +172,22 @@ test('Font rendering runs one after another, also when several calls come at onc
   assert.ok(pngs.every((p) => p.length > 500 && p[1] === 0x50), 'four PNG files');
   assert.strictEqual(new Set(pngs.map((p) => p.toString('base64'))).size, 4, 'each with its own text');
 });
+
+test('Several uploads at the same moment with a banner: each gets its own complete print', async () => {
+  const ids = ['c1', 'c2', 'c3', 'c4'].map((x) => x.repeat(12));
+  const buf = await source(1600, 1200);
+  const texts = ['A', 'B', 'A', 'B'].map((t) => `Party ${t}`);
+  const res = await Promise.all(ids.map((id, i) => images.processUpload(id, buf, { design: 'halloween', orientation: i % 2 ? 'hoch' : 'quer' }, texts[i])));
+  for (const [i, id] of ids.entries()) {
+    const o = res[i].layout.orientation;
+    const meta = await sharp(images.filePath(id, 'print')).metadata();
+    assert.deepStrictEqual([meta.width, meta.height], [designs.SIZES[o].w, designs.SIZES[o].h]);
+    assert.ok(fs.existsSync(images.filePath(id, 'thumb')) && fs.existsSync(images.filePath(id, 'orig')));
+    assert.strictEqual(fs.existsSync(images.filePath(id, 'druck')), o === 'hoch');
+  }
+  const same = (a, b) => fs.readFileSync(images.filePath(a, 'print')).equals(fs.readFileSync(images.filePath(b, 'print')));
+  assert.ok(same(ids[0], ids[2]), 'same text and format, same print');
+  // no side files left over
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(images.filePath(ids[0], 'print'))).filter((f) => f.endsWith('.tmp')), []);
+  for (const id of ids) images.removeFiles(id);
+});
