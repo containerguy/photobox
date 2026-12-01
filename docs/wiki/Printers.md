@@ -2,6 +2,9 @@
 
 Photobox sends the photos directly via IPP to the printer. No driver, no CUPS and no USB cable are needed. It was built for the **Canon SELPHY CP1500** and also works with other printers that are on the network, support AirPrint or IPP and accept JPEG.
 
+
+![Printers page in the admin area with ink and paper counters](images/admin-printers.png)
+
 ## Setting up a SELPHY via Wi-Fi
 
 1. Connect the SELPHY to the Wi-Fi and give it a fixed IP address in the router.

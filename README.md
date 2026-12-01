@@ -4,6 +4,18 @@ A self-hosted photo booth for parties. A tablet shows the live camera image with
 
 The web UI is available in English and German. It follows the browser language and can be switched at the bottom of every page.
 
+## Screenshots
+
+| Box view on the tablet | After the countdown |
+| --- | --- |
+| ![Box view: live camera image with the party banner](docs/wiki/images/box-live.png) | ![Box view: print, mail and QR code](docs/wiki/images/box-result.png) |
+
+| Guest page on a phone | Admin overview |
+| --- | --- |
+| ![Guest page: start and result](docs/wiki/images/guest.png) | ![Admin overview with print queue and latest photos](docs/wiki/images/admin-overview.png) |
+
+More in the [wiki](https://github.com/containerguy/photobox/wiki/Screenshots).
+
 ## Features
 
 - **Box view** for a tablet: live image in the format of the print, countdown, designs, print, QR code, mail
@@ -39,6 +51,7 @@ npm run dev       # dry run on http://localhost:3000
 
 Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 
+- [Screenshots](https://github.com/containerguy/photobox/wiki/Screenshots): box, guest page and admin area
 - [Installation](https://github.com/containerguy/photobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [Configuration](https://github.com/containerguy/photobox/wiki/Configuration): environment variables and admin settings
 - [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS

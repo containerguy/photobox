@@ -4,6 +4,14 @@ Photobox turns a tablet and a photo printer into a photo booth for parties. Gues
 
 Photobox runs as a small Node.js server with SQLite in a container or on a Raspberry Pi. The web UI needs no app store and no build step.
 
+![Box view on a tablet: live image with the party banner](images/box-live.png)
+
+| Guest phone | Admin area |
+| --- | --- |
+| ![Guest page on a phone](images/guest.png) | ![Admin overview](images/admin-overview.png) |
+
+More pictures under [Screenshots](Screenshots).
+
 ## Features
 
 - **Box view** for a tablet: live camera image in the format of the print, countdown, design choice, print, QR code, mail.
@@ -18,6 +26,7 @@ Photobox runs as a small Node.js server with SQLite in a container or on a Raspb
 
 ## Pages
 
+- [Screenshots](Screenshots): box, guest page and admin area
 - [Installation](Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [Configuration](Configuration): environment variables, `config.json`, admin settings
 - [Printers](Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
