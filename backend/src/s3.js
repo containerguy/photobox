@@ -71,7 +71,9 @@ function save(patch) {
   if (b.dayFolders !== undefined) next.dayFolders = !!b.dayFolders;
   // Empty field = unchanged. Removing works explicitly via clearSecret.
   // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   const newSecret = typeof b.secretAccessKey === 'string' ? b.secretAccessKey.trim() : '';
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   if (newSecret) next.secretAccessKey = box.seal(newSecret.slice(0, 300), PURPOSE);
   if (b.clearSecret) next.secretAccessKey = '';
   settings.setInternal('s3', next);
