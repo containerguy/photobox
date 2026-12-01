@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Known vulnerabilities from "high" fail the run
         run: npm audit --omit=dev --audit-level=high
       - name: Verify package signatures
@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
       - run: docker build -t fotobox:scan .
       - name: SBOM of the Node packages (CycloneDX, created with npm)
         working-directory: backend

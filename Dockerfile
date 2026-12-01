@@ -2,12 +2,12 @@
 # The printer is addressed directly via IPP over the network. No CUPS runs in the container;
 # it needs no devices, no USB, no special privileges and runs as a normal user.
 
-FROM node:22-bookworm-slim AS deps
+FROM node:24-bookworm-slim AS deps
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim
 # DejaVu as fallback font. The banner fonts live in backend/fonts.
 # Apply security updates of the base image. The Fotobox does not need npm, yarn or corepack at runtime.
 RUN apt-get update \
