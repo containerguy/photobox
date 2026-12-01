@@ -266,8 +266,9 @@ async function oidcCallback(req, res) {
   if (c.tid !== cfg.oidc.tenantId) throw publicError('This account does not belong to the right tenant.');
   const roles = Array.isArray(c.roles) ? c.roles : [];
   // Old default role names from before the rename to Photobox keep working
-  const has = (r, legacy) => roles.includes(r) || roles.includes(legacy);
-  const role = has(cfg.oidc.adminRole, 'Fotobox.Admin') ? 'admin' : has(cfg.oidc.helperRole, 'Fotobox.Helfer') ? 'helfer' : null;
+  // (only while the default names are configured, so custom role names are never widened)
+  const has = (r, def, legacy) => roles.includes(r) || (r === def && roles.includes(legacy));
+  const role = has(cfg.oidc.adminRole, 'Photobox.Admin', 'Fotobox.Admin') ? 'admin' : has(cfg.oidc.helperRole, 'Photobox.Helper', 'Fotobox.Helfer') ? 'helfer' : null;
   const user = c.preferred_username || c.email || c.oid;
   if (!role) {
     const err = publicError('Your account has no Photobox role. Please assign one in the Entra admin center.');

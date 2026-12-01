@@ -30,6 +30,15 @@ if [ ! -f "$DIR/backend/config.json" ]; then
   echo "Created config.json: $DIR/backend/config.json"
 fi
 
+# Installed before the rename to Photobox: take over the secrets and stop the old service
+if [ ! -f /etc/photobox.env ] && [ -f /etc/fotobox.env ]; then
+  sudo cp -p /etc/fotobox.env /etc/photobox.env
+fi
+if systemctl list-unit-files fotobox.service >/dev/null 2>&1 && [ -f /etc/systemd/system/fotobox.service ]; then
+  sudo systemctl disable --now fotobox || true
+  sudo rm -f /etc/systemd/system/fotobox.service
+fi
+
 if [ ! -f /etc/photobox.env ]; then
   printf '# Secrets of the Photobox. Never put them into the repository.\n# PHOTOBOX_SMTP_PASS=\n# PHOTOBOX_EMERGENCY_HASH=\n# PHOTOBOX_LANG=en\n' | sudo tee /etc/photobox.env >/dev/null
   sudo chmod 600 /etc/photobox.env

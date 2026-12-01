@@ -18,6 +18,11 @@ test('old FOTOBOX_* variables still apply, the new name wins', () => {
   assert.deepStrictEqual(JSON.parse(out), [4001, 'https://new.example.org']);
 });
 
+test('an empty PHOTOBOX_* variable does not hide the old value', () => {
+  const out = run(`console.log(require(${JSON.stringify(path.join(SRC, 'config'))}).port)`, { FOTOBOX_PORT: '4002', PHOTOBOX_PORT: '' });
+  assert.strictEqual(out.trim(), '4002');
+});
+
 test('an existing fotobox.db is used instead of creating a new database', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-legacy-'));
   run(`const { db } = require(${JSON.stringify(path.join(SRC, 'db'))}); db.prepare("CREATE TABLE marker (x)").run(); db.close()`, { PHOTOBOX_DATA_DIR: dir });

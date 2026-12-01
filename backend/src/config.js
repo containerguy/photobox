@@ -6,11 +6,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// Until the rename the variables were called FOTOBOX_*. They still work; the new name wins if both are set.
+// Until the rename the variables were called FOTOBOX_*. They still work; the new name wins if both are set and not empty.
 const legacyEnv = Object.keys(process.env).filter((k) => k.startsWith('FOTOBOX_'));
 for (const k of legacyEnv) {
   const n = 'PH' + k.slice(1); // FOTOBOX_X -> PHOTOBOX_X
-  if (process.env[n] === undefined) process.env[n] = process.env[k];
+  if (!process.env[n]) process.env[n] = process.env[k];
 }
 if (legacyEnv.length) console.warn(`Deprecated environment variables, please rename to PHOTOBOX_*: ${legacyEnv.join(', ')}`);
 

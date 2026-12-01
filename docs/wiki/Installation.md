@@ -33,7 +33,17 @@ Until December 2026 the project was called Fotobox. Existing installations keep 
 - An existing `fotobox.db` in the data folder is used as is.
 - The Entra app roles `Fotobox.Admin` and `Fotobox.Helfer` still count.
 - Paired tablets and guest phones keep their pairing.
-- With Docker Compose the service and volume are now called `photobox` and `photobox-data`. To keep using the old volume, add `name: fotobox-data` under `volumes: photobox-data:` in `docker-compose.yml`, or copy the data over once.
+- Raspberry Pi: running `deploy/install-pi.sh` again copies `/etc/fotobox.env` to `/etc/photobox.env` and replaces the service `fotobox` with `photobox`.
+- **Docker Compose: the service and volume are now called `photobox` and `photobox-data`.** Before updating, find the old volume with `docker volume ls` (for example `photobox_fotobox-data`; Compose puts the project folder name in front). Point the new volume at it in `docker-compose.yml`:
+
+  ```yaml
+  volumes:
+    photobox-data:
+      name: photobox_fotobox-data   # the name shown by docker volume ls
+      external: true
+  ```
+
+  Then update with `docker compose up -d --build --remove-orphans`, so the old container `fotobox` is removed and frees port 3000. Without this step the update starts with an empty volume (the old one is kept and nothing is lost).
 
 ## Reverse proxy
 

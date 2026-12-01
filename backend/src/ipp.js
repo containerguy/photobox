@@ -272,7 +272,9 @@ async function findJob(input, name) {
 
 async function cancelJob(input, jobId) {
   const t = target(input);
-  await send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', 'photobox')]), 5000);
+  const cancelAs = (user) => send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', user)]), 5000);
+  // Jobs sent before the rename belong to the user "fotobox"; printers that check the owner only accept that name
+  try { await cancelAs('photobox'); } catch (e) { await cancelAs('fotobox').catch(() => { throw e; }); }
 }
 
 // Translate the state into plain text. The SELPHY reports errors partly as keywords, partly only as text.
