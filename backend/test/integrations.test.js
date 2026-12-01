@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const { startServer } = require('./helpers/server');
 
 let srv;
-test.before(async () => { srv = await startServer({}, { prefix: 'fotobox-integrations-' }); });
+test.before(async () => { srv = await startServer({}, { prefix: 'photobox-integrations-' }); });
 test.after(() => srv.stop());
 
 const jpeg = () => sharp({ create: { width: 400, height: 300, channels: 3, background: '#3366aa' } }).jpeg().toBuffer();
