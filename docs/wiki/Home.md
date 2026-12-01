@@ -27,6 +27,7 @@ More pictures under [Screenshots](Screenshots).
 ## Pages
 
 - [Screenshots](Screenshots): box, guest page and admin area
+- [Quick start with Nginx Proxy Manager](Quick-start-with-Nginx-Proxy-Manager): ready-made image, HTTPS with Let's Encrypt, in a few minutes
 - [Installation](Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [First-use setup](First-use-setup): the installer at the first start, with the setup code from the log
 - [Configuration](Configuration): environment variables, `config.json`, admin settings

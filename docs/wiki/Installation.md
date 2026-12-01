@@ -2,7 +2,11 @@
 
 Photobox needs a server in the same network as the printer, a reverse proxy with HTTPS and a tablet for the box. The camera in the browser only works over HTTPS, so use the HTTPS address in the home network too.
 
-## Docker or Podman (recommended)
+## Ready-made image
+
+The image `ghcr.io/containerguy/photobox` is built for amd64 and arm64 from every change on `main` (`:latest`) and from every release tag (`:1.2.3`). The [quick start](Quick-start-with-Nginx-Proxy-Manager) uses it together with Nginx Proxy Manager.
+
+## Docker or Podman, built from source
 
 ```
 git clone https://github.com/containerguy/photobox.git
@@ -48,6 +52,8 @@ Until December 2026 the project was called Fotobox. Existing installations keep 
   Then update with `docker compose up -d --build --remove-orphans`, so the old container `fotobox` is removed and frees port 3000. Without this step the update starts with an empty volume (the old one is kept and nothing is lost).
 
 ## Reverse proxy
+
+For a complete setup with Nginx Proxy Manager and Let's Encrypt in one compose file, see [Quick start with Nginx Proxy Manager](Quick-start-with-Nginx-Proxy-Manager).
 
 Any reverse proxy works. Example for Nginx Proxy Manager:
 

@@ -1,0 +1,49 @@
+# Photobox with Nginx Proxy Manager and Let's Encrypt, ready to run.
+# Step by step: https://github.com/containerguy/photobox/wiki/Quick-start-with-Nginx-Proxy-Manager
+#
+#   curl -fsSLO https://raw.githubusercontent.com/containerguy/photobox/main/deploy/npm/docker-compose.yml
+#   docker compose up -d          (or: podman compose up -d)
+#
+# No .env needed: address, home network, printer, sign-in, mail and backup are set in the first-use setup.
+#
+# Then in Nginx Proxy Manager (http://<this server>:81) add a proxy host for your domain:
+# forward to "photobox", port 3000, with a Let's Encrypt certificate. The link to the first-use
+# setup is in the log: docker compose logs photobox | grep -A1 Setup
+services:
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: npm
+    restart: unless-stopped
+    ports:
+      - "80:80"     # forward 80 and 443 from your router to this server (Let's Encrypt needs port 80)
+      - "443:443"
+      - "81:81"     # admin UI of Nginx Proxy Manager: do NOT forward this port in your router
+    volumes:
+      - ./npm/data:/data
+      - ./npm/letsencrypt:/etc/letsencrypt
+
+  photobox:
+    image: ghcr.io/containerguy/photobox:latest
+    container_name: photobox
+    restart: unless-stopped
+    init: true
+    # Optional: values set here are fixed and greyed out in the admin area, for example
+    # environment:
+    #   PHOTOBOX_PUBLIC_URL: https://photobox.example.org
+    #   PHOTOBOX_LAN_NETWORKS: 192.168.1.0/24
+    # No published port: only Nginx Proxy Manager talks to the Photobox (http://photobox:3000)
+    expose:
+      - "3000"
+    volumes:
+      # Database, photos and key. Back up this volume.
+      - photobox-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  photobox-data:
