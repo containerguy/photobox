@@ -34,7 +34,7 @@ Yes. Under "Photos", the admin can "Change banner" (another design, format, text
 
 ## Uploading a photo takes long. Where is the time spent?
 
-The browser shrinks every photo to at most 2048 pixels before uploading it (usually well under 1 MB). The answer to the upload carries a `Server-Timing` header: `recv` is the time the server waited for the image, `proc` the time it needed for the original, the print and the thumbnail. In Safari or Chrome you find it in the developer tools under Network, request `photos`, "Timing". If both values are small but the upload still takes long, the time is lost on the way: mobile network, WLAN or the reverse proxy. The Nextcloud backup and printing run in the background and never slow down the upload.
+The browser (guest phone and box) shrinks every photo to at most 2048 pixels before uploading it (usually well under 1 MB). The answer to the upload carries a `Server-Timing` header: `recv` is the time the server waited for the image, `proc` the time it needed for the original, the print and the thumbnail. In Safari or Chrome you find it in the developer tools under Network, request `photos`, "Timing". If both values are small but the upload still takes long, the time is lost on the way: mobile network, WLAN or the reverse proxy. The Nextcloud backup and printing run in the background and never slow down the upload.
 
 ## May I use Photobox for my business?
 

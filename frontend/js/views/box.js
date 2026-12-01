@@ -4,7 +4,7 @@ import { t, currentLanguage } from '../i18n.js';
 import { get, post, patch, setToken, apiUrl, uploadPhoto } from '../api.js';
 import { applyUi } from '../theme.js';
 import { createStage, fitStage, createChooser, createEditor, findDesign, textMode } from '../layout.js';
-import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail } from '../photo.js';
+import { canvasToBlob, shrinkFile, suggestEmail, looksLikeEmail, UPLOAD_MAX_PX } from '../photo.js';
 
 const COUNTDOWN = 3;
 const IDLE_MS = 90_000; // back to the live picture without input
@@ -194,11 +194,12 @@ export default async function box(root) {
     try {
       const w = video.videoWidth, hh = video.videoHeight;
       if (!w || !hh) throw new Error(t('box.noImageYet'));
+      const sc = Math.min(1, UPLOAD_MAX_PX / Math.max(w, hh));
       const c = document.createElement('canvas');
-      c.width = w; c.height = hh;
+      c.width = Math.round(w * sc); c.height = Math.round(hh * sc);
       const ctx = c.getContext('2d');
       // Only the preview is mirrored. The photo is saved unmirrored so text on the print stays readable.
-      ctx.drawImage(video, 0, 0, w, hh);
+      ctx.drawImage(video, 0, 0, c.width, c.height);
       upload(await canvasToBlob(c));
     } catch (e) { toast(e.message, true); live(); }
   }

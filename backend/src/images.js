@@ -85,15 +85,36 @@ const layerCache = new Map();
 async function layerPng(design, orientation, text) {
   const key = `${design}|${orientation}|${text}`;
   if (layerCache.has(key)) return layerCache.get(key);
-  const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).png({ compressionLevel: 1 }).toBuffer());
+  // The promise goes into the cache, so uploads arriving at the same moment wait for one render
+  const png = textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).png({ compressionLevel: 1 }).toBuffer());
   if (layerCache.size >= 24) layerCache.clear();
   layerCache.set(key, png);
+  png.catch(() => { if (layerCache.get(key) === png) layerCache.delete(key); });
   return png;
+}
+
+// At most two photos are processed at the same time: enough to use two cores, without
+// a burst of uploads holding many decoded photos in memory at once (small VMs, Raspberry Pi).
+const MAX_RENDERS = 2;
+let renders = 0;
+const waiting = [];
+async function limited(fn) {
+  if (renders >= MAX_RENDERS) await new Promise((r) => waiting.push(r));
+  else renders += 1;
+  try {
+    return await fn();
+  } finally {
+    const next = waiting.shift();
+    if (next) next(); else renders -= 1;
+  }
 }
 
 // Create the print, the thumbnail and (for portrait) the rotated printer file from the original.
 // src (optional): the original as a buffer with its size, so a fresh upload is not read from disk again.
-async function renderPrint(id, layout, text, src) {
+function renderPrint(id, layout, text, src) {
+  return src ? renderNow(id, layout, text, src) : limited(() => renderNow(id, layout, text));
+}
+async function renderNow(id, layout, text, src) {
   const l = normLayout(layout);
   const d = designs.get(l.design);
   const size = SIZES[l.orientation];
@@ -123,7 +144,10 @@ function printFile(id) {
 
 // Process an upload. Throws on invalid images.
 // layout.orientation may be missing: then the aspect ratio of the photo decides.
-async function processUpload(id, buffer, layout, text) {
+function processUpload(id, buffer, layout, text) {
+  return limited(() => processNow(id, buffer, layout, text));
+}
+async function processNow(id, buffer, layout, text) {
   const img = sharp(buffer, { limitInputPixels: 60_000_000, failOn: 'error' });
   const meta = await img.metadata();
   if (!['jpeg', 'png', 'webp'].includes(meta.format)) throw new Error('Only JPEG, PNG or WebP allowed');
