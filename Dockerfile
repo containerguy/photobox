@@ -20,11 +20,12 @@ WORKDIR /app
 COPY --from=deps --chown=node:node /app/backend/node_modules ./backend/node_modules
 COPY --chown=node:node backend ./backend
 COPY --chown=node:node frontend ./frontend
-ENV NODE_ENV=production PHOTOBOX_DATA_DIR=/data PHOTOBOX_PORT=3000 PHOTOBOX_PRINT_MODE=ipp
+# Only fill environment variables that are unset (see backend/src/config.js), so .env and old FOTOBOX_* values win
+ENV NODE_ENV=production PHOTOBOX_DEFAULTS="PHOTOBOX_DATA_DIR=/data PHOTOBOX_PORT=3000 PHOTOBOX_PRINT_MODE=ipp"
 USER node
 WORKDIR /app/backend
 EXPOSE 3000
 VOLUME /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PHOTOBOX_PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PHOTOBOX_PORT||process.env.FOTOBOX_PORT||((process.env.PHOTOBOX_DEFAULTS||'').match(/PHOTOBOX_PORT=(\\d+)/)||[])[1]||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "src/server.js"]

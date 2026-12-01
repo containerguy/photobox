@@ -272,9 +272,16 @@ async function findJob(input, name) {
 
 async function cancelJob(input, jobId) {
   const t = target(input);
-  const cancelAs = (user) => send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', user)]), 5000);
+  const cancelAs = async (user) => {
+    const r = await send(input, buildRequest(OP.cancelJob, t.uri, [attr(TAG.int, 'job-id', jobId), attr(TAG.name, 'requesting-user-name', user)]), 5000);
+    // The printer answers HTTP 200 even when it refuses; the refusal is in the IPP status code
+    if (r.statusCode >= 0x0400) throw Object.assign(new Error(`Printer refuses to cancel: ${IPP_ERRORS[r.statusCode] || 'error 0x' + r.statusCode.toString(16)}`), { ippStatus: r.statusCode });
+  };
   // Jobs sent before the rename belong to the user "fotobox"; printers that check the owner only accept that name
-  try { await cancelAs('photobox'); } catch (e) { await cancelAs('fotobox').catch(() => { throw e; }); }
+  try { await cancelAs('photobox'); } catch (e) {
+    if (!(e.ippStatus >= 0x0400 && e.ippStatus < 0x0500)) throw e;
+    await cancelAs('fotobox').catch((e2) => { throw Object.assign(e, { cause: e2 }); });
+  }
 }
 
 // Translate the state into plain text. The SELPHY reports errors partly as keywords, partly only as text.
