@@ -36,7 +36,7 @@
   "admin.backup.tab": "Cloud-Sicherung",
   "admin.backup.title": "Cloud-Sicherung",
   "admin.cloud.someFailed": "Einige Fotos konnten nicht hochgeladen werden.",
-  "admin.cloud.stuck": "Die Sicherung in die Nextcloud hängt",
+  "admin.cloud.stuck": "Die Sicherung nach {storage} hängt",
   "admin.cloud.stuckText": "{n} Fotos warten. Die Fotobox versucht es von selbst erneut, Details unter „Einstellungen“.",
   "admin.delete": "Löschen",
   "admin.devices.active": "Aktiv",

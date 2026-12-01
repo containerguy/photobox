@@ -36,7 +36,7 @@
   "admin.backup.tab": "Cloud backup",
   "admin.backup.title": "Cloud backup",
   "admin.cloud.someFailed": "Some photos could not be uploaded.",
-  "admin.cloud.stuck": "The Nextcloud backup is stuck",
+  "admin.cloud.stuck": "The {storage} backup is stuck",
   "admin.cloud.stuckText": "{n} photos are waiting. The Photobox retries on its own, details under \"Settings\".",
   "admin.delete": "Delete",
   "admin.devices.active": "Active",

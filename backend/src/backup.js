@@ -9,6 +9,8 @@ const features = require('./features');
 const { db, now, logEvent } = require('./db');
 
 const MAX_TRIES = 12;
+// Goes up with every change of storage, so a batch still running for the old one does not count for the new one
+let generation = 0;
 const providers = {};
 function register(p) { providers[p.id] = p; }
 
@@ -25,6 +27,7 @@ function setConf(patch) {
   settings.setInternal('backup', next);
   // A different storage: what was uploaded before is not there. Start over; "upload existing photos" fills it.
   if (next.provider !== cur.provider) {
+    generation += 1; // a running upload batch for the old storage stops and records nothing
     db.prepare('DELETE FROM cloud_uploads').run();
     lastProblem = '';
   }
@@ -73,20 +76,24 @@ async function tick() {
   const p = providers[c.provider];
   if (!c.enabled || !p) return;
   busy = true;
+  const gen = generation;
   try {
     const rows = db.prepare("SELECT * FROM cloud_uploads WHERE status = 'wartet' AND next_try <= ? ORDER BY created_at LIMIT 5").all(now());
     if (!rows.length) return;
     let t;
     try { t = p.target(); } catch (e) { noteProblem(p, e.message); return; }
     for (const row of rows) {
+      if (gen !== generation) break;
       const photo = db.prepare('SELECT * FROM photos WHERE id = ? AND deleted = 0').get(row.photo_id);
       if (!photo) { db.prepare('DELETE FROM cloud_uploads WHERE photo_id = ?').run(row.photo_id); continue; }
       const party = photo.party_id ? db.prepare('SELECT * FROM parties WHERE id = ?').get(photo.party_id) : null;
       try {
         const remote = await p.upload(t, photo, party);
+        if (gen !== generation) break;
         db.prepare("UPDATE cloud_uploads SET status = 'fertig', done_at = ?, remote_path = ?, error = NULL WHERE photo_id = ?").run(now(), remote, row.photo_id);
         if (lastProblem) { logEvent({ actor: 'System', action: p.id, detail: `Uploading to the ${p.label} works again` }); lastProblem = ''; }
       } catch (e) {
+        if (gen !== generation) break;
         const tries = row.tries + 1;
         const give = e.permanent || tries >= MAX_TRIES;
         db.prepare('UPDATE cloud_uploads SET tries = ?, next_try = ?, error = ?, status = ? WHERE photo_id = ?')

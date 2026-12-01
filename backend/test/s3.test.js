@@ -165,3 +165,25 @@ test('switching the storage starts over, backfill fills the new one; switching o
   assert.strictEqual(backup.status().waiting, 0);
   assert.throws(() => backup.setConf({ provider: 'ftp' }), /Unknown storage/);
 });
+
+test('an upload batch still running for the old storage does not count for the new one', async () => {
+  let release;
+  const uploads = [];
+  backup.register({ id: 'slow', label: 'slow test storage', ready: () => true, target: () => ({}), upload: (t, photo) => { uploads.push(photo.id); return new Promise((r) => { release = r; }); } });
+  backup.setConf({ enabled: true, provider: 'slow' });
+  backup.backfill();
+  const running = backup.tick();
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(uploads.length, 1, 'the slow storage is uploading');
+  // Switch to S3 and queue everything again while the slow upload still runs
+  backup.setConf({ provider: 's3' });
+  const queued = backup.backfill();
+  release('slow/path');
+  await running;
+  assert.strictEqual(uploads.length, 1, 'the old batch stops after the switch');
+  assert.strictEqual(backup.status().done, 0, 'nothing counts as backed up to S3 yet');
+  assert.strictEqual(backup.status().waiting, queued);
+  await drain();
+  assert.deepStrictEqual([backup.status().done, backup.status().provider], [queued, 's3']);
+  delete backup.providers.slow;
+});

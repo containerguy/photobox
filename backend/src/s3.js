@@ -35,7 +35,7 @@ function cleanEndpoint(v) {
   if (!t) return '';
   let u;
   try { u = new URL(t); } catch { throw new Error('That is not a valid address. Example: https://s3.eu-central-1.amazonaws.com'); }
-  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The S3 storage must be reachable via https://.');
   if (u.username || u.password || u.search || u.hash) throw new Error('Please enter only the address, without credentials or parameters.');
   return (u.origin + u.pathname).replace(/\/+$/, '');
@@ -71,7 +71,8 @@ function save(patch) {
   if (b.dayFolders !== undefined) next.dayFolders = !!b.dayFolders;
   // Empty field = unchanged. Removing works explicitly via clearSecret.
   // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
-  if (typeof b.secretAccessKey === 'string' && b.secretAccessKey) next.secretAccessKey = box.seal(b.secretAccessKey.trim().slice(0, 300), PURPOSE);
+  const newSecret = typeof b.secretAccessKey === 'string' ? b.secretAccessKey.trim() : '';
+  if (newSecret) next.secretAccessKey = box.seal(newSecret.slice(0, 300), PURPOSE);
   if (b.clearSecret) next.secretAccessKey = '';
   settings.setInternal('s3', next);
   if (b.enabled === true) backup.setConf({ enabled: true, provider: 's3' });

@@ -104,7 +104,7 @@ export default async function admin(root, { match }) {
         isAdmin ? h('a', { class: 'btn btn-ghost', href: '#/admin/party' }, t('admin.qrPoster')) : null),
       p && !p.open ? h('div', { class: 'panel note-warn' }, h('b', null, t('guest.closed')), h('span', { class: 'small muted' }, t('admin.guest.closedText'))) : null,
       diskAlert(s.disk),
-      s.nextcloud && s.nextcloud.enabled && (s.nextcloud.failed || s.nextcloud.lastError) ? h('div', { class: 'panel note-warn', role: 'alert' }, h('b', null, t('admin.cloud.stuck')), h('span', { class: 'small' }, `${s.nextcloud.lastError ? serverText(s.nextcloud.lastError) : t('admin.cloud.someFailed')} ${t('admin.cloud.stuckText', { n: s.nextcloud.waiting + s.nextcloud.failed })}`)) : null,
+      s.nextcloud && s.nextcloud.enabled && (s.nextcloud.failed || s.nextcloud.lastError) ? h('div', { class: 'panel note-warn', role: 'alert' }, h('b', null, t('admin.cloud.stuck', { storage: s.nextcloud.provider === 's3' ? 'S3' : 'Nextcloud' })), h('span', { class: 'small' }, `${s.nextcloud.lastError ? serverText(s.nextcloud.lastError) : t('admin.cloud.someFailed')} ${t('admin.cloud.stuckText', { n: s.nextcloud.waiting + s.nextcloud.failed })}`)) : null,
       printerAlerts(s.printerStatus, s.supplies),
       h('div', { class: 'kpis' },
         kpi(t('admin.kpi.photos'), c.photos, t('admin.kpi.photosSub', { box: c.photosBox, guests: c.photosGast })),
@@ -677,14 +677,15 @@ export default async function admin(root, { match }) {
       cloudPanel.hidden = storage !== 'nextcloud';
       s3Panel.hidden = storage !== 's3';
     }
-    async function renderStorage() {
+    // The active storage is shown first; after saving, the panel the admin picked stays open
+    async function renderStorage(first) {
       const [nc, s3] = await Promise.all([get('/admin/nextcloud'), get('/admin/s3')]);
-      storage = nc.status.provider || 'nextcloud';
+      if (first) storage = nc.status.provider || 'nextcloud';
       renderCloud(cloudPanel, nc, async () => { await renderStorage(); await integrationsChanged(); });
       renderS3(s3Panel, s3, async () => { await renderStorage(); await integrationsChanged(); });
       drawStorage();
     }
-    await renderStorage();
+    await renderStorage(true);
     renderLogin(loginPanel, await get('/admin/login'), integrationsChanged);
     renderIntegrations((await get('/admin/integrations')).integrations);
     // Submenu: one section at a time. All fields stay loaded, "Save" always saves everything.
@@ -880,7 +881,7 @@ export default async function admin(root, { match }) {
       h('div', { class: 'small' }, c.enabled
         ? t('admin.nc.status', { done: st.done, total: st.photos }) + (waiting ? ` · ${t('admin.nc.waiting', { n: waiting })}` : '') + (st.lastDone ? ` · ${t('admin.nc.last', { time: fmtDateTime(st.lastDone) })}` : '')
         : t('admin.nc.off')),
-      c.enabled && c.enabled && st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
+      c.enabled && st.lastError ? h('div', { class: 'err' }, t('admin.nc.lastError', { error: serverText(st.lastError) })) : null,
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => { if (await saveS3()) await reload(); } }, t('guest.save')),
         c.enabled && waiting ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: async () => { await run(() => post('/admin/backup/retry'), t('admin.nc.retrying')); setTimeout(reload, 1500); } }, t('admin.nc.retry')) : null,
