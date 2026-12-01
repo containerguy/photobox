@@ -194,8 +194,10 @@ r.post(
   '/photos',
   limit('upload', 30, 5 * 60_000),
   requireDevice(),
+  (req, res, next) => { req.t0 = performance.now(); next(); },
   express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '15mb' }),
   async (req, res) => {
+    const t1 = performance.now();
     if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, 'No image received (JPEG, PNG or WebP).');
     if (req.device && !isStaff(req) && !hit(`upload-dev|${req.device.id}`, 20, 5 * 60_000)) return fail(res, 429, 'Too many photos in a short time. Wait a moment.');
     const party = req.party;
@@ -213,6 +215,8 @@ r.post(
         .run(id, no, party.id, req.device ? req.device.id : null, source, req.ip, dims.width, dims.height, now(), l.design, l.orientation, l.cx, l.cy, l.zoom, l.text);
       logEvent({ partyId: party.id, deviceId: req.device && req.device.id, actor: actorOf(req), ip: req.ip, action: 'hochgeladen', photoId: id, detail: `${dims.width} × ${dims.height}, metadata removed` });
       nextcloud.enqueue(id);
+      // How long receiving and processing took (browser dev tools, network tab, "Timing")
+      res.setHeader('Server-Timing', `recv;dur=${Math.round(t1 - req.t0)}, proc;dur=${Math.round(performance.now() - t1)}`);
       res.json(photoView(db.prepare('SELECT * FROM photos WHERE id = ?').get(id)));
     } catch (e) {
       images.removeFiles(id);

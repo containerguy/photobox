@@ -54,16 +54,20 @@ function cropRect(iw, ih, target, l) {
 }
 
 // Write to a side file first, then rename: whoever is printing or downloading never sees half a file.
-async function writeJpeg(pipeline, file, quality) {
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+let tmpNo = 0;
+async function writeAtomic(file, write) {
+  tmpNo += 1;
+  const tmp = `${file}.${process.pid}.${Date.now()}.${tmpNo}.tmp`;
   try {
-    await pipeline.jpeg({ quality }).toFile(tmp);
+    await write(tmp);
     fs.renameSync(tmp, file);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* did not exist */ }
     throw e;
   }
 }
+const writeJpeg = (pipeline, file, quality) => writeAtomic(file, (tmp) => pipeline.jpeg({ quality }).toFile(tmp));
+const writeBuffer = (buf, file) => writeAtomic(file, (tmp) => fs.promises.writeFile(tmp, buf));
 
 // Everything that renders text (SVG with text) runs one after another. The font stack under sharp
 // (fontconfig, pango) does not reliably handle concurrent calls: the process crashed twice in CI
@@ -75,24 +79,39 @@ function textSerial(fn) {
   return run;
 }
 
-// Create the print, the thumbnail and (for portrait) the rotated printer file from the original
-async function renderPrint(id, layout, text) {
+// Design layer (banner, frame) at print size as PNG. Rendering the text is the slow and serial part,
+// so it happens once per design, format and text; every upload after that only composites the finished layer.
+const layerCache = new Map();
+async function layerPng(design, orientation, text) {
+  const key = `${design}|${orientation}|${text}`;
+  if (layerCache.has(key)) return layerCache.get(key);
+  const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).png({ compressionLevel: 1 }).toBuffer());
+  if (layerCache.size >= 24) layerCache.clear();
+  layerCache.set(key, png);
+  return png;
+}
+
+// Create the print, the thumbnail and (for portrait) the rotated printer file from the original.
+// src (optional): the original as a buffer with its size, so a fresh upload is not read from disk again.
+async function renderPrint(id, layout, text, src) {
   const l = normLayout(layout);
   const d = designs.get(l.design);
   const size = SIZES[l.orientation];
   const target = d.rect(l.orientation);
-  const orig = filePath(id, 'orig');
-  const meta = await sharp(orig).metadata();
-  const photo = await sharp(orig).extract(cropRect(meta.width, meta.height, target, l)).resize(target.w, target.h, { fit: 'fill' }).toBuffer();
+  const input = src ? src.buffer : filePath(id, 'orig');
+  const meta = src || await sharp(input).metadata();
+  const photo = await sharp(input).extract(cropRect(meta.width, meta.height, target, l)).resize(target.w, target.h, { fit: 'fill' }).toBuffer();
   const layers = [{ input: photo, top: target.y, left: target.x }];
-  const svg = designs.overlaySvg(l.design, l.orientation, text);
-  if (d.svg(l.orientation, text)) layers.push({ input: Buffer.from(svg), top: 0, left: 0 });
-  const print = await textSerial(() => sharp({ create: { width: size.w, height: size.h, channels: 3, background: '#ffffff' } }).composite(layers).jpeg({ quality: 92 }).toBuffer());
-  await writeJpeg(sharp(print), filePath(id, 'print'), 92);
-  await writeJpeg(sharp(print).resize(480, 480, { fit: 'inside' }), filePath(id, 'thumb'), 78);
+  if (d.svg(l.orientation, text)) layers.push({ input: await layerPng(l.design, l.orientation, text), top: 0, left: 0 });
+  const print = await sharp({ create: { width: size.w, height: size.h, channels: 3, background: '#ffffff' } }).composite(layers).jpeg({ quality: 92 }).toBuffer();
   const druck = filePath(id, 'druck');
-  if (l.orientation === 'hoch') await writeJpeg(sharp(print).rotate(90), druck, 92);
-  else { try { fs.unlinkSync(druck); } catch { /* did not exist */ } }
+  const writes = await Promise.allSettled([
+    writeBuffer(print, filePath(id, 'print')),
+    writeJpeg(sharp(print).resize(480, 480, { fit: 'inside' }), filePath(id, 'thumb'), 78),
+    l.orientation === 'hoch' ? writeJpeg(sharp(print).rotate(90), druck, 92) : fs.promises.unlink(druck).catch(() => { /* did not exist */ }),
+  ]);
+  const failed = writes.find((w) => w.status === 'rejected');
+  if (failed) throw failed.reason;
   return l;
 }
 
@@ -108,13 +127,19 @@ async function processUpload(id, buffer, layout, text) {
   const img = sharp(buffer, { limitInputPixels: 60_000_000, failOn: 'error' });
   const meta = await img.metadata();
   if (!['jpeg', 'png', 'webp'].includes(meta.format)) throw new Error('Only JPEG, PNG or WebP allowed');
-  const orig = filePath(id, 'orig');
   // Re-encoding removes all metadata (EXIF, GPS, device name). rotate() applies the EXIF rotation first;
   // sharp writes no metadata without withMetadata().
-  const info = await img.rotate().resize(3000, 3000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toFile(orig);
+  const { data, info } = await img.rotate().resize(3000, 3000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer({ resolveWithObject: true });
   const orientation = designs.validOrientation(layout.orientation) ? layout.orientation : (info.height > info.width ? 'hoch' : 'quer');
-  const used = await renderPrint(id, { ...layout, orientation }, text);
-  return { width: info.width, height: info.height, layout: used };
+  // Save the original and create the print at the same time, both from the buffer in memory
+  // (allSettled: on an error, nothing is still writing when the caller removes the files)
+  const [saved, rendered] = await Promise.allSettled([
+    writeBuffer(data, filePath(id, 'orig')),
+    renderPrint(id, { ...layout, orientation }, text, { buffer: data, width: info.width, height: info.height }),
+  ]);
+  if (saved.status === 'rejected') throw saved.reason;
+  if (rendered.status === 'rejected') throw rendered.reason;
+  return { width: info.width, height: info.height, layout: rendered.value };
 }
 
 async function testImage(text) {

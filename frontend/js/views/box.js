@@ -199,7 +199,7 @@ export default async function box(root) {
       const ctx = c.getContext('2d');
       // Only the preview is mirrored. The photo is saved unmirrored so text on the print stays readable.
       ctx.drawImage(video, 0, 0, w, hh);
-      upload(await canvasToBlob(c, 0.92));
+      upload(await canvasToBlob(c));
     } catch (e) { toast(e.message, true); live(); }
   }
 
