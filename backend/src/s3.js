@@ -18,6 +18,7 @@ const DEFAULTS = { endpoint: '', region: 'us-east-1', bucket: '', prefix: '', ac
 // ---------- Settings ----------
 const raw = () => ({ ...DEFAULTS, ...(settings.get('s3') || {}) });
 const envSecret = () => process.env.PHOTOBOX_S3_SECRET_KEY || '';
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
 const secret = (c = raw()) => envSecret() || box.open(c.secretAccessKey, PURPOSE);
 
 function view() {
@@ -99,6 +100,7 @@ function signRequest({ method, url, region, accessKeyId, secretAccessKey, header
   const canonical = [method, url.pathname || '/', query, names.map((n) => `${n}:${lower[n]}\n`).join(''), names.join(';'), payloadHash].join('\n');
   const scope = `${day}/${region}/s3/aws4_request`;
   const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonical)].join('\n');
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
   const key = hmac(hmac(hmac(hmac('AWS4' + secretAccessKey, day), region), 's3'), 'aws4_request');
   const signature = crypto.createHmac('sha256', key).update(toSign).digest('hex');
   const out = { ...headers, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate };
