@@ -1,6 +1,6 @@
 # First-use setup
 
-A new installation asks once for the most important settings in the browser. You don't need to edit a config file or create a password hash first.
+A new installation asks once for the most important settings in the browser. You don't need a `.env` file, a config file or a password hash: everything is stored in the app (secrets encrypted) and can be changed later in the admin area.
 
 ## Open the installer
 
@@ -22,13 +22,19 @@ The code protects the installer, even if the address is already reachable from t
 
 1. **Code**: skipped when you open the link from the log.
 2. **Language and party**: language of the admin area, emails and legal texts, and the name of the first party.
-3. **Admin access**: at least one of these two, otherwise the setup does not finish:
+3. **Address and network**: public address (for QR codes, mail links and the sign-in; the installer suggests the address you opened it with), home network, trusted proxies and time zone. Stored in `server.json` in the data folder and applied right away. Later: **Settings, Server**.
+4. **Admin access**: at least one of these two, otherwise the setup does not finish:
    - a **local admin password** (at least 10 characters). It only works from the home network (`PHOTOBOX_LAN_NETWORKS`) and is the same thing as the emergency access.
    - a **sign-in** through Microsoft Entra ID or any OpenID Connect provider (see [OpenID Connect](OpenID-Connect) and [Entra ID](Entra)). The installer asks for the basic values. Roles, scopes and the connection test are in the admin area afterwards.
-4. **Features**: photo booth tablet, printing and email on or off. Optionally the mail server right away.
-5. **Finish**: shows a summary. From the home network with a local password you are signed in right away. Otherwise you are taken to the sign-in page.
+5. **Features**: photo booth tablet, printing and email on or off. Optionally the mail server right away.
+6. **Printer and cloud backup**, both optional: the printer's IP address with a connection check, and a backup to Nextcloud or S3.
+7. **Finish**: shows a summary. From the home network with a local password you are signed in right away. Otherwise you are taken to the sign-in page.
+
+![Installer: address and network](images/setup-server.png)
 
 ![Installer: admin access with local password and sign-in](images/setup-access.png)
+
+![Installer: printer and cloud backup](images/setup-extras.png)
 
 ![Installer: summary before finishing](images/setup-finish.png)
 
@@ -38,12 +44,13 @@ Everything can be changed later in the admin area. The local admin password is u
 
 - An installation that already has photos, log entries or saved settings counts as set up. Updating an existing Photobox never shows the installer.
 - With `PHOTOBOX_SETUP=0` the installer is skipped. This is for deployments that set everything through environment variables (`PHOTOBOX_EMERGENCY_HASH`, `PHOTOBOX_OIDC_*`, …).
-- Values set through environment variables always take precedence. A password from `PHOTOBOX_EMERGENCY_HASH` already counts as admin access in the installer.
+- Values set through environment variables (`PHOTOBOX_PUBLIC_URL`, `PHOTOBOX_TRUST_PROXY`, `PHOTOBOX_LAN_NETWORKS`, `PHOTOBOX_TZ`, `PHOTOBOX_OIDC_*`, …) always take precedence and appear greyed out. A password from `PHOTOBOX_EMERGENCY_HASH` already counts as admin access in the installer.
 
 ## API
 
 - `GET /api/v1/setup` returns `{ pending }`.
 - `POST /api/v1/setup/check` with `{ code }` checks the code and returns the starting values.
-- `POST /api/v1/setup` with `{ code, password, oidc, language, partyName, features, mail }` finishes the setup.
+- `POST /api/v1/setup/printer` with `{ code, host }` checks a printer address.
+- `POST /api/v1/setup` with `{ code, password, oidc, language, partyName, features, mail, server, printer, backup }` finishes the setup.
 
 Once the setup is finished, `GET` returns `{ pending: false }` and the two `POST` calls answer `404`. A wrong code gets `403`, and attempts are rate limited.
