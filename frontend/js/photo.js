@@ -1,11 +1,15 @@
 // Shrink images in the browser before uploading them (phone photos are often 10+ MB).
 import { t } from './i18n.js';
 
-export function canvasToBlob(canvas, quality = 0.9) {
+// 2048 px and quality 0.85 are plenty for a 10x15 print (1872 x 1248) and make the upload about half as big as before.
+export const UPLOAD_MAX_PX = 2048;
+export const UPLOAD_QUALITY = 0.85;
+
+export function canvasToBlob(canvas, quality = UPLOAD_QUALITY) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('photo.encodeFailed')))), 'image/jpeg', quality));
 }
 
-export function shrinkFile(file, max = 2400) {
+export function shrinkFile(file, max = UPLOAD_MAX_PX) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);

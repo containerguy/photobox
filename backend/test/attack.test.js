@@ -103,6 +103,7 @@ test('Admin area: helpers reach nothing that only the admin may do and see no IP
   const token = await guest(outside(2));
   const up = await upload(token, await jpeg(), outside(2));
   assert.strictEqual(up.status, 200);
+  assert.match(up.headers.get('server-timing'), /^recv;dur=\d+, proc;dur=\d+$/, 'the upload reports where the time went');
   const stats = await admin('GET', '/api/v1/admin/stats', { cookie });
   assert.ok(stats.body.activity.length && stats.body.activity.every((e) => e.ip === null));
   const detail = await admin('GET', `/api/v1/admin/photos/${up.body.id}`, { cookie });
