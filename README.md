@@ -18,8 +18,8 @@ The web UI is available in English and German. It follows the browser language a
 ## Quick start
 
 ```
-git clone https://github.com/containerguy/fotobox.git
-cd fotobox
+git clone https://github.com/containerguy/photobox.git
+cd photobox
 cp .env.example .env        # check the values
 docker compose up -d --build      # or: podman compose up -d --build
 ```
@@ -37,15 +37,15 @@ npm run dev       # dry run on http://localhost:3000
 
 ## Documentation
 
-Everything else is in the [wiki](https://github.com/containerguy/fotobox/wiki):
+Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 
-- [Installation](https://github.com/containerguy/fotobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
-- [Configuration](https://github.com/containerguy/fotobox/wiki/Configuration): environment variables and admin settings
-- [Printers](https://github.com/containerguy/fotobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
-- [Entra ID](https://github.com/containerguy/fotobox/wiki/Entra): app registration, roles, emergency access
-- [Nextcloud](https://github.com/containerguy/fotobox/wiki/Nextcloud): backing up photos
-- [Security](https://github.com/containerguy/fotobox/wiki/Security): how guests, photos and the admin area are protected
-- [FAQ](https://github.com/containerguy/fotobox/wiki/FAQ)
+- [Installation](https://github.com/containerguy/photobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
+- [Configuration](https://github.com/containerguy/photobox/wiki/Configuration): environment variables and admin settings
+- [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
+- [Entra ID](https://github.com/containerguy/photobox/wiki/Entra): app registration, roles, emergency access
+- [Nextcloud](https://github.com/containerguy/photobox/wiki/Nextcloud): backing up photos
+- [Security](https://github.com/containerguy/photobox/wiki/Security): how guests, photos and the admin area are protected
+- [FAQ](https://github.com/containerguy/photobox/wiki/FAQ)
 
 The wiki pages live in [`docs/wiki/`](docs/wiki) and are copied to the wiki automatically.
 

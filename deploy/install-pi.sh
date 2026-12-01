@@ -46,5 +46,5 @@ sudo systemctl --no-pager --lines=8 status fotobox || true
 IP="$(hostname -I | awk '{print $1}')"
 echo
 echo "Done. The Fotobox runs on http://$IP:3000"
-echo "Next steps are in the wiki (reverse proxy, printer, mail): https://github.com/containerguy/fotobox/wiki"
+echo "Next steps are in the wiki (reverse proxy, printer, mail): https://github.com/containerguy/photobox/wiki"
 echo "The printer is addressed via Wi-Fi: enter its IP address in the admin UI under \"Printers\"."

@@ -28,4 +28,4 @@ Fotobox runs as a small Node.js server with SQLite in a container or on a Raspbe
 
 ## License
 
-Fotobox is free for noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use needs a separate license, see [COMMERCIAL.md](https://github.com/containerguy/fotobox/blob/main/COMMERCIAL.md).
+Fotobox is free for noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use needs a separate license, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).

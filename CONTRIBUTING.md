@@ -18,7 +18,7 @@ npm test          # all tests, including attack tests against the running server
 npm run dev       # dry run on http://localhost:3000
 ```
 
-More in the wiki under [Installation](https://github.com/containerguy/fotobox/wiki/Installation).
+More in the wiki under [Installation](https://github.com/containerguy/photobox/wiki/Installation).
 
 ## Conventions
 

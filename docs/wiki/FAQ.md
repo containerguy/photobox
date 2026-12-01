@@ -34,7 +34,7 @@ Yes. Under "Photos", the admin can "Change banner" (another design, format, text
 
 ## May I use Fotobox for my business?
 
-Not under the free license. Fotobox is free for noncommercial use (PolyForm Noncommercial 1.0.0). For commercial use, for example renting out a photo box or using it at paid events, see [COMMERCIAL.md](https://github.com/containerguy/fotobox/blob/main/COMMERCIAL.md).
+Not under the free license. Fotobox is free for noncommercial use (PolyForm Noncommercial 1.0.0). For commercial use, for example renting out a photo box or using it at paid events, see [COMMERCIAL.md](https://github.com/containerguy/photobox/blob/main/COMMERCIAL.md).
 
 ## Known limitations
 

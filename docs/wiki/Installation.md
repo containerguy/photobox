@@ -5,8 +5,8 @@ Fotobox needs a server in the same network as the printer, a reverse proxy with 
 ## Docker or Podman (recommended)
 
 ```
-git clone https://github.com/containerguy/fotobox.git
-cd fotobox
+git clone https://github.com/containerguy/photobox.git
+cd photobox
 cp .env.example .env        # check the values, see Configuration
 docker compose up -d --build      # or: podman compose up -d --build
 ```
@@ -43,8 +43,8 @@ Set `FOTOBOX_TRUST_PROXY` to the IP of the proxy so that the log shows the real 
 ## Raspberry Pi without a container
 
 ```
-git clone https://github.com/containerguy/fotobox.git
-cd fotobox
+git clone https://github.com/containerguy/photobox.git
+cd photobox
 bash deploy/install-pi.sh
 ```
 
