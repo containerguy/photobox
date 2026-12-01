@@ -23,6 +23,38 @@ test('an empty PHOTOBOX_* variable does not hide the old value', () => {
   assert.strictEqual(out.trim(), '4002');
 });
 
+test('image defaults do not hide old FOTOBOX_* values', () => {
+  const code = `const c = require(${JSON.stringify(path.join(SRC, 'config'))}); console.log(JSON.stringify([c.dataDir, c.port, c.printMode]))`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-defaults-'));
+  const defaults = `PHOTOBOX_DATA_DIR=${dir}/image PHOTOBOX_PORT=3000 PHOTOBOX_PRINT_MODE=ipp`;
+  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults })), [`${dir}/image`, 3000, 'ipp']);
+  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, FOTOBOX_DATA_DIR: `${dir}/old`, FOTOBOX_PORT: '4003' })), [`${dir}/old`, 4003, 'ipp']);
+  assert.deepStrictEqual(JSON.parse(run(code, { PHOTOBOX_DEFAULTS: defaults, PHOTOBOX_PORT: '4004' })), [`${dir}/image`, 4004, 'ipp']);
+});
+
+test('cancelling a job sent before the rename retries with the old IPP user name', async () => {
+  const http = require('http');
+  const ipp = require('../src/ipp');
+  const users = [];
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const user = Buffer.concat(chunks).includes(Buffer.from('fotobox')) ? 'fotobox' : 'photobox';
+      users.push(user);
+      const status = user === 'fotobox' ? 0x0000 : 0x0401; // only the owner may cancel; refusal still comes as HTTP 200
+      const head = Buffer.from([0x02, 0x00, status >> 8, status & 0xff, 0x00, 0x00, 0x00, 0x01, 0x03]);
+      res.writeHead(200, { 'Content-Type': 'application/ipp' });
+      res.end(head);
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    await ipp.cancelJob(`127.0.0.1:${srv.address().port}`, 7);
+    assert.deepStrictEqual(users, ['photobox', 'fotobox']);
+  } finally { srv.close(); }
+});
+
 test('an existing fotobox.db is used instead of creating a new database', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photobox-legacy-'));
   run(`const { db } = require(${JSON.stringify(path.join(SRC, 'db'))}); db.prepare("CREATE TABLE marker (x)").run(); db.close()`, { PHOTOBOX_DATA_DIR: dir });
