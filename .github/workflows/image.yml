@@ -1,0 +1,88 @@
+name: Image
+
+# Publishes the container image to the GitHub Container Registry (ghcr.io/<owner>/photobox)
+# for amd64 and arm64 (Raspberry Pi 4/5, Apple silicon), each built on a native runner.
+#   main     -> :latest and :sha-<commit>
+#   tag v1.2.3 -> :1.2.3, :1.2 and :latest
+# After the first run, set the package to public once (GitHub, your profile, Packages, photobox,
+# Package settings, Change visibility), so it can be pulled without signing in.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push the image for ${{ matrix.arch }}
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${REPO,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build --pull \
+            --label "org.opencontainers.image.source=https://github.com/${REPO}" \
+            --label "org.opencontainers.image.revision=${SHA}" \
+            --label "org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0" \
+            --label "org.opencontainers.image.description=Self-hosted photo booth for parties" \
+            -t "${IMAGE}:sha-${SHA}-${ARCH}" .
+          docker push "${IMAGE}:sha-${SHA}-${ARCH}"
+
+  manifest:
+    name: Publish the multi-arch image
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Combine amd64 and arm64 under the final tags
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${REPO,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          tags=(-t "${IMAGE}:sha-${SHA}" -t "${IMAGE}:latest")
+          if [ "$REF_TYPE" = tag ]; then
+            v="${REF_NAME#v}"
+            tags+=(-t "${IMAGE}:${v}" -t "${IMAGE}:${v%.*}")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${IMAGE}:sha-${SHA}-amd64" "${IMAGE}:sha-${SHA}-arm64"
+          docker buildx imagetools inspect "${IMAGE}:sha-${SHA}"

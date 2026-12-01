@@ -30,6 +30,16 @@ More in the [wiki](https://github.com/containerguy/photobox/wiki/Screenshots).
 
 ## Quick start
 
+**With Nginx Proxy Manager and Let's Encrypt** (ready-made image for amd64 and arm64, HTTPS in a few minutes): see [Quick start with Nginx Proxy Manager](https://github.com/containerguy/photobox/wiki/Quick-start-with-Nginx-Proxy-Manager).
+
+```
+mkdir photobox && cd photobox
+curl -fsSLO https://raw.githubusercontent.com/containerguy/photobox/main/deploy/npm/docker-compose.yml
+docker compose up -d        # no .env needed, the first-use setup asks for everything
+```
+
+**Built from source:**
+
 ```
 git clone https://github.com/containerguy/photobox.git
 cd photobox
@@ -57,6 +67,8 @@ npm run dev       # dry run on http://localhost:3000
 Everything else is in the [wiki](https://github.com/containerguy/photobox/wiki):
 
 - [Screenshots](https://github.com/containerguy/photobox/wiki/Screenshots): box, guest page and admin area
+- [Quick start with Nginx Proxy Manager](https://github.com/containerguy/photobox/wiki/Quick-start-with-Nginx-Proxy-Manager): ready-made image, HTTPS with Let's Encrypt
+- [First-use setup](https://github.com/containerguy/photobox/wiki/First-use-setup): the installer at the first start
 - [Installation](https://github.com/containerguy/photobox/wiki/Installation): Docker or Podman, reverse proxy, Raspberry Pi, first party
 - [Configuration](https://github.com/containerguy/photobox/wiki/Configuration): environment variables and admin settings
 - [Printers](https://github.com/containerguy/photobox/wiki/Printers): SELPHY via Wi-Fi, more printers, ipps, CUPS
@@ -75,6 +87,7 @@ The wiki pages live in [`docs/wiki/`](docs/wiki) and are copied to the wiki auto
 | `backend/` | REST API (Node.js, Express, SQLite). Printing, mail, roles and sign-in. Serves the web UI too. API description at `/api/v1/openapi.json` |
 | `frontend/` | Web UI without a build step. One app with views per role: guest, box, helper, admin. Texts in `frontend/i18n/` |
 | `Dockerfile`, `docker-compose.yml` | Running as a container (recommended) |
+| `deploy/npm/` | Compose file with the ready-made image and Nginx Proxy Manager |
 | `deploy/` | Alternative without a container: install script and systemd service for a Raspberry Pi |
 | `docs/wiki/` | The wiki pages |
 

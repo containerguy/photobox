@@ -2,6 +2,7 @@
 
 - [Home](Home)
 - [Screenshots](Screenshots)
+- [Quick start (Nginx Proxy Manager)](Quick-start-with-Nginx-Proxy-Manager)
 - [Installation](Installation)
 - [First-use setup](First-use-setup)
 - [Configuration](Configuration)
