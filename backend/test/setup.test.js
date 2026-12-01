@@ -86,3 +86,59 @@ test('existing installations and PHOTOBOX_SETUP=0 never show the installer', asy
     assert.ok(!fs.existsSync(path.join(dir2, 'setup.code')));
   } finally { old.stop(); }
 });
+
+test('the installer also sets address, home network, time zone, printer and backup; no .env needed', async () => {
+  const srv = await startServer({ PHOTOBOX_PUBLIC_URL: '' }, { prefix: 'photobox-setup-srv-' });
+  try {
+    const code = fs.readFileSync(path.join(srv.dir, 'setup.code'), 'utf8').trim();
+    const check = (await srv.call('POST', '/api/v1/setup/check', { body: { code } })).body;
+    assert.deepStrictEqual(check.server.fixed, [], 'nothing comes from the environment');
+    // Invalid values are refused and nothing is finished
+    for (const server of [{ publicUrl: 'ftp://x' }, { lanNetworks: '192.168.1.0/99' }, { trustProxy: 'everyone' }, { timezone: 'Mars/Base' }]) {
+      const r = await srv.call('POST', '/api/v1/setup', { body: { code, password: 'p'.repeat(12), server } });
+      assert.strictEqual(r.status, 400, JSON.stringify(server));
+    }
+    assert.strictEqual((await srv.call('GET', '/api/v1/setup')).body.pending, true);
+    // Printer check in the dry run
+    assert.strictEqual((await srv.call('POST', '/api/v1/setup/printer', { body: { code, host: 'not a host!' } })).status, 400);
+    assert.strictEqual((await srv.call('POST', '/api/v1/setup/printer', { body: { code, host: '192.168.50.20' } })).body.ok, true);
+    const password = crypto.randomBytes(12).toString('base64url');
+    const r = await srv.call('POST', '/api/v1/setup', { body: {
+      code, password,
+      server: { publicUrl: 'https://party.example.net/', lanNetworks: '127.0.0.0/8, ::1/128, 192.168.50.0/24', timezone: 'Europe/Vienna', trustProxy: 'loopback' },
+      printer: { host: '192.168.50.20', name: 'SELPHY' },
+      backup: { provider: 's3', endpoint: 'https://s3.example.net', region: 'eu-central-1', bucket: 'party-photos', accessKeyId: 'AKTEST', secretAccessKey: crypto.randomBytes(16).toString('hex') },
+    } });
+    assert.deepStrictEqual([r.status, r.body.next], [200, 'admin'], JSON.stringify(r.body));
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const server = (await srv.call('GET', '/api/v1/admin/server', { cookie })).body;
+    assert.deepStrictEqual([server.publicUrl, server.timezone, server.trustProxy, server.lanNetworks], ['https://party.example.net', 'Europe/Vienna', 'loopback', '127.0.0.0/8, ::1/128, 192.168.50.0/24']);
+    const saved = path.join(srv.dir, 'server.json');
+    assert.strictEqual(fs.statSync(saved).mode & 0o077, 0, 'readable only by the service');
+    // The new address applies right away (sign-in redirect), the new home network too
+    assert.strictEqual((await srv.call('GET', '/api/v1/admin/login', { cookie })).body.redirectUri, 'https://party.example.net/api/v1/auth/callback');
+    assert.strictEqual((await srv.call('POST', '/api/v1/auth/emergency', { body: { password }, from: '192.168.50.7' })).status, 200);
+    assert.strictEqual((await srv.call('POST', '/api/v1/auth/emergency', { body: { password }, from: '192.168.1.7' })).status, 403, 'other private networks no longer count');
+    const printers = (await srv.call('GET', '/api/v1/admin/printers', { cookie })).body;
+    assert.deepStrictEqual(printers.ippPrinters.map((p) => [p.name, p.uri]), [['SELPHY', 'ipp://192.168.50.20/ipp/print']]);
+    assert.strictEqual(printers.activePrinterId, printers.ippPrinters[0].id);
+    const s3 = (await srv.call('GET', '/api/v1/admin/s3', { cookie })).body;
+    assert.deepStrictEqual([s3.config.enabled, s3.config.bucket, s3.config.secretSet], [true, 'party-photos', true]);
+    assert.ok(!fs.readFileSync(saved, 'utf8').includes('secret'), 'no secrets in server.json');
+    // Admin area: change, invalid values refused
+    assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { cookie, body: { lanNetworks: 'nonsense' } })).status, 400);
+    assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { cookie, body: { timezone: 'Europe/Berlin' } })).body.timezone, 'Europe/Berlin');
+    assert.strictEqual((await srv.call('PUT', '/api/v1/admin/server', { from: '203.0.113.9', body: { timezone: 'UTC' } })).status, 401);
+  } finally { srv.stop(); }
+  // Values from the environment win and are marked fixed
+  const env = await startServer({ PHOTOBOX_TZ: 'Europe/Berlin' }, { prefix: 'photobox-setup-env-' });
+  try {
+    const code = fs.readFileSync(path.join(env.dir, 'setup.code'), 'utf8').trim();
+    const check = (await env.call('POST', '/api/v1/setup/check', { body: { code } })).body;
+    assert.deepStrictEqual(check.server.fixed.sort(), ['publicUrl', 'timezone']);
+    const r = await env.call('POST', '/api/v1/setup', { body: { code, password: crypto.randomBytes(12).toString('base64url'), server: { publicUrl: 'https://other.example.net', timezone: 'UTC' } } });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const server = (await env.call('GET', '/api/v1/admin/server', { cookie })).body;
+    assert.deepStrictEqual([server.publicUrl, server.timezone], [env.base, 'Europe/Berlin']);
+  } finally { env.stop(); }
+});

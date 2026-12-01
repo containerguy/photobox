@@ -19,6 +19,8 @@ const mailer = require('./mailer');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', cfg.trustProxy);
+// Proxy and address can be changed in the admin area and apply right away
+require('./serversettings').onChange((c) => app.set('trust proxy', c.trustProxy));
 app.use(securityHeaders);
 
 const api = express.Router();

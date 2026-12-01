@@ -23,9 +23,18 @@ export default async function setup(root, { params }) {
     oidc: { provider: 'entra', tenantId: '', clientId: '', issuer: '', clientSecret: '', label: '' },
     features: { print: true, mail: true, box: true },
     mail: { host: '', port: 587, secure: false, user: '', pass: '', from: '' },
+    server: { publicUrl: '', trustProxy: '', lanNetworks: '', timezone: '' },
+    printer: { host: '', name: '' },
+    backup: {
+      provider: 'none',
+      nextcloud: { url: '', user: '', pass: '', folder: 'Photobox' },
+      s3: { endpoint: '', region: 'eu-central-1', bucket: '', prefix: 'Photobox', accessKeyId: '', secretAccessKey: '', pathStyle: true },
+    },
   };
   const err = h('div', { class: 'err', role: 'alert' });
-  const STEPS = ['code', 'basics', 'access', 'features', 'finish'];
+  const STEPS = ['code', 'basics', 'server', 'access', 'features', 'extras', 'finish'];
+  const fixedServer = (k) => !!(start && start.server && start.server.fixed.includes(k));
+  const publicUrl = () => String(v.server.publicUrl || '').replace(/\/+$/, '');
 
   const input = (obj, key, extra = {}) => h('input', {
     class: 'input', value: obj[key] == null ? '' : String(obj[key]), autocomplete: 'off', spellcheck: 'false', ...extra,
@@ -41,9 +50,16 @@ export default async function setup(root, { params }) {
     if (start.features) Object.assign(v.features, start.features);
     if (start.oidc && start.oidc.provider) v.oidc.provider = start.oidc.provider;
     if (start.localAdmin && start.localAdmin.fixed) v.password = '';
+    if (start.server) {
+      for (const k of ['publicUrl', 'trustProxy', 'lanNetworks', 'timezone']) if (!v.server[k]) v.server[k] = start.server[k] || '';
+      // Not set yet: the address this page was opened with is the best guess
+      if (!fixedServer('publicUrl') && /photobox\.example\.org/.test(v.server.publicUrl)) v.server.publicUrl = location.origin;
+      if (!v.server.timezone) { try { v.server.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browser */ } }
+    }
   }
 
   function validate() {
+    if (STEPS[step] === 'server' && !/^https?:\/\/[^/\s]+/.test(publicUrl())) return t('setup.needUrl');
     if (STEPS[step] === 'access') {
       const fixedPw = start && start.localAdmin && start.localAdmin.fixed;
       if (v.password && v.password !== v.password2) return t('setup.passwordMismatch');
@@ -77,6 +93,10 @@ export default async function setup(root, { params }) {
         : { provider: 'oidc', issuer: o.issuer, clientId: o.clientId, clientSecret: o.clientSecret, label: o.label };
     }
     if (v.features.mail && v.mail.host) body.mail = v.mail;
+    body.server = {};
+    for (const k of ['publicUrl', 'trustProxy', 'lanNetworks', 'timezone']) if (!fixedServer(k)) body.server[k] = v.server[k];
+    if (v.features.print && v.printer.host.trim()) body.printer = { host: v.printer.host.trim(), name: v.printer.name };
+    if (v.backup.provider !== 'none') body.backup = { provider: v.backup.provider, ...v.backup[v.backup.provider] };
     const r = await post('/setup', body, { noDevice: true });
     toast(t('setup.done'));
     location.hash = r.next === 'admin' ? '#/admin' : '#/anmelden';
@@ -109,6 +129,77 @@ export default async function setup(root, { params }) {
     ];
   }
 
+  function stepServer() {
+    const fx = (k, extra = {}) => input(v.server, k, { disabled: fixedServer(k), title: fixedServer(k) ? t('setup.fromEnv') : '', ...extra });
+    const anyFixed = start && start.server && start.server.fixed.length;
+    return [
+      h('h2', null, t('setup.serverTitle')),
+      h('p', { class: 'muted' }, t('setup.serverText')),
+      field(t('setup.publicUrl'), fx('publicUrl', { type: 'url', inputmode: 'url', placeholder: 'https://photobox.example.org' }), t('setup.publicUrlHint')),
+      h('div', { class: 'form-grid' },
+        field(t('setup.lanNetworks'), fx('lanNetworks', { placeholder: '192.168.1.0/24' }), t('setup.lanHint')),
+        field(t('setup.trustProxy'), fx('trustProxy', { placeholder: 'loopback, uniquelocal' }), t('setup.proxyHint'))),
+      field(t('setup.timezone'), fx('timezone', { placeholder: 'Europe/Berlin' })),
+      start ? h('p', { class: 'small muted' }, t('setup.yourAddress', { ip: start.ip || '?', lan: start.lan ? t('setup.yes') : t('setup.no') })) : null,
+      anyFixed ? h('p', { class: 'small muted' }, t('setup.fromEnv')) : null,
+    ];
+  }
+
+  function stepExtras() {
+    const note = h('div', { class: 'small', 'aria-live': 'polite' });
+    const printerBox = v.features.print ? [
+      h('h3', null, t('setup.printerTitle')),
+      h('p', { class: 'small muted' }, t('setup.printerText')),
+      h('div', { class: 'form-grid' },
+        field(t('setup.printerHost'), input(v.printer, 'host', { placeholder: '192.168.1.50', inputmode: 'url' })),
+        field(t('setup.printerName'), input(v.printer, 'name', { placeholder: 'SELPHY CP1500', maxlength: 40 }))),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: async () => {
+        note.style.color = ''; note.textContent = t('setup.printerChecking');
+        try {
+          const r = await post('/setup/printer', { code: v.code, host: v.printer.host }, { noDevice: true });
+          note.style.color = 'var(--ok)'; note.textContent = t('setup.printerOk', { model: r.model || r.uri });
+        } catch (ex) { note.style.color = 'var(--danger)'; note.textContent = ex.message; }
+      } }, t('setup.printerCheck'))),
+      note,
+    ] : [];
+    const cloudBox = h('div', { class: 'stack' });
+    const seg = (id, text) => h('button', { type: 'button', class: v.backup.provider === id ? 'on' : '', 'aria-pressed': String(v.backup.provider === id), onclick: () => { v.backup.provider = id; drawCloud(); } }, text);
+    function drawCloud() {
+      const nc = v.backup.nextcloud;
+      const s3 = v.backup.s3;
+      cloudBox.replaceChildren(
+        h('div', { class: 'seg', role: 'group', 'aria-label': t('setup.cloudTitle') }, seg('none', t('setup.cloudNone')), seg('nextcloud', 'Nextcloud'), seg('s3', 'S3')),
+        ...(v.backup.provider === 'nextcloud' ? [
+          h('div', { class: 'form-grid' },
+            field(t('setup.ncUrl'), input(nc, 'url', { type: 'url', placeholder: 'https://cloud.example.org' })),
+            field(t('setup.ncFolder'), input(nc, 'folder'))),
+          h('div', { class: 'form-grid' },
+            field(t('admin.set.user'), input(nc, 'user')),
+            field(t('setup.ncPass'), input(nc, 'pass', { type: 'password', autocomplete: 'new-password' }))),
+        ] : []),
+        ...(v.backup.provider === 's3' ? [
+          h('div', { class: 'form-grid' },
+            field(t('admin.s3.endpoint'), input(s3, 'endpoint', { type: 'url', placeholder: 'https://s3.eu-central-1.amazonaws.com' })),
+            field(t('admin.s3.region'), input(s3, 'region')),
+            field(t('admin.s3.bucket'), input(s3, 'bucket', { placeholder: 'party-photos' }))),
+          h('div', { class: 'form-grid' },
+            field(t('admin.s3.accessKey'), input(s3, 'accessKeyId')),
+            field(t('admin.s3.secretKey'), input(s3, 'secretAccessKey', { type: 'password', autocomplete: 'new-password' })),
+            field(t('setup.ncFolder'), input(s3, 'prefix'))),
+          check(s3, 'pathStyle', t('admin.s3.pathStyle')),
+        ] : []),
+        v.backup.provider !== 'none' ? h('p', { class: 'small muted' }, t('setup.cloudNote')) : null);
+    }
+    drawCloud();
+    return [
+      h('h2', null, t('setup.extrasTitle')),
+      h('p', { class: 'muted' }, t('setup.extrasText')),
+      printerBox,
+      h('h3', null, t('setup.cloudTitle')),
+      cloudBox,
+    ];
+  }
+
   function stepAccess() {
     const la = (start && start.localAdmin) || {};
     const oidcBox = h('div', { class: 'stack', hidden: !v.useOidc });
@@ -118,7 +209,7 @@ export default async function setup(root, { params }) {
       const entra = v.oidc.provider === 'entra';
       oidcBox.replaceChildren(
         h('div', { class: 'seg', role: 'group', 'aria-label': t('admin.login.provider') }, providerBtn('entra', t('admin.int.provider.entra')), providerBtn('oidc', t('admin.login.generic'))),
-        h('div', { class: 'field' }, t('admin.login.redirect'), h('code', { class: 'small', style: { wordBreak: 'break-all' } }, (start && start.redirectUri) || '')),
+        h('div', { class: 'field' }, t('admin.login.redirect'), h('code', { class: 'small', style: { wordBreak: 'break-all' } }, `${publicUrl()}/api/v1/auth/callback`)),
         ...(entra
           ? [h('div', { class: 'form-grid' }, field(t('admin.login.tenant'), input(v.oidc, 'tenantId', { placeholder: '00000000-0000-0000-0000-000000000000' })), field(t('admin.login.clientId'), input(v.oidc, 'clientId')))]
           : [
@@ -181,10 +272,12 @@ export default async function setup(root, { params }) {
       h('ul', { class: 'muted', style: { margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' } },
         row(t('setup.language'), LANGUAGES[v.language] || v.language),
         row(t('setup.partyName'), v.partyName || '–'),
+        row(t('setup.publicUrl'), publicUrl()),
         row(t('setup.localTitle'), yes(!!v.password || (start && start.localAdmin && start.localAdmin.fixed))),
         row(t('setup.oidcTitle'), v.useOidc ? (v.oidc.provider === 'entra' ? t('admin.int.provider.entra') : (v.oidc.label || v.oidc.issuer)) : t('setup.off')),
         row(t('setup.feature.box'), yes(v.features.box)),
-        row(t('setup.feature.print'), yes(v.features.print)),
+        row(t('setup.feature.print'), yes(v.features.print) + (v.features.print && v.printer.host ? ` (${v.printer.name || v.printer.host})` : '')),
+        row(t('setup.cloudTitle'), v.backup.provider === 'none' ? t('setup.off') : v.backup.provider === 's3' ? 'S3' : 'Nextcloud'),
         row(t('setup.feature.mail'), yes(v.features.mail) + (v.features.mail && v.mail.host ? ` (${v.mail.host})` : ''))),
       h('p', { class: 'small muted' }, t('setup.finishText')),
     ];
@@ -192,7 +285,7 @@ export default async function setup(root, { params }) {
 
   function draw() {
     const id = STEPS[step];
-    const body = { code: stepCode, basics: stepBasics, access: stepAccess, features: stepFeatures, finish: stepFinish }[id]();
+    const body = { code: stepCode, basics: stepBasics, server: stepServer, access: stepAccess, features: stepFeatures, extras: stepExtras, finish: stepFinish }[id]();
     mount(root,
       h('header', { class: 'topbar' },
         h('div', { class: 'topbar-inner' }, h('span', { class: 'brand' }, logo(), t('app.name'))),

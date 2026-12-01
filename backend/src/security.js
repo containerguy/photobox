@@ -11,13 +11,20 @@ function normalizeIp(ip) {
   return ip.startsWith('::ffff:') && net.isIPv4(ip.slice(7)) ? ip.slice(7) : ip;
 }
 
-const blockList = new net.BlockList();
-for (const cidr of cfg.lanNetworks) {
-  const [addr, bits] = cidr.split('/');
-  const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
-  // A typo in PHOTOBOX_LAN_NETWORKS must not prevent the start. The entry then simply does not count as home network.
-  try { blockList.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Skipped invalid network in lanNetworks: ${cidr}`); }
+let blockList = new net.BlockList();
+// Built at start and again when the home network is changed in the admin area (serversettings.js)
+function buildLan(networks = cfg.lanNetworks) {
+  const next = new net.BlockList();
+  for (const cidr of networks) {
+    const [addr, bits] = String(cidr).split('/');
+    const type = net.isIPv6(addr) ? 'ipv6' : 'ipv4';
+    // A typo in PHOTOBOX_LAN_NETWORKS must not prevent the start. The entry then simply does not count as home network.
+    try { next.addSubnet(addr, parseInt(bits, 10), type); } catch { console.error(`Skipped invalid network in lanNetworks: ${cidr}`); }
+  }
+  blockList = next;
 }
+buildLan();
+require('./serversettings').onChange((c) => buildLan(c.lanNetworks));
 
 function isLan(ip) {
   const a = normalizeIp(ip);

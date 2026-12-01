@@ -534,6 +534,13 @@ r.put('/login', admin, wrap(async (req, res) => {
   res.json(v);
 }));
 r.post('/login/test', admin, wrap(async (req, res) => res.json(await oidcTest())));
+// Public address, proxies, home network, time zone (instead of environment variables)
+r.get('/server', admin, (req, res) => res.json({ ...require('../serversettings').view(), ip: req.ip, lan: require('../security').isLan(req.ip) }));
+r.put('/server', admin, wrap(async (req, res) => {
+  const v = require('../serversettings').save(req.body || {});
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Server settings changed' });
+  res.json({ ...v, ip: req.ip, lan: require('../security').isLan(req.ip) });
+}));
 // Local admin password (home network only)
 r.get('/local-admin', admin, (req, res) => res.json(localAdmin.view()));
 r.put('/local-admin', admin, wrap(async (req, res) => {
