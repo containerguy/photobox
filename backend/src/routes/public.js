@@ -14,6 +14,7 @@ const designs = require('../designs');
 const partydate = require('../partydate');
 const nextcloud = require('../nextcloud');
 const features = require('../features');
+const oidcSettings = require('../oidcsettings');
 const legal = require('../legal');
 const printing = require('../printing');
 const mailer = require('../mailer');
@@ -93,6 +94,10 @@ r.get('/health', (req, res) => {
 });
 
 // ---------- Info ----------
+function loginInfo(req) {
+  const o = oidcSettings.effective();
+  return { oidc: o.ready, provider: o.provider, label: o.label, entra: o.ready && o.provider === 'entra', emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) };
+}
 r.get('/info', (req, res) => {
   const s = settings.getAll();
   // Signed-in users have no limits on any of their devices, also on one that joined with a code earlier
@@ -106,7 +111,7 @@ r.get('/info', (req, res) => {
     box: s.boxEnabled !== false,
     ui: settings.uiView(s),
     layout: layoutInfo(s),
-    login: { entra: cfg.oidc.ready, emergency: cfg.emergencyAdmin.enabled && isLan(req.ip) },
+    login: loginInfo(req),
     device: req.device ? { kind: req.device.kind, name: req.device.name, nick: req.device.nick || '', printsUsed: staffDev ? 0 : req.device.prints_used, mailsUsed: staffDev ? 0 : req.device.mails_used, blocked: !!req.device.blocked, staff: staffDev } : null,
     user: req.user ? { name: req.user.name, given: req.user.given || '', role: req.user.role } : null,
   });

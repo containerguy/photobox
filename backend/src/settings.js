@@ -33,6 +33,7 @@ const DEFAULTS = {
   diskCritFreePct: 5,        // second, urgent warning
   diskWarnMail: '',          // recipient of the warning (empty = sender address of the Photobox)
   diskLevel: 0,              // last reported level (internal)
+  oidc: {},                  // sign-in, see oidcsettings.js (own validation, secret encrypted)
   nextcloud: {},             // backup to Nextcloud, see nextcloud.js (own validation, password encrypted)
   language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value PHOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
@@ -100,7 +101,7 @@ function get(key) {
 }
 
 // Keys with their own validation (printers.js). They can't be set via update().
-const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode']);
+const INTERNAL = new Set(['printers', 'activePrinterId', 'diskLevel', 'nextcloud', 'fixedCode', 'oidc']);
 function setInternal(key, value) {
   if (!INTERNAL.has(key)) throw new Error('Not an internal key');
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
@@ -175,6 +176,7 @@ function publicView() {
   const s = getAll();
   s.mail = { ...s.mail, pass: '', passSet: !!s.mail.pass };
   delete s.nextcloud; // has its own view without passwords (nextcloud.view)
+  delete s.oidc; // likewise (oidcsettings.view)
   return s;
 }
 

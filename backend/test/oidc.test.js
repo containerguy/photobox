@@ -18,6 +18,8 @@ process.env.PHOTOBOX_PUBLIC_URL = 'https://photobox.example.org';
 const cfg = require('../src/config');
 const { db } = require('../src/db');
 const auth = require('../src/auth');
+const oidcSettings = require('../src/oidcsettings');
+const eff = () => oidcSettings.effective();
 
 // ---------- Simulated identity provider ----------
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -74,12 +76,13 @@ const callback = (cookie, query) => {
 test.before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   idp.issuer = `http://127.0.0.1:${server.address().port}/${TENANT}/v2.0`;
-  process.env.PHOTOBOX_OIDC_ISSUER = idp.issuer;
+  cfg.oidcFixed.issuer = idp.issuer;
 });
 test.after(() => server.close());
 
 test('Start: redirect with PKCE, state and nonce, without secret', async () => {
-  assert.strictEqual(cfg.oidc.ready, true);
+  assert.strictEqual(eff().ready, true);
+  assert.strictEqual(eff().provider, 'entra', 'a tenant from the environment means Entra ID');
   const { url, cookie } = await start();
   assert.strictEqual(url.origin + url.pathname, `${idp.issuer}/authorize`);
   const q = Object.fromEntries(url.searchParams);
@@ -93,7 +96,7 @@ test('Start: redirect with PKCE, state and nonce, without secret', async () => {
 });
 
 test('Callback: admin role yields a session, token request without secret but with verifier', async () => {
-  idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org', name: 'Ada Admin' };
+  idp.claims = { roles: [eff().adminRole], preferred_username: 'admin@example.org', name: 'Ada Admin' };
   const s = await start();
   const { u, res } = await callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') });
   assert.deepStrictEqual(u, { user: 'admin@example.org', role: 'admin' });
@@ -107,7 +110,7 @@ test('Callback: admin role yields a session, token request without secret but wi
 });
 
 test('Callback: helper role, and without a role there is no session', async () => {
-  idp.claims = { roles: [cfg.oidc.helperRole], preferred_username: 'helfer@example.org' };
+  idp.claims = { roles: [eff().helperRole], preferred_username: 'helfer@example.org' };
   let s = await start();
   assert.strictEqual((await callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') })).u.role, 'helfer');
   idp.claims = { roles: [], preferred_username: 'stranger@example.org' };
@@ -117,7 +120,7 @@ test('Callback: helper role, and without a role there is no session', async () =
 });
 
 test('Callback is refused: wrong state, wrong nonce, foreign tenant, missing or modified cookie', async () => {
-  idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org' };
+  idp.claims = { roles: [eff().adminRole], preferred_username: 'admin@example.org' };
   let s = await start();
   await assert.rejects(callback(s.cookie, { code: s.code, state: 'falsch' }), (e) => !e.public);
   s = await start();
@@ -126,7 +129,7 @@ test('Callback is refused: wrong state, wrong nonce, foreign tenant, missing or 
   s = await start();
   idp.claims = { ...idp.claims, tid: '99999999-0000-0000-0000-000000000000' };
   await assert.rejects(callback(s.cookie, { code: s.code, state: s.url.searchParams.get('state') }), /right tenant/);
-  idp.claims = { roles: [cfg.oidc.adminRole], preferred_username: 'admin@example.org' };
+  idp.claims = { roles: [eff().adminRole], preferred_username: 'admin@example.org' };
   s = await start();
   await assert.rejects(callback('', { code: s.code, state: s.url.searchParams.get('state') }), /expired/);
   await assert.rejects(callback(s.cookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), { code: s.code, state: s.url.searchParams.get('state') }), /expired/);

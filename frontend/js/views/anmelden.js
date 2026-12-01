@@ -1,4 +1,4 @@
-// Sign in: hosts/helpers via Microsoft (Entra ID), the box tablet via pairing code.
+// Sign in: hosts/helpers via OpenID Connect (Microsoft Entra ID or another provider), the box tablet via pairing code.
 import { h, mount, logo, icon, legalLinks } from '../ui.js';
 import { t, serverText } from '../i18n.js';
 import { get, post, setToken, apiUrl } from '../api.js';
@@ -10,6 +10,9 @@ export default async function anmelden(root, { params }) {
   const login = (info && info.login) || {};
   // Error message from the sign-in redirect (English from the server, shown in the UI language)
   const fehler = params.get('fehler') ? serverText(params.get('fehler')) : '';
+  const ms = login.provider !== 'oidc';
+  const ssoName = login.label || t('signin.ssoDefault');
+  const ssoTitle = ms ? t('signin.withMicrosoft') : t('signin.withSso', { name: ssoName });
 
   // ---- Pair the box ----
   const pairErr = h('div', { class: 'err', role: 'alert' });
@@ -49,11 +52,11 @@ export default async function anmelden(root, { params }) {
       h('div', { class: 'cards' },
         h('section', { class: 'card' },
           h('div', { class: 'kicker' }, t('signin.hostsHelpers')),
-          h('h2', null, t('signin.withMicrosoft')),
-          h('p', { class: 'muted' }, t('signin.microsoftText')),
-          login.entra
-            ? h('a', { class: 'btn btn-dark btn-block', href: apiUrl('/api/v1/auth/login') }, msLogo(), t('signin.withMicrosoft'))
-            : h('div', { class: 'badge warn', style: { whiteSpace: 'normal', padding: '10px 12px', borderRadius: '10px' } }, t('signin.entraMissing')),
+          h('h2', null, ssoTitle),
+          h('p', { class: 'muted' }, ms ? t('signin.microsoftText') : t('signin.ssoText', { name: ssoName })),
+          login.oidc || login.entra
+            ? h('a', { class: 'btn btn-dark btn-block', href: apiUrl('/api/v1/auth/login') }, ms ? msLogo() : icon('shield', 18), ssoTitle)
+            : h('div', { class: 'badge warn', style: { whiteSpace: 'normal', padding: '10px 12px', borderRadius: '10px' } }, t('signin.ssoMissing')),
           h('ul', { class: 'small muted', style: { margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' } },
             h('li', null, h('b', null, t('signin.adminRole')), t('signin.adminRights')),
             h('li', null, h('b', null, t('signin.helperRole')), t('signin.helperRights')))),

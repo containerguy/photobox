@@ -16,7 +16,8 @@ Photobox has three layers of settings:
 | `PHOTOBOX_PORT`, `PHOTOBOX_HOST` | Port and address the backend listens on (default `3000`, `0.0.0.0`) |
 | `PHOTOBOX_TRUST_PROXY` | Which proxies may report the real visitor IP, ideally only the IP of the reverse proxy |
 | `PHOTOBOX_LAN_NETWORKS` | Networks that count as the home network, comma-separated. Default: all private networks. Narrow it down in a DMZ |
-| `PHOTOBOX_OIDC_TENANT`, `PHOTOBOX_OIDC_CLIENT_ID` | Sign-in via Entra ID, see [Entra ID](Entra). `PHOTOBOX_OIDC_ENABLED=0` switches it off |
+| `PHOTOBOX_OIDC_*` | Optional: fixes sign-in fields that are otherwise set in the admin area, see [Sign-in (OpenID Connect)](OpenID-Connect#setting-it-via-environment-variables). `PHOTOBOX_OIDC_ENABLED=0` switches it off |
+| `PHOTOBOX_OIDC_CLIENT_SECRET` | Secret, optional: client secret for a confidential OIDC client |
 | `PHOTOBOX_PRINTER_URI` | Address of a printer (`ipp://` or `ipps://`) that is added at start. It is active as long as no other printer is chosen in the admin area |
 | `PHOTOBOX_PRINT_MODE` | `ipp` (default, straight to the printer) or `cups` (only without a container, see [Printers](Printers)) |
 | `PHOTOBOX_DATA_DIR` | Data folder, `/data` in the image |
@@ -53,7 +54,7 @@ Secrets only go into `.env`. The file is neither in the repository nor in the im
 
 ## Admin settings
 
-The settings are grouped into sections: Integrations, Guests & Wi-Fi, Print & printing, Look, Mail, Storage & data, Nextcloud and Legal. "Save" always stores all sections at once.
+The settings are grouped into sections: Integrations, Sign-in, Guests & Wi-Fi, Print & printing, Look, Mail, Storage & data, Nextcloud and Legal. "Save" always stores all sections at once.
 
 ### Integrations
 
@@ -63,13 +64,17 @@ One list with every feature and integration that can be switched on and off. A s
 
 | Integration | Off means |
 |---|---|
-| Sign-in (OpenID Connect) | Nobody signs in via the identity provider. |
+| Sign-in | Nobody signs in via the identity provider. |
 | Cloud backup | No new uploads; the queue waits. |
 | Printing | Guests, box and admin cannot start print jobs. Jobs already in the queue still print. |
 | Photos by mail | Guests, box and admin cannot send photos. Warning mails to the admin still go out. |
 | Box view | Paired tablets only show a notice; the guest page keeps working. |
 
 The badge shows "not set up" when an integration is on but its configuration is missing. "Set up" jumps to the matching section.
+
+### Sign-in
+
+Microsoft Entra ID or any OpenID Connect provider, see [Sign-in (OpenID Connect)](OpenID-Connect).
 
 ### Guests & Wi-Fi
 

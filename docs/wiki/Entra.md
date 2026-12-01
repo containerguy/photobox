@@ -1,6 +1,6 @@
 # Sign-in with Microsoft Entra ID
 
-Admins and helpers sign in with Microsoft Entra ID (formerly Azure AD). Guests never sign in; they use the party code or the QR code.
+Admins and helpers can sign in with Microsoft Entra ID (formerly Azure AD). Other providers such as Keycloak or Authentik work too, see [Sign-in (OpenID Connect)](OpenID-Connect). Guests never sign in; they use the party code or the QR code.
 
 Photobox is a public client with PKCE. There is **no client secret**.
 
@@ -8,10 +8,10 @@ Photobox is a public client with PKCE. There is **no client secret**.
 
 1. In the Entra admin center, create an app registration.
 2. Platform **"Mobile and desktop applications"**, redirect URI: `https://photobox.example.org/api/v1/auth/callback` (your `PHOTOBOX_PUBLIC_URL` plus `/api/v1/auth/callback`).
-3. Create two **app roles**: `Photobox.Admin` and `Photobox.Helper` (allowed member types: users/groups). The values can be changed in `config.json` (`oidc.adminRole`, `oidc.helperRole`).
+3. Create two **app roles**: `Photobox.Admin` and `Photobox.Helper` (allowed member types: users/groups). Other values can be set in the admin area.
 4. Under **Enterprise applications**, open the app, set **"Assignment required"** to yes and assign the roles to the users.
 5. Optional claims in the ID token: `email`, `preferred_username`.
-6. Put the tenant ID and the application (client) ID into `.env`:
+6. In the admin area under **Settings → Sign-in**, choose "Microsoft Entra ID" and enter the tenant ID and the application (client) ID. Alternatively put them into `.env`; then they are fixed there:
    ```
    PHOTOBOX_OIDC_TENANT=<directory (tenant) id>
    PHOTOBOX_OIDC_CLIENT_ID=<application (client) id>
@@ -42,4 +42,4 @@ Put the hash into `.env` as `PHOTOBOX_EMERGENCY_HASH`, in single quotes. Wrong p
 
 ## Without Entra ID
 
-Set `PHOTOBOX_OIDC_ENABLED=0`. Then only the emergency access from the home network leads into the admin area.
+Use another provider (see [Sign-in (OpenID Connect)](OpenID-Connect)), or switch sign-in off under **Settings → Integrations** (or `PHOTOBOX_OIDC_ENABLED=0`). Then only the emergency access from the home network leads into the admin area.

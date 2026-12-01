@@ -1,10 +1,11 @@
 'use strict';
-// Sign-in: Entra ID (OIDC with PKCE) and emergency admin
+// Sign-in: OpenID Connect (Entra ID or any provider, with PKCE) and emergency admin
 
 const express = require('express');
 const cfg = require('../config');
 const { logEvent } = require('../db');
-const { oidcStart, oidcCallback, destroySession, createSession, verifyPassword } = require('../auth');
+const { oidcStart, oidcCallback, logoutUrl, destroySession, createSession, verifyPassword } = require('../auth');
+const oidcSettings = require('../oidcsettings');
 const { limit, isLan, hit } = require('../security');
 
 const r = express.Router();
@@ -15,8 +16,8 @@ r.get('/login', limit('login', 20, 10 * 60_000), async (req, res) => {
   try {
     await oidcStart(req, res);
   } catch (e) {
-    console.error('Entra sign-in:', e.message);
-    back(res, 'anmelden', 'Signing in with Microsoft is not possible right now.');
+    console.error('Sign-in:', e.message);
+    back(res, 'anmelden', 'Signing in is not possible right now.');
   }
 });
 
@@ -24,25 +25,23 @@ r.get('/callback', limit('login', 20, 10 * 60_000), async (req, res) => {
   if (req.query.error) return back(res, 'anmelden', 'Sign-in cancelled.');
   try {
     const u = await oidcCallback(req, res);
-    logEvent({ actor: u.user, ip: req.ip, action: 'anmeldung', detail: `Role ${u.role} via Entra ID` });
+    logEvent({ actor: u.user, ip: req.ip, action: 'anmeldung', detail: `Role ${u.role} via ${oidcSettings.effective().provider === 'entra' ? 'Entra ID' : 'OpenID Connect'}` });
     back(res, 'admin');
   } catch (e) {
     logEvent({ actor: e.user || 'Unknown', ip: req.ip, action: 'abgewiesen', detail: `Sign-in: ${e.message}`.slice(0, 200) });
-    if (!e.public) console.error('Entra sign-in:', e.message);
+    if (!e.public) console.error('Sign-in:', e.message);
     // Don't pass technical error texts of the identity provider to the outside
     back(res, 'anmelden', e.public ? e.message : 'Signing in did not work. Please try again.');
   }
 });
 
-r.post('/logout', (req, res) => {
+r.post('/logout', async (req, res) => {
+  const wasOidc = !!(req.user && req.user.user !== 'notfall');
   destroySession(req, res);
-  const logoutUrl = cfg.oidc.ready
-    ? `https://login.microsoftonline.com/${cfg.oidc.tenantId}/oauth2/v2.0/logout?post_logout_redirect_uri=${encodeURIComponent(cfg.publicUrl + '/')}`
-    : '/';
-  res.json({ ok: true, logoutUrl });
+  res.json({ ok: true, logoutUrl: wasOidc ? await logoutUrl() : '/' });
 });
 
-// Sign-out URL for Entra (front channel). Cookies may not arrive here because of SameSite, so only redirect.
+// Sign-out URL for the provider (front channel). Cookies may not arrive here because of SameSite, so only redirect.
 r.get('/logout', (req, res) => {
   destroySession(req, res);
   res.redirect('/');
