@@ -299,6 +299,11 @@
   "admin.pr.cassette": "Farbkassette",
   "admin.pr.cassetteChanged": "Farbkassette gewechselt",
   "admin.pr.checked": "Zuletzt geprüft",
+  "admin.pr.correct": "Korrigieren",
+  "admin.pr.correctLabel": "Am Drucker vorbei gedruckt (negativ = zurücknehmen)",
+  "admin.pr.correctParty": "In der Party-Statistik mitzählen",
+  "admin.pr.correctTitle": "Zähler korrigieren",
+  "admin.pr.corrected": "Zähler korrigiert.",
   "admin.pr.counterReset": "Zähler zurückgesetzt.",
   "admin.pr.created": "Drucker angelegt.",
   "admin.pr.cupsStopped": "CUPS hat die Warteschlange angehalten. Problem am Drucker beheben, dann „Wieder starten“.",
@@ -939,6 +944,9 @@
     "Uploading to the S3 storage works again": "Hochladen in den S3-Speicher klappt wieder",
     "Cloud backup: {a}, {b}": "Cloud-Sicherung: {a}, {b}",
     "S3 changed: {a}": "S3 geändert: {a}",
-    "Upload tested: successful": "Upload getestet: erfolgreich"
+    "Upload tested: successful": "Upload getestet: erfolgreich",
+    "Counter corrected by hand: {a} prints ({b})": "Zähler von Hand korrigiert: {a} Abzüge ({b})",
+    "Counter corrected by hand: {a} prints": "Zähler von Hand korrigiert: {a} Abzüge",
+    "Invalid number": "Ungültige Zahl"
   }
 }

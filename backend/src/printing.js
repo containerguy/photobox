@@ -287,6 +287,14 @@ function countPrints(n) {
   const s = settings.getAll();
   settings.update({ setUsed: s.setUsed + n, cassetteUsed: s.cassetteUsed + n });
 }
+function adjustSupplies(delta, id) {
+  const target = id || printers.activeId();
+  if (target) return printers.adjust(target, delta);
+  const s = settings.getAll();
+  const clamp = (v, cap) => Math.min(cap, Math.max(0, v));
+  settings.update({ setUsed: clamp(s.setUsed + delta, s.setCapacity), cassetteUsed: clamp(s.cassetteUsed + delta, s.cassetteCapacity) });
+  return supplies();
+}
 function resetSupplies(what, id) {
   const target = id || printers.activeId();
   if (target) return printers.reset(target, what);
@@ -444,4 +452,4 @@ function approveJob(jobId) {
 }
 
 module.exports = { listPrinters, discover, addPrinter, removePrinter, enablePrinter, enqueue, position, cancelJob, approveJob, tick,
-  setupIppPrinter, ensureQueue, pollPrinter, status, problemText, supplies, resetSupplies, pickPageSize, checkPrinter, switchTo, invalidate, QUEUE, MODE };
+  setupIppPrinter, ensureQueue, pollPrinter, status, problemText, supplies, adjustSupplies, resetSupplies, pickPageSize, checkPrinter, switchTo, invalidate, QUEUE, MODE };

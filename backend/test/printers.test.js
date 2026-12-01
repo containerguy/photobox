@@ -87,3 +87,21 @@ test('without a configured printer the single counter from the settings still co
   assert.strictEqual(printing.resetSupplies('kassette').cassetteLeft, 54);
   assert.strictEqual(printing.supplies().setLeft, 103);
 });
+
+test('manual correction moves set and cassette and stays within capacity', () => {
+  const p = printers.add({ host: '192.168.1.70', name: 'Korrektur' });
+  printers.update(p.id, { setCapacity: 108, cassetteCapacity: 54 });
+  let sup = printers.adjust(p.id, 5);
+  assert.strictEqual(sup.setLeft, 103);
+  assert.strictEqual(sup.cassetteLeft, 49);
+  sup = printers.adjust(p.id, -2);
+  assert.strictEqual(sup.setLeft, 105);
+  sup = printers.adjust(p.id, -50);
+  assert.strictEqual(sup.setLeft, 108);
+  assert.strictEqual(sup.cassetteLeft, 54);
+  sup = printers.adjust(p.id, 80);
+  assert.strictEqual(sup.setLeft, 28);
+  assert.strictEqual(sup.cassetteLeft, 0);
+  assert.throws(() => printers.adjust('nope', 1), /not found/);
+  printers.remove(p.id);
+});

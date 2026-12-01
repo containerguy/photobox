@@ -343,6 +343,29 @@ export default async function admin(root, { match }) {
         await run(() => post('/admin/supplies/reset', { what, id }), t('admin.pr.counterReset')); refresh();
       } }, btn)));
 
+    // Correct the counters by hand, e.g. after prints sent straight from a phone past the box
+    const correct = async (id, sup) => {
+      const n = h('input', { class: 'input', type: 'number', step: 1, min: -500, max: 500, value: 1, inputmode: 'numeric' });
+      const party = h('input', { type: 'checkbox', checked: true });
+      const after = h('div', { class: 'small muted' });
+      const update = () => {
+        const d = parseInt(n.value, 10) || 0;
+        const left = (l, cap) => t('admin.pr.leftOf', { n: Math.min(cap, Math.max(0, l - d)), cap });
+        mount(after, [sup.cassette ? `${t('admin.pr.cassette')}: ${left(sup.cassetteLeft, sup.cassetteCapacity)}` : null,
+          sup.set ? `${t('admin.pr.set')}: ${left(sup.setLeft, sup.setCapacity)}` : null].filter(Boolean).join(' · '));
+      };
+      n.oninput = update; update();
+      const ok = await modal(t('admin.pr.correctTitle'),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+          field(t('admin.pr.correctLabel'), n), after,
+          h('label', { class: 'check' }, party, h('span', null, t('admin.pr.correctParty')))),
+        [{ label: t('common.cancel'), value: false }, { label: t('admin.pr.correct'), value: true, class: 'btn-primary' }]);
+      const delta = parseInt(n.value, 10);
+      if (!ok || !Number.isInteger(delta) || delta === 0) return;
+      if (await run(() => post('/admin/supplies/adjust', { id, delta, party: party.checked }), t('admin.pr.corrected'))) refresh();
+    };
+    const correctBtn = (id, sup) => (sup.set || sup.cassette ? h('button', { class: 'btn btn-ghost btn-sm', onclick: () => correct(id, sup) }, t('admin.pr.correct')) : null);
+
     // One card per printer: address, paper size and counters belong to that printer
     function printerCard(p) {
       const isActive = p.id === pr.activePrinterId;
@@ -382,6 +405,7 @@ export default async function admin(root, { match }) {
         sup.set ? meter(p.id, t('admin.pr.set'), sup.setLeft, sup.setCapacity, sup.setWarn, 'set', t('admin.pr.newSet')) : null,
         h('div', { class: 'row' },
           h('button', { class: 'btn btn-ghost btn-sm', onclick: save }, t('guest.save')),
+          correctBtn(p.id, sup),
           p.tlsFingerprint ? h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
             if (!(await confirmBox(t('admin.pr.repinConfirm'), t('layout.apply')))) return;
             if (await run(() => put(`/admin/printers/ipp/${p.id}`, { repin: true }), t('admin.pr.repinned'))) refresh();
@@ -420,7 +444,8 @@ export default async function admin(root, { match }) {
           h('p', { class: 'small muted' }, t('admin.pr.selphyCount')))),
       st.mode === 'cups' && !ipp.length && (pr.supplies.set || pr.supplies.cassette) ? panel(t('admin.pr.paperInk'),
         pr.supplies.cassette ? meter('', t('admin.pr.cassette'), pr.supplies.cassetteLeft, pr.supplies.cassetteCapacity, pr.supplies.cassetteWarn, 'kassette', t('admin.pr.cassetteChanged')) : null,
-        pr.supplies.set ? meter('', t('admin.pr.set'), pr.supplies.setLeft, pr.supplies.setCapacity, pr.supplies.setWarn, 'set', t('admin.pr.newSet')) : null) : null,
+        pr.supplies.set ? meter('', t('admin.pr.set'), pr.supplies.setLeft, pr.supplies.setCapacity, pr.supplies.setWarn, 'set', t('admin.pr.newSet')) : null,
+        h('div', { class: 'row' }, correctBtn('', pr.supplies))) : null,
       st.mode !== 'cups' ? null : h('div', { class: 'cols' },
         pr.printers.length ? pr.printers.map((p) => h('section', { class: 'panel printer-card' + (p.name === active ? ' active' : '') },
           h('div', { class: 'panel-head' }, h('h2', null, p.name),
