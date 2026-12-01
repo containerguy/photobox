@@ -2,7 +2,7 @@
 // Sign-in and roles
 //  - Guest ("gast"): device with token, joined via the party code
 //  - Box: device with token, paired via a pairing code from the admin area
-//  - Admin / helper ("helfer"): Microsoft Entra ID (OIDC), role from the app roles; optional emergency admin, home network only
+//  - Admin / helper ("helfer"): OpenID Connect (Microsoft Entra ID or any provider), role from a claim; optional emergency admin, home network only
 
 const crypto = require('crypto');
 const cfg = require('./config');
@@ -189,29 +189,41 @@ function purgeSessions() {
 }
 setInterval(() => { try { purgeSessions(); } catch (e) { console.error('Cleaning up sign-ins:', e.message); } }, 3600_000).unref();
 
-// ---------- Entra ID (OIDC) ----------
+// ---------- Sign-in via OpenID Connect (Entra ID or any provider) ----------
 // openid-client 6 is an ES module and is therefore only loaded with import() when needed.
+const oidcSettings = require('./oidcsettings');
+
 let oidcPromise = null;
+let oidcKey = '';
 const REDIRECT = () => `${cfg.publicUrl}/api/v1/auth/callback`;
-// Only tests use another issuer, and without TLS only on this machine.
-function issuerUrl() {
-  const u = new URL(process.env.PHOTOBOX_OIDC_ISSUER || `https://login.microsoftonline.com/${cfg.oidc.tenantId}/v2.0`);
-  const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The identity provider must be reachable via https');
-  return u;
-}
+oidcSettings.changed(() => { oidcPromise = null; });
+
 function oidcClient() {
-  if (!cfg.oidc.ready) return Promise.reject(new Error('Entra ID is not set up'));
-  if (!oidcPromise) {
-    oidcPromise = import('openid-client').then(async (oidc) => {
-      const server = issuerUrl();
-      // Public client without a secret, secured via PKCE
-      const config = await oidc.discovery(server, cfg.oidc.clientId, undefined, oidc.None(),
+  const c = oidcSettings.effective();
+  if (!c.ready) return Promise.reject(new Error('Sign-in is not set up'));
+  const key = JSON.stringify([c.provider, c.tenantId, c.clientId, c.issuer, c.clientSecret]);
+  if (!oidcPromise || key !== oidcKey) {
+    oidcKey = key;
+    const p = import('openid-client').then(async (oidc) => {
+      const server = oidcSettings.discoveryUrl(c);
+      // With a secret: confidential client. Without: public client. PKCE is used in both cases.
+      const auth = c.clientSecret ? oidc.ClientSecretPost(c.clientSecret) : oidc.None();
+      const config = await oidc.discovery(server, c.clientId, undefined, auth,
         server.protocol === 'http:' ? { execute: [oidc.allowInsecureRequests] } : undefined);
-      return { oidc, config };
-    }).catch((e) => { oidcPromise = null; throw e; });
+      return { oidc, config, c };
+    });
+    oidcPromise = p;
+    p.catch(() => { if (oidcPromise === p) oidcPromise = null; });
   }
   return oidcPromise;
+}
+
+// Check the settings: can the provider be reached and does it speak OIDC?
+async function oidcTest() {
+  oidcPromise = null;
+  const { config, c } = await oidcClient();
+  const m = config.serverMetadata();
+  return { ok: true, issuer: m.issuer, provider: c.provider, endSession: !!m.end_session_endpoint };
 }
 
 // First name from the sign-in: the given_name claim, otherwise from the display name ("Jane Doe" or "Doe, Jane")
@@ -223,11 +235,31 @@ function firstName(c) {
   return cleanNick(part.trim().split(/\s+/)[0] || '');
 }
 
+// Values of the role claim: an exact name ("https://example.org/roles") or a path ("realm_access.roles").
+// Arrays, or strings separated by spaces or commas.
+function claimValues(claims, name) {
+  const own = (o, k) => o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+  let v = own(claims, name) ? claims[name] : undefined;
+  if (v === undefined) v = String(name).split('.').reduce((o, k) => (own(o, k) ? o[k] : undefined), claims);
+  if (Array.isArray(v)) return v.filter((x) => typeof x === 'string' || typeof x === 'number').map(String);
+  if (typeof v === 'string') return v.split(/[\s,]+/).filter(Boolean);
+  return [];
+}
+function roleFrom(claims, c) {
+  const values = claimValues(claims, c.roleClaim);
+  // Old default role names from before the rename to Photobox keep working
+  // (only while the default names are configured, so custom role names are never widened)
+  const has = (r, def, legacy) => !!r && (values.includes(r) || (r === def && values.includes(legacy)));
+  if (has(c.adminRole, 'Photobox.Admin', 'Fotobox.Admin')) return 'admin';
+  if (has(c.helperRole, 'Photobox.Helper', 'Fotobox.Helfer')) return 'helfer';
+  return null;
+}
+
 // Errors whose text the user may see. Everything else only goes to the server log.
 function publicError(msg) { const e = new Error(msg); e.public = true; return e; }
 
 async function oidcStart(req, res) {
-  const { oidc, config } = await oidcClient();
+  const { oidc, config, c } = await oidcClient();
   const state = oidc.randomState();
   const nonce = oidc.randomNonce();
   const verifier = oidc.randomPKCECodeVerifier();
@@ -235,7 +267,7 @@ async function oidcStart(req, res) {
   setCookie(res, req, OIDC_COOKIE, `${payload}.${sign('oidc|' + payload)}`, 10 * 60_000);
   const url = oidc.buildAuthorizationUrl(config, {
     redirect_uri: REDIRECT(),
-    scope: 'openid profile email',
+    scope: c.scopes || 'openid profile email',
     state,
     nonce,
     code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
@@ -253,8 +285,8 @@ async function oidcCallback(req, res) {
   const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
   if (t.exp < now()) throw publicError('Sign-in expired, please try again');
 
-  const { oidc, config } = await oidcClient();
-  // The address Microsoft redirected to: fixed callback address plus the parameters of this request
+  const { oidc, config, c } = await oidcClient();
+  // The address the provider redirected to: fixed callback address plus the parameters of this request
   const i = req.originalUrl.indexOf('?');
   const current = new URL(REDIRECT() + (i >= 0 ? req.originalUrl.slice(i) : ''));
   const tokens = await oidc.authorizationCodeGrant(config, current, {
@@ -263,31 +295,48 @@ async function oidcCallback(req, res) {
     expectedNonce: t.nonce,
     idTokenExpected: true,
   });
-  const c = tokens.claims();
-  if (c.tid !== cfg.oidc.tenantId) throw publicError('This account does not belong to the right tenant.');
-  const roles = Array.isArray(c.roles) ? c.roles : [];
-  // Old default role names from before the rename to Photobox keep working
-  // (only while the default names are configured, so custom role names are never widened)
-  const has = (r, def, legacy) => roles.includes(r) || (r === def && roles.includes(legacy));
-  const role = has(cfg.oidc.adminRole, 'Photobox.Admin', 'Fotobox.Admin') ? 'admin' : has(cfg.oidc.helperRole, 'Photobox.Helper', 'Fotobox.Helfer') ? 'helfer' : null;
-  const user = c.preferred_username || c.email || c.oid;
+  let claims = tokens.claims();
+  if (c.provider === 'entra' && claims.tid !== c.tenantId) throw publicError('This account does not belong to the right tenant.');
+  // Some providers only put groups and roles into the userinfo answer, not into the ID token
+  if (c.provider !== 'entra' && !claimValues(claims, c.roleClaim).length && config.serverMetadata().userinfo_endpoint && tokens.access_token) {
+    try {
+      const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
+      claims = { ...info, ...claims, [c.roleClaim]: claimValues(info, c.roleClaim) };
+    } catch (e) { console.error('Sign-in, userinfo:', e.message); }
+  }
+  const role = roleFrom(claims, c);
+  const user = String(claims.preferred_username || claims.email || claims.oid || claims.sub).slice(0, 200);
   if (!role) {
-    const err = publicError('Your account has no Photobox role. Please assign one in the Entra admin center.');
+    const err = publicError(c.provider === 'entra'
+      ? 'Your account has no Photobox role. Please assign one in the Entra admin center.'
+      : 'Your account has no Photobox role. Please assign one in your identity provider.');
     err.user = user;
     throw err;
   }
-  createSession(res, req, { user, name: c.name || user, role, given: firstName(c) });
+  createSession(res, req, { user, name: String(claims.name || user).slice(0, 200), role, given: firstName(claims) });
   return { user, role };
 }
 
-// Sign-in shows in the list of integrations. For now it is configured via environment variables only.
+// Where to go after signing out: the end_session_endpoint of the provider, if it has one
+async function logoutUrl() {
+  const back = cfg.publicUrl + '/';
+  try {
+    const { oidc, config } = await oidcClient();
+    if (!config.serverMetadata().end_session_endpoint) return '/';
+    return oidc.buildEndSessionUrl(config, { post_logout_redirect_uri: back, client_id: config.clientMetadata().client_id }).href;
+  } catch {
+    return '/';
+  }
+}
+
+// Sign-in shows in the list of integrations
 features.register({
   id: 'login',
-  on: () => !!cfg.oidc.enabled,
-  ready: () => !!cfg.oidc.ready,
-  provider: () => 'entra',
-  locked: () => 'Sign-in is configured via environment variables (FOTOBOX_OIDC_*).',
-  set: () => {},
+  on: () => oidcSettings.effective().enabled,
+  ready: () => oidcSettings.effective().ready,
+  provider: () => oidcSettings.effective().provider,
+  locked: () => ('enabled' in (cfg.oidcFixed || {}) ? 'Switched on or off via PHOTOBOX_OIDC_ENABLED.' : ''),
+  set: (v) => oidcSettings.save({ enabled: v }),
 });
 
 // ---------- Emergency admin (home network only) ----------
@@ -308,5 +357,5 @@ function verifyPassword(pw, stored) {
 module.exports = {
   readDevice, requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick, deviceLabel, NICK_MAX,
   readSession, requireRole, createSession, destroySession, purgeSessions,
-  oidcStart, oidcCallback, firstName, hashPassword, verifyPassword,
+  oidcStart, oidcCallback, oidcTest, logoutUrl, claimValues, firstName, hashPassword, verifyPassword,
 };

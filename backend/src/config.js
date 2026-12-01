@@ -30,13 +30,8 @@ const defaults = {
   corsOrigins: [],
   dataDir: path.join(ROOT, 'data'),
   frontendDir: path.resolve(ROOT, '..', 'frontend'),
-  oidc: {
-    enabled: true,
-    tenantId: '',
-    clientId: '',
-    adminRole: 'Photobox.Admin',
-    helperRole: 'Photobox.Helper',
-  },
+  // Sign-in. Usually set in the admin UI; values here or in PHOTOBOX_OIDC_* are fixed. See oidcsettings.js.
+  oidc: {},
   emergencyAdmin: {
     enabled: false,
     // Create the hash with: npm run hash-password
@@ -73,20 +68,31 @@ if (env.PHOTOBOX_PORT) cfg.port = parseInt(env.PHOTOBOX_PORT, 10);
 if (env.PHOTOBOX_PUBLIC_URL) cfg.publicUrl = env.PHOTOBOX_PUBLIC_URL;
 if (env.PHOTOBOX_TRUST_PROXY) cfg.trustProxy = env.PHOTOBOX_TRUST_PROXY;
 if (env.PHOTOBOX_DATA_DIR) cfg.dataDir = env.PHOTOBOX_DATA_DIR;
-if (env.PHOTOBOX_OIDC_TENANT) cfg.oidc.tenantId = env.PHOTOBOX_OIDC_TENANT;
-if (env.PHOTOBOX_OIDC_CLIENT_ID) cfg.oidc.clientId = env.PHOTOBOX_OIDC_CLIENT_ID;
 if (env.PHOTOBOX_PRINTER_HOST) cfg.printerHost = env.PHOTOBOX_PRINTER_HOST;
 if (env.PHOTOBOX_PRINTER_URI) cfg.printerHost = env.PHOTOBOX_PRINTER_URI;
 if (env.PHOTOBOX_PRINT_MODE) cfg.printMode = env.PHOTOBOX_PRINT_MODE;
 if (env.PHOTOBOX_LAN_NETWORKS) cfg.lanNetworks = env.PHOTOBOX_LAN_NETWORKS.split(',').map((x) => x.trim()).filter(Boolean);
 if (env.PHOTOBOX_HOST) cfg.host = env.PHOTOBOX_HOST;
-if (env.PHOTOBOX_OIDC_ENABLED === '0') cfg.oidc.enabled = false;
 if (env.PHOTOBOX_EMERGENCY_HASH) { cfg.emergencyAdmin.enabled = true; cfg.emergencyAdmin.passwordHash = env.PHOTOBOX_EMERGENCY_HASH; }
 if (env.PHOTOBOX_DRY_RUN === '1' || process.argv.includes('--dry-run')) cfg.dryRun = true;
 
 cfg.publicUrl = String(cfg.publicUrl).replace(/\/+$/, '');
-// Public client with PKCE: no client secret needed
-cfg.oidc.ready = !!(cfg.oidc.enabled && cfg.oidc.tenantId && cfg.oidc.clientId);
+
+// Sign-in (OIDC): fields from config.json or the environment are fixed; the admin UI can set the others (oidcsettings.js).
+const OIDC_ENV = {
+  PHOTOBOX_OIDC_PROVIDER: 'provider', PHOTOBOX_OIDC_TENANT: 'tenantId', PHOTOBOX_OIDC_CLIENT_ID: 'clientId', PHOTOBOX_OIDC_ISSUER: 'issuer',
+  PHOTOBOX_OIDC_CLIENT_SECRET: 'clientSecret', PHOTOBOX_OIDC_SCOPES: 'scopes', PHOTOBOX_OIDC_ROLE_CLAIM: 'roleClaim',
+  PHOTOBOX_OIDC_ADMIN_ROLE: 'adminRole', PHOTOBOX_OIDC_HELPER_ROLE: 'helperRole', PHOTOBOX_OIDC_LABEL: 'label',
+};
+cfg.oidcFixed = {};
+for (const k of ['provider', 'tenantId', 'clientId', 'issuer', 'scopes', 'roleClaim', 'adminRole', 'helperRole', 'label']) {
+  if (fileCfg.oidc && typeof fileCfg.oidc[k] === 'string' && fileCfg.oidc[k]) cfg.oidcFixed[k] = fileCfg.oidc[k];
+}
+if (fileCfg.oidc && typeof fileCfg.oidc.enabled === 'boolean') cfg.oidcFixed.enabled = fileCfg.oidc.enabled;
+for (const [name, k] of Object.entries(OIDC_ENV)) if (env[name]) cfg.oidcFixed[k] = env[name];
+if (env.PHOTOBOX_OIDC_ENABLED === '0' || env.PHOTOBOX_OIDC_ENABLED === '1') cfg.oidcFixed.enabled = env.PHOTOBOX_OIDC_ENABLED === '1';
+// A tenant without a provider means Entra ID (configuration of older versions)
+if (cfg.oidcFixed.tenantId && !cfg.oidcFixed.provider) cfg.oidcFixed.provider = 'entra';
 
 fs.mkdirSync(cfg.dataDir, { recursive: true });
 fs.mkdirSync(path.join(cfg.dataDir, 'photos'), { recursive: true });

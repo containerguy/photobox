@@ -76,7 +76,8 @@ setInterval(diskCheck, 10 * 60_000).unref();
 app.listen(cfg.port, cfg.host, () => {
   console.log(`Photobox running on port ${cfg.port}${cfg.dryRun ? ' (DRY RUN: no real printing or mail)' : ''}`);
   console.log(`  Public address: ${cfg.publicUrl}`);
-  console.log(`  Entra ID: ${cfg.oidc.ready ? 'configured' : 'NOT configured (tenantId/clientId in config.json)'}`);
+  const o = require('./oidcsettings').effective();
+  console.log(`  Sign-in: ${o.ready ? (o.provider === 'entra' ? 'Entra ID' : `OpenID Connect (${o.issuer})`) : o.enabled ? 'NOT set up (admin area, Settings, Sign-in)' : 'off'}`);
   console.log(`  Emergency admin: ${cfg.emergencyAdmin.enabled ? 'on (home network only)' : 'off'}`);
   // Take the printer address from the configuration while none was set in the web UI
   // An address set via environment variable wins (fixed setup in a container)

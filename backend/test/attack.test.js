@@ -79,12 +79,12 @@ async function upload(token, buf, from, type = 'image/jpeg') {
 }
 
 // ---------- Admin area ----------
-const ADMIN_GET = ['/me', '/stats', '/parties', '/photos', '/photos/abc', '/photos-export.zip', '/log', '/log.csv', '/devices', '/printers', '/printers/discover', '/print-jobs', '/nextcloud', '/nextcloud/folders', '/settings', '/parties/x/poster', '/integrations'];
+const ADMIN_GET = ['/me', '/stats', '/parties', '/photos', '/photos/abc', '/photos-export.zip', '/log', '/log.csv', '/devices', '/printers', '/printers/discover', '/print-jobs', '/nextcloud', '/nextcloud/folders', '/settings', '/parties/x/poster', '/integrations', '/login'];
 const ADMIN_WRITE = [['POST', '/parties'], ['PATCH', '/parties/x'], ['POST', '/parties/x/rotate-code'], ['PUT', '/fixed-code'], ['POST', '/fixed-code/rotate'], ['PATCH', '/photos/x/layout'],
   ['POST', '/photos/x/reprint'], ['POST', '/photos/x/mail'], ['DELETE', '/photos/x'], ['PATCH', '/devices/x'], ['POST', '/pairing-codes'], ['POST', '/printers'], ['DELETE', '/printers/x'],
   ['POST', '/printers/ipp'], ['PUT', '/printers/ipp/x'], ['DELETE', '/printers/ipp/x'], ['POST', '/printers/ipp/x/activate'], ['POST', '/supplies/reset'], ['POST', '/printers/x/activate'],
   ['POST', '/printers/x/enable'], ['POST', '/printers/test'], ['POST', '/printing/pause'], ['POST', '/print-jobs/x/approve'], ['POST', '/print-jobs/x/cancel'], ['PUT', '/nextcloud'],
-  ['POST', '/nextcloud/test'], ['POST', '/nextcloud/retry'], ['POST', '/nextcloud/backfill'], ['PUT', '/settings'], ['POST', '/mail/test'], ['PUT', '/integrations/print']];
+  ['POST', '/nextcloud/test'], ['POST', '/nextcloud/retry'], ['POST', '/nextcloud/backfill'], ['PUT', '/settings'], ['POST', '/mail/test'], ['PUT', '/integrations/print'], ['PUT', '/login'], ['POST', '/login/test']];
 // What helpers may do: overview, view photos, reprint, queue
 const HELPER_OK = new Set(['GET /me', 'GET /stats', 'GET /photos', 'GET /photos/abc', 'GET /print-jobs', 'POST /photos/x/reprint']);
 
