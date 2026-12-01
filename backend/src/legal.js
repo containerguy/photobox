@@ -4,6 +4,7 @@
 // The templates are a starting point and not legal advice. The German imprint follows § 5 DDG (German law).
 const settings = require('./settings');
 const i18n = require('./i18n');
+const oidcSettings = require('./oidcsettings');
 
 const IMPRESSUM_DE = `# Impressum
 
@@ -21,6 +22,17 @@ Telefon: [Telefonnummer, falls gewünscht]
 # Hinweis
 
 Diese Fotobox ist ein privates Angebot für die Gäste unserer Feiern und verfolgt keine geschäftlichen Zwecke.`;
+
+// How admins sign in, for the privacy policy
+const signIn = () => oidcSettings.effective();
+function signInDe() {
+  const o = signIn();
+  return o.provider === 'oidc' ? `über den Anmeldedienst ${o.label || 'des Gastgebers'} (OpenID Connect)` : 'mit einem Microsoft-Konto (Microsoft Entra ID)';
+}
+function signInEn() {
+  const o = signIn();
+  return o.provider === 'oidc' ? `via the sign-in service ${o.label || 'of the host'} (OpenID Connect)` : 'with a Microsoft account (Microsoft Entra ID)';
+}
 
 // ---------- German ----------
 // Describes what the Photobox actually does. Numbers come from the current settings.
@@ -49,7 +61,7 @@ Drucken: Zum Drucken wird das Foto an den Fotodrucker im Netz des Gastgebers ges
 
 # Anmeldung für Gastgeber und Helfer
 
-Die Verwaltung ist nur für Gastgeber und Helfer. Sie melden sich mit einem Microsoft-Konto an (Microsoft Entra ID). Dabei erhält die Fotobox Name, Mailadresse und Rolle des Kontos. Gäste brauchen kein Konto.
+Die Verwaltung ist nur für Gastgeber und Helfer. Sie melden sich ${signInDe()} an. Dabei erhält die Fotobox Name, Mailadresse und Rolle des Kontos. Gäste brauchen kein Konto.
 
 # Cookies und Speicher im Browser
 
@@ -105,7 +117,7 @@ Printing: for printing, the photo is sent to the photo printer in the host's net
 
 # Sign-in for hosts and helpers
 
-The admin area is only for hosts and helpers. They sign in with a Microsoft account (Microsoft Entra ID). The photo box receives the account's name, mail address and role. Guests don't need an account.
+The admin area is only for hosts and helpers. They sign in ${signInEn()}. The photo box receives the account's name, mail address and role. Guests don't need an account.
 
 # Cookies and browser storage
 
