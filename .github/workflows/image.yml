@@ -2,22 +2,31 @@ name: Image
 
 # Publishes the container image to the GitHub Container Registry (ghcr.io/<owner>/photobox)
 # for amd64 and arm64 (Raspberry Pi 4/5, Apple silicon), each built on a native runner.
-#   main     -> :latest and :sha-<commit>
-#   tag v1.2.3 -> :1.2.3, :1.2 and :latest
-# After the first run, set the package to public once (GitHub, your profile, Packages, photobox,
-# Package settings, Change visibility), so it can be pulled without signing in.
+#   push to main             -> :edge and :sha-<commit>
+#   release v2.1.0 published -> :2.1.0, :2.1, :2 and :latest (a pre-release only gets :2.1.0-rc.1 etc.)
+#   run by hand with a tag   -> the same tags for an existing release (for releases from before this workflow)
+# :latest is always the newest release, so the quick start pulls a released version.
 
 on:
   push:
     branches: [main]
-    tags: ['v*.*.*']
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build, for example v2.0.0'
+        required: true
+      latest:
+        description: 'Also move :latest to this release'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.event.release.tag_name || inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +41,8 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.build.outputs.sha }}
     permissions:
       contents: read
       packages: write
@@ -39,15 +50,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
       - name: Build and push the image for ${{ matrix.arch }}
+        id: build
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
           IMAGE="ghcr.io/${REPO,,}"
           echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker build --pull \
@@ -57,6 +70,7 @@ jobs:
             --label "org.opencontainers.image.description=Self-hosted photo booth for parties" \
             -t "${IMAGE}:sha-${SHA}-${ARCH}" .
           docker push "${IMAGE}:sha-${SHA}-${ARCH}"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
   manifest:
     name: Publish the multi-arch image
@@ -72,17 +86,30 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ needs.build.outputs.sha }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          PRERELEASE: ${{ github.event.release.prerelease || false }}
+          MOVE_LATEST: ${{ inputs.latest || false }}
         run: |
           set -euo pipefail
           IMAGE="ghcr.io/${REPO,,}"
           echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          tags=(-t "${IMAGE}:sha-${SHA}" -t "${IMAGE}:latest")
-          if [ "$REF_TYPE" = tag ]; then
-            v="${REF_NAME#v}"
-            tags+=(-t "${IMAGE}:${v}" -t "${IMAGE}:${v%.*}")
+          tags=(-t "${IMAGE}:sha-${SHA}")
+          if [ "$EVENT" = push ]; then
+            tags+=(-t "${IMAGE}:edge")
+          else
+            # Release tags look like v2.1.0 or v2.1.0-rc.1
+            if ! [[ "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Release tag must look like v2.1.0, got: $RELEASE_TAG"; exit 1
+            fi
+            major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"; pre="${BASH_REMATCH[4]}"
+            tags+=(-t "${IMAGE}:${RELEASE_TAG#v}")
+            if [ -z "$pre" ] && [ "$PRERELEASE" != true ]; then
+              tags+=(-t "${IMAGE}:${major}.${minor}" -t "${IMAGE}:${major}")
+              if [ "$EVENT" = release ] || [ "$MOVE_LATEST" = true ]; then tags+=(-t "${IMAGE}:latest"); fi
+            fi
           fi
+          echo "Tags: ${tags[*]}"
           docker buildx imagetools create "${tags[@]}" "${IMAGE}:sha-${SHA}-amd64" "${IMAGE}:sha-${SHA}-arm64"
           docker buildx imagetools inspect "${IMAGE}:sha-${SHA}"

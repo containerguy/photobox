@@ -67,6 +67,8 @@ The Photobox container reaches printers in the home network through the server. 
 docker compose pull && docker compose up -d
 ```
 
+`:latest` is always the newest release. To update only when you decide, put a version in the compose file, such as `ghcr.io/containerguy/photobox:2.1`. The releases are listed on the [releases page](https://github.com/containerguy/photobox/releases).
+
 Back up the volume `photobox-data` (database, photos and key) and the folders `npm/data` and `npm/letsencrypt`.
 
 ## Without Nginx Proxy Manager

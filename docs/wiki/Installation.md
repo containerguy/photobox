@@ -4,7 +4,16 @@ Photobox needs a server in the same network as the printer, a reverse proxy with
 
 ## Ready-made image
 
-The image `ghcr.io/containerguy/photobox` is built for amd64 and arm64 from every change on `main` (`:latest`) and from every release tag (`:1.2.3`). The [quick start](Quick-start-with-Nginx-Proxy-Manager) uses it together with Nginx Proxy Manager.
+The image `ghcr.io/containerguy/photobox` is built for amd64 and arm64:
+
+| Tag | Content |
+| --- | --- |
+| `:latest` | the newest release |
+| `:2`, `:2.1`, `:2.1.0` | a release; `:2` and `:2.1` move along with bug fix releases |
+| `:edge` | the current state of `main`, not released yet |
+| `:sha-<commit>` | exactly one commit |
+
+For a fixed setup, use a version tag such as `:2.1` instead of `:latest`. The [quick start](Quick-start-with-Nginx-Proxy-Manager) uses it together with Nginx Proxy Manager.
 
 ## Docker or Podman, built from source
 
