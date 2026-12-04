@@ -11,6 +11,7 @@ const { requireDevice, createDevice, staffDevice, isStaff, partyOpen, cleanNick,
 const { limit, hit, ipKey, isLan, safeEqual, signedFileUrl, checkFileSig, signedShareToken, checkShareToken, validEmail, maskEmail } = require('../security');
 const images = require('../images');
 const designs = require('../designs');
+const logo = require('../logo');
 const partydate = require('../partydate');
 const backup = require('../backup');
 require('../nextcloud');
@@ -113,7 +114,7 @@ r.get('/info', (req, res) => {
     mail: features.on('mail') && mailer.mailReady(),
     print: features.on('print'),
     box: s.boxEnabled !== false,
-    ui: settings.uiView(s),
+    ui: { ...settings.uiView(s), logo: logo.version() },
     layout: layoutInfo(s),
     login: loginInfo(req),
     setup: setup.pending(),
@@ -287,6 +288,17 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
   } catch (e) {
     fail(res, 500, 'The preview could not be created.');
   }
+});
+
+// Own logo (Settings → Look): header of the web UI and designs with a logo slot. Readable without sign-in like the
+// design previews, because <img> sends no device key. ?v= is only for the browser cache (changes with each logo).
+r.get('/logo.png', limit('design', 3000, 5 * 60_000), (req, res) => {
+  const l = logo.get();
+  if (!l) return fail(res, 404, 'No logo');
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(l.png);
 });
 
 r.get('/photos/:id', requireDevice(), (req, res) => {

@@ -74,7 +74,7 @@ const DEFAULTS = {
 };
 
 // Look of the web UI (box, guest page, admin). The colors themselves are in frontend/css/app.css.
-const UI_THEMES = ['standard', 'terminal', 'nacht', 'hell'];
+const UI_THEMES = ['standard', 'terminal', 'nacht', 'hell', 'fankurve'];
 // Keys with fixed allowed values: anything else is dropped when saving
 const CHECKS = {
   dateRollHour: (v) => v <= 23,

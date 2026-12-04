@@ -1,27 +1,32 @@
 // Look of the UI. The admin picks a template under "Settings" and optionally a custom accent color.
 // The template colors live in css/app.css (body.theme-dark, body.theme-light, body.ui-terminal).
 // Names and descriptions of the templates are in the language files (theme.<id>.name / theme.<id>.text).
+// The own logo (Settings → Look) replaces the camera symbol in the header, in every template.
+import { apiUrl } from './api.js';
 
 export const THEMES = [
   { id: 'standard', accent: '#E0457B', demo: ['#12161F', '#F6F7F9'] },
   { id: 'terminal', accent: '#2EE6A6', demo: ['#05090B', '#0B1216'] },
   { id: 'nacht', accent: '#E0457B', demo: ['#12161F', '#1B2230'] },
   { id: 'hell', accent: '#C8336A', demo: ['#F6F7F9', '#FFFFFF'] },
+  { id: 'fankurve', accent: '#E32221', demo: ['#0B0B0C', '#161618'] },
 ];
 export const ACCENTS = ['#E0457B', '#2EE6A6', '#38BDF8', '#F59E0B', '#A78BFA', '#EF4444'];
 
 const KEY = 'photobox-ui';
 const HEX = /^#[0-9a-f]{6}$/i;
+const LOGO = /^[0-9a-f]{12}$/;
 
 export function cleanUi(ui) {
   const theme = ui && THEMES.some((t) => t.id === ui.theme) ? ui.theme : 'standard';
   const accent = ui && typeof ui.accent === 'string' && HEX.test(ui.accent) ? ui.accent.toLowerCase() : '';
-  return { theme, accent };
+  const logo = ui && typeof ui.logo === 'string' && LOGO.test(ui.logo) ? ui.logo : '';
+  return { theme, accent, logo };
 }
 
 // Dark or light colors for this page?
 export function modeFor(path, theme) {
-  if (theme === 'terminal' || theme === 'nacht') return 'dark';
+  if (theme === 'terminal' || theme === 'nacht' || theme === 'fankurve') return 'dark';
   if (theme === 'hell') return path === '/box' ? 'dark' : 'light';
   return path.startsWith('/admin') || path === '/' || path === '/anmelden' ? 'light' : 'dark';
 }
@@ -69,7 +74,9 @@ const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 export function paint() {
   const body = document.body;
   const mode = modeFor(path(), current.theme);
-  body.className = `theme-${mode} ui-${current.theme}`;
+  body.className = `theme-${mode} ui-${current.theme}` + (current.logo ? ' has-logo' : '');
+  if (current.logo) body.style.setProperty('--logo', `url("${apiUrl('/api/v1/logo.png?v=' + current.logo)}")`);
+  else body.style.removeProperty('--logo');
   const vars = current.accent ? accentVars(current.accent, mode) : null;
   for (const k of ['--accent', '--accent-text', '--accent-dark', '--accent-soft']) {
     if (vars) body.style.setProperty(k, vars[k]); else body.style.removeProperty(k);

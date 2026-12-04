@@ -86,6 +86,26 @@ function bat(cx, cy, s, fill) {
   return `<path transform="translate(${cx} ${cy}) scale(${s / 40})" d="M0 -6 L4 -12 L6 -5 C 14 -14 30 -12 40 -2 C 32 -4 28 0 26 6 C 22 0 16 0 13 6 C 10 2 4 4 0 12 C -4 4 -10 2 -13 6 C -16 0 -22 0 -26 6 C -28 0 -32 -4 -40 -2 C -30 -12 -14 -14 -6 -5 L-4 -12 Z" fill="${fill}"/>`;
 }
 
+// Own logo (logo.js) in a box, keeping its aspect ratio. logo = { uri, w, h } or null.
+function logoImage(logo, cx, cy, maxW, maxH) {
+  const k = Math.min(maxW / logo.w, maxH / logo.h);
+  const w = Math.round(logo.w * k), h = Math.round(logo.h * k);
+  return `<image x="${Math.round(cx - w / 2)}" y="${Math.round(cy - h / 2)}" width="${w}" height="${h}" href="${logo.uri}" xlink:href="${logo.uri}"/>`;
+}
+// Width a logo takes up at this height (for keeping the text clear of it)
+const logoWidth = (logo, maxW, maxH) => (logo ? Math.round(logo.w * Math.min(maxW / logo.w, maxH / logo.h)) : 0);
+
+// Parallel slanted stripes between x0 and x1 (like a sash), from y0 to y1
+function slants(x0, x1, y0, y1, fill, n = 3) {
+  const lean = (y1 - y0) * 0.45, sw = (x1 - x0 - lean) / (2 * n - 1);
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * 2 * sw;
+    s += `<polygon points="${x.toFixed(1)},${y1} ${(x + lean).toFixed(1)},${y0} ${(x + lean + sw).toFixed(1)},${y0} ${(x + sw).toFixed(1)},${y1}" fill="${fill}"/>`;
+  }
+  return s;
+}
+
 // Standard layout: photo on top, banner at the bottom across the full width
 function band({ heights, bg, draw }) {
   return {
@@ -93,11 +113,11 @@ function band({ heights, bg, draw }) {
       const { w, h } = SIZES[o];
       return { x: 0, y: 0, w, h: h - heights[o] };
     },
-    svg(o, text) {
+    svg(o, text, logo = null) {
       const { w, h } = SIZES[o];
       const bh = heights[o];
       const top = h - bh;
-      return `<rect x="0" y="${top}" width="${w}" height="${bh}" fill="${bg}"/>` + draw({ w, top, bh, cy: top + bh / 2, text, o });
+      return `<rect x="0" y="${top}" width="${w}" height="${bh}" fill="${bg}"/>` + draw({ w, top, bh, cy: top + bh / 2, text, o, logo });
     },
   };
 }
@@ -219,6 +239,66 @@ const DESIGNS = [
       return s + label(text, { x: w / 2, y: cy + 2, size, fill: '#FF8A1F', f: FONTS.creepster });
     } }),
   },
+  // Fan designs in red, black and white. They have a slot for the own logo (logo.js):
+  // without a logo they only use neutral shapes, no club symbols.
+  {
+    id: 'fanschal', name: 'Scarf', group: 'Fan', logo: true,
+    ...band({ heights: { quer: 190, hoch: 210 }, bg: '#111111', draw: ({ w, top, bh, cy, text, o, logo }) => {
+      const t = text.toUpperCase();
+      const narrow = o === 'hoch'; // portrait: narrower scarf ends, only one logo, so the text stays large enough
+      const block = Math.round(bh * (narrow ? 0.32 : 0.62)); // red-white-red block at each end, like the end of a scarf
+      const spacing = narrow ? 3 : 6;
+      const lh = bh * 0.7, lw = logoWidth(logo, bh * 1.2, lh);
+      const inner = w - 2 * (24 + block + 30); // between the scarf ends
+      const lx = 24 + block + 30 + lw / 2; // center of the left logo
+      let textX = w / 2, room = inner - 2 * (bh * 0.32 + 40);
+      if (logo && narrow) { room = inner - lw - 60; textX = (24 + block + 30 + lw + 30 + w - 24 - block - 30) / 2; }
+      else if (logo) room = inner - 2 * (lw + 40);
+      const size = fit(t, room, 60, FONTS.montserratBold, spacing);
+      const half = halfWidth(t, size, FONTS.montserratBold, 0) + (t.length * spacing) / 2;
+      let s = `<rect x="0" y="${top + 14}" width="${w}" height="10" fill="#E32221"/><rect x="0" y="${top + bh - 24}" width="${w}" height="10" fill="#E32221"/>`;
+      for (const x0 of [24, w - 24 - block]) {
+        const sw = block / 5;
+        s += `<rect x="${x0}" y="${top + 34}" width="${block}" height="${bh - 68}" fill="#E32221"/>` +
+          `<rect x="${(x0 + sw).toFixed(1)}" y="${top + 34}" width="${sw.toFixed(1)}" height="${bh - 68}" fill="#FFFFFF"/>` +
+          `<rect x="${(x0 + 3 * sw).toFixed(1)}" y="${top + 34}" width="${sw.toFixed(1)}" height="${bh - 68}" fill="#FFFFFF"/>`;
+      }
+      if (logo && narrow) {
+        s += logoImage(logo, lx, cy, bh * 1.2, lh);
+      } else if (logo) {
+        const gap = half + 30 + lw / 2;
+        s += logoImage(logo, Math.max(lx, w / 2 - gap), cy, bh * 1.2, lh) + logoImage(logo, Math.min(w - lx, w / 2 + gap), cy, bh * 1.2, lh);
+      } else {
+        const r = bh * 0.16;
+        s += star(Math.max(24 + block + 30 + r, w / 2 - half - 30 - r), cy, r, '#E32221') + star(Math.min(w - 24 - block - 30 - r, w / 2 + half + 30 + r), cy, r, '#E32221');
+      }
+      return s + label(t, { x: textX, y: cy, size, fill: '#FFFFFF', f: FONTS.montserratBold, spacing });
+    } }),
+  },
+  {
+    id: 'stadion', name: 'Stadium', group: 'Fan', logo: true,
+    rect(o) {
+      const { w, h } = SIZES[o];
+      const m = 40, b = o === 'quer' ? 210 : 250;
+      return { x: m, y: m, w: w - 2 * m, h: h - m - b };
+    },
+    svg(o, text, logo = null) {
+      const { w, h } = SIZES[o];
+      const r = this.rect(o);
+      const y0 = r.y + r.h + 26, y1 = h - 34; // banner area below the photo
+      const bh = y1 - y0, cy = y0 + bh / 2;
+      const lh = bh * 0.92, lw = logoWidth(logo, bh * 1.6, lh);
+      const sash = Math.round(bh * 1.25);
+      const textX = logo ? (r.x + 30 + lw + w - r.x - sash - 30) / 2 : w / 2;
+      const room = logo ? w - 2 * r.x - lw - sash - 100 : w - 2 * (r.x + sash + 40);
+      const size = fit(text, room, 72, FONTS.poppinsBold);
+      let s = `<path fill-rule="evenodd" fill="#111111" d="M0 0 H${w} V${h} H0 Z M${r.x} ${r.y} V${r.y + r.h} H${r.x + r.w} V${r.y} Z"/>` +
+        `<rect x="${r.x - 10}" y="${r.y - 10}" width="${r.w + 20}" height="${r.h + 20}" fill="none" stroke="#E32221" stroke-width="8"/>` +
+        slants(w - r.x - sash, w - r.x, y0, y1, '#E32221');
+      s += logo ? logoImage(logo, r.x + 10 + lw / 2, cy, bh * 1.6, lh) : slants(r.x, r.x + sash, y0, y1, '#E32221');
+      return s + label(text, { x: textX, y: cy, size, fill: '#FFFFFF', f: FONTS.poppinsBold });
+    },
+  },
 ];
 
 const BY_ID = new Map(DESIGNS.map((d) => [d.id, d]));
@@ -226,11 +306,12 @@ const get = (id) => BY_ID.get(String(id)) || null;
 const validOrientation = (o) => ORIENTATIONS.includes(o);
 
 // Whole layer for the print (transparent where the photo is)
-function overlaySvg(id, orientation, text) {
+// logo: the own logo { uri, w, h } (logo.js) for designs with a logo slot, otherwise null
+function overlaySvg(id, orientation, text, logo = null) {
   const d = get(id);
   if (!d || !validOrientation(orientation)) throw new Error('Unknown design');
   const { w, h } = SIZES[orientation];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${d.svg(orientation, String(text || '').slice(0, 80))}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${d.svg(orientation, String(text || '').slice(0, 80), d.logo ? logo : null)}</svg>`;
 }
 
 // For the web UI: area of the photo as a share of the print area
@@ -241,7 +322,7 @@ function describe(d) {
     const r = d.rect(o);
     rect[o] = { x: r.x / w, y: r.y / h, w: r.w / w, h: r.h / h };
   }
-  return { id: d.id, name: d.name, group: d.group, rect };
+  return { id: d.id, name: d.name, group: d.group, logo: !!d.logo, rect };
 }
 
 // Evaluate the settings: which designs are allowed, what is the default
