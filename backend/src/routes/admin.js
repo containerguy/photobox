@@ -15,6 +15,7 @@ const s3 = require('../s3');
 const backup = require('../backup');
 const legal = require('../legal');
 const images = require('../images');
+const logo = require('../logo');
 const printing = require('../printing');
 const printers = require('../printers');
 const mailer = require('../mailer');
@@ -581,7 +582,7 @@ r.put('/integrations/:id', admin, wrap(async (req, res) => {
 
 // ?lang= picks the language of the legal templates
 const langOf = (req) => (typeof req.query.lang === 'string' ? req.query.lang : req.get('accept-language'));
-const settingsView = (lang) => ({ ...settings.publicView(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates(settings.getAll(), lang) });
+const settingsView = (lang) => ({ ...settings.publicView(), logo: logo.version(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates(settings.getAll(), lang) });
 r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
@@ -592,6 +593,17 @@ r.put('/settings', admin, (req, res) => {
   setImmediate(mailer.tick);
   res.json(settingsView(langOf(req)));
 });
+// Own logo for the header and the designs with a logo slot. PNG, JPEG or WebP; stored re-encoded as PNG.
+r.put('/logo', admin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: logo.MAX_BYTES }), wrap(async (req, res) => {
+  const l = await logo.set(req.body);
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Logo uploaded (${l.w} x ${l.h})` });
+  res.json({ logo: l.version });
+}));
+r.delete('/logo', admin, wrap(async (req, res) => {
+  logo.remove();
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Logo removed' });
+  res.json({ logo: '' });
+}));
 r.post('/mail/test', admin, wrap(async (req, res) => {
   const to = String(req.body.to || '').trim();
   if (!validEmail(to)) return res.status(400).json({ error: 'Invalid mail address' });

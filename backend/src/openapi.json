@@ -221,6 +221,19 @@
         }
       }
     },
+    "/logo.png": {
+      "get": {
+        "summary": "Own logo (Settings → Look) as PNG. 404 without a logo",
+        "responses": {
+          "200": {
+            "description": "PNG"
+          },
+          "404": {
+            "description": "No logo"
+          }
+        }
+      }
+    },
     "/photos/{id}/print": {
       "post": {
         "summary": "Request a print {copies}",
@@ -923,6 +936,56 @@
         "requestBody": {
           "content": {
             "application/json": {}
+          }
+        }
+      }
+    },
+    "/admin/logo": {
+      "put": {
+        "summary": "Upload the own logo (PNG, JPEG or WebP as request body, at most 3 MB). Stored re-encoded as PNG",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{logo: version}"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the own logo",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }

@@ -3,8 +3,13 @@
 import { h, icon } from './ui.js';
 import { t } from './i18n.js';
 import { apiUrl } from './api.js';
+import { currentUi } from './theme.js';
 
-export const overlayUrl = (design, o, text = 'party') => apiUrl(`/api/v1/designs/${encodeURIComponent(design)}/overlay.png?o=${o}&t=${text}`);
+// l = version of the own logo: a new logo is not hidden by the browser cache of the preview
+export const overlayUrl = (design, o, text = 'party') => {
+  const l = currentUi().logo;
+  return apiUrl(`/api/v1/designs/${encodeURIComponent(design)}/overlay.png?o=${o}&t=${text}${l ? '&l=' + l : ''}`);
+};
 // Text on the banner: the guest's wish only counts if the admin allows the choice
 export const textMode = (info, want) => (info.layout.text.choice && ['party', 'datum'].includes(want) ? want : info.layout.text.default);
 export const findDesign = (info, id) => info.layout.designs.find((d) => d.id === id) || info.layout.designs[0];

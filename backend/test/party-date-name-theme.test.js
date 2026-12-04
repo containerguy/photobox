@@ -111,7 +111,10 @@ test('Frontend: dark or light per page, accent color stays readable', async () =
   assert.strictEqual(t.modeFor('/', 'nacht'), 'dark');
   assert.strictEqual(t.modeFor('/gast', 'hell'), 'light');
   assert.strictEqual(t.modeFor('/box', 'hell'), 'dark');
-  assert.deepStrictEqual(t.cleanUi({ theme: 'nothing', accent: 'javascript:1' }), { theme: 'standard', accent: '' });
+  assert.deepStrictEqual(t.cleanUi({ theme: 'nothing', accent: 'javascript:1', logo: '")url(//evil' }), { theme: 'standard', accent: '', logo: '' });
+  assert.deepStrictEqual(t.cleanUi({ theme: 'fankurve', logo: '0123456789ab' }), { theme: 'fankurve', accent: '', logo: '0123456789ab' });
+  assert.strictEqual(t.modeFor('/admin', 'fankurve'), 'dark');
+  assert.strictEqual(t.modeFor('/gast', 'fankurve'), 'dark');
   assert.deepStrictEqual(t.THEMES.map((x) => x.id), settings.UI_THEMES);
   for (const accent of ['#ffffff', '#000000', '#ffee00', '#2ee6a6', '#1d4ed8', '#e0457b']) {
     for (const mode of ['dark', 'light']) {

@@ -617,12 +617,20 @@ export default async function admin(root, { match }) {
     const designCard = ({ d, box }) => h('label', { class: 'design-card' },
       h('span', { class: 'design-thumb' },
         h('span', { class: 'design-sample', style: { left: `${d.rect.quer.x * 100}%`, top: `${d.rect.quer.y * 100}%`, width: `${d.rect.quer.w * 100}%`, height: `${d.rect.quer.h * 100}%` } }),
-        d.id === 'ohne' ? null : h('img', { src: apiUrl(`/api/v1/designs/${d.id}/overlay.png?o=quer&t=${s.bannerMode === 'datum' ? 'datum' : 'party'}&v=${Date.now()}`), alt: '', loading: 'lazy' })),
+        d.id === 'ohne' ? null : designImg(d)),
       h('span', { class: 'check' }, box, h('span', null, designName(d))),
-      h('span', { class: 'small muted' }, groupName(d.group)));
+      h('span', { class: 'small muted' }, groupName(d.group) + (d.logo ? ' · ' + t('admin.set.logoSlot') : '')));
+    // Previews of the designs with a logo slot are loaded again when the logo changes
+    const logoImgs = [];
+    function designImg(d) {
+      const src = () => apiUrl(`/api/v1/designs/${d.id}/overlay.png?o=quer&t=${s.bannerMode === 'datum' ? 'datum' : 'party'}&v=${Date.now()}`);
+      const img = h('img', { src: src(), alt: '', loading: 'lazy' });
+      if (d.logo) logoImgs.push(() => { if (img.isConnected) img.src = src(); });
+      return img;
+    }
     const testTo = h('input', { class: 'input', type: 'email', placeholder: t('admin.set.testPlaceholder'), 'aria-label': t('admin.set.testTo'), style: { maxWidth: '280px' } });
     // Look: the choice shows as a preview on this page right away, but only applies to everyone after "Save"
-    const ui = { theme: s.uiTheme || 'standard', accent: s.uiAccent || '' };
+    const ui = { theme: s.uiTheme || 'standard', accent: s.uiAccent || '', logo: s.logo || '' };
     const savedUi = { ...ui };
     undoPreview = () => applyUi(savedUi);
     const themeGrid = h('div', { class: 'theme-grid', role: 'radiogroup', 'aria-label': t('admin.set.look') });
@@ -644,9 +652,37 @@ export default async function admin(root, { match }) {
         picker);
     }
     renderLook();
+    // Own logo: applies right away (not only after "Save"), for the header and the designs with a logo slot
+    const logoBox = h('div', { class: 'row' });
+    const logoFile = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: async () => {
+      const file = logoFile.files[0];
+      logoFile.value = '';
+      if (!file) return;
+      const r = await run(() => put('/admin/logo', file), t('admin.set.logoSaved'));
+      if (r) setLogo(r.logo);
+    } });
+    function setLogo(v) {
+      ui.logo = savedUi.logo = v || '';
+      applyUi(savedUi);
+      if (ui.theme !== savedUi.theme || ui.accent !== savedUi.accent) applyUi(ui, { remember: false }); // keep the unsaved preview
+      logoImgs.forEach((f) => f());
+      renderLogo();
+    }
+    function renderLogo() {
+      logoBox.replaceChildren(
+        ui.logo ? h('img', { class: 'logo-preview', src: apiUrl(`/api/v1/logo.png?v=${ui.logo}`), alt: t('admin.set.logo') }) : h('span', { class: 'small muted' }, t('admin.set.logoNone')),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => logoFile.click() }, ui.logo ? t('admin.set.logoReplace') : t('admin.set.logoUpload')),
+        ui.logo ? h('button', { type: 'button', class: 'btn btn-danger btn-sm', onclick: async () => {
+          if (!(await confirmBox(t('admin.set.logoRemoveConfirm'), t('admin.set.logoRemove'), true))) return;
+          const r = await run(() => del('/admin/logo'), t('admin.set.logoRemoved'));
+          if (r) setLogo('');
+        } }, t('admin.set.logoRemove')) : null,
+        logoFile);
+    }
+    renderLogo();
     async function save() {
       const r = await saveAll();
-      if (r) { savedUi.theme = r.uiTheme; savedUi.accent = r.uiAccent; applyUi(savedUi); }
+      if (r) { savedUi.theme = r.uiTheme; savedUi.accent = r.uiAccent; savedUi.logo = r.logo || ''; applyUi(savedUi); }
       return r;
     }
     async function saveAll() {
@@ -748,6 +784,9 @@ export default async function admin(root, { match }) {
           h('p', { class: 'small muted' }, t('admin.set.lookNote')),
           themeGrid,
           h('div', { class: 'field' }, t('admin.set.accent')), swatches),
+        panel(t('admin.set.logo'),
+          h('p', { class: 'small muted' }, t('admin.set.logoNote')),
+          logoBox),
         panel(t('lang.choose'),
           h('div', { class: 'form-grid' }, field(t('admin.set.language'), f.language)))]],
       ['mail', t('admin.action.mail'), [

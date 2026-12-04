@@ -8,6 +8,7 @@ const { serverLanguage } = require('./i18n');
 const sharp = require('sharp');
 const cfg = require('./config');
 const designs = require('./designs');
+const logo = require('./logo');
 
 const PHOTO_DIR = path.join(cfg.dataDir, 'photos');
 const { SIZES } = designs;
@@ -82,11 +83,14 @@ function textSerial(fn) {
 // Design layer (banner, frame) at print size as PNG. Rendering the text is the slow and serial part,
 // so it happens once per design, format and text; every upload after that only composites the finished layer.
 const layerCache = new Map();
+// Designs with a logo slot: the version of the own logo is part of the key, so a new logo shows up at once.
+const logoKey = (design) => (designs.get(design) && designs.get(design).logo ? logo.version() : '');
 async function layerPng(design, orientation, text) {
-  const key = `${design}|${orientation}|${text}`;
+  const key = `${design}|${orientation}|${text}|${logoKey(design)}`;
   if (layerCache.has(key)) return layerCache.get(key);
+  const lg = logo.get();
   // The promise goes into the cache, so uploads arriving at the same moment wait for one render
-  const png = textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).png({ compressionLevel: 1 }).toBuffer());
+  const png = textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text, lg))).png({ compressionLevel: 1 }).toBuffer());
   if (layerCache.size >= 24) layerCache.clear();
   layerCache.set(key, png);
   png.catch(() => { if (layerCache.get(key) === png) layerCache.delete(key); });
@@ -189,9 +193,10 @@ function removeFiles(id) {
 // Overlay of a design as PNG, rendered with the same fonts as the print (for the preview in the web UI)
 const overlayCache = new Map();
 async function overlayPng(design, orientation, text) {
-  const key = `${design}|${orientation}|${text}`;
+  const key = `${design}|${orientation}|${text}|${logoKey(design)}`;
   if (overlayCache.has(key)) return overlayCache.get(key);
-  const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer());
+  const lg = logo.get();
+  const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text, lg))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer());
   if (overlayCache.size >= 120) overlayCache.clear();
   overlayCache.set(key, png);
   return png;

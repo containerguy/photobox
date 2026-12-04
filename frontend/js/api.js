@@ -1,7 +1,8 @@
 // API client: device token (guest/box) in localStorage, admin via session cookie.
 import { t, serverText } from './i18n.js';
 
-const CONF = window.PHOTOBOX_CONFIG || window.FOTOBOX_CONFIG; // FOTOBOX_CONFIG: config.js from before the rename
+// FOTOBOX_CONFIG: config.js from before the rename. typeof check: theme.js (and so this file) is also loaded in the tests
+const CONF = typeof window === 'undefined' ? null : window.PHOTOBOX_CONFIG || window.FOTOBOX_CONFIG;
 const BASE = (CONF && CONF.apiBase) || '';
 const KEY = 'photobox-geraet';
 

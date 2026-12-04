@@ -94,7 +94,9 @@ Microsoft Entra ID or any OpenID Connect provider, see [Sign-in (OpenID Connect)
 
 ### Look
 
-Four themes (Standard, Terminal, Night, Light) and a free accent color. They apply to the guest page, the box and the admin area, not to the print. Text colors are calculated so they stay readable. No fonts or files are loaded from outside.
+Five themes (Standard, Terminal, Night, Light, Stand) and a free accent color. They apply to the guest page, the box and the admin area, not to the print. Text colors are calculated so they stay readable. No fonts or files are loaded from outside.
+
+**Own logo.** Under Look you can upload a logo (PNG, JPEG or WebP, at most 3 MB; a PNG with a transparent background works best). It replaces the camera symbol in the header and fills the logo slot of the fan designs "Scarf" and "Stadium" (red, black and white). Without a logo these designs show neutral shapes. The logo is stored re-encoded as PNG in the data folder (`logo.png`) and never leaves your installation. Photobox ships no club or brand logos: only upload logos you are allowed to use.
 
 ### Automatic party date
 
