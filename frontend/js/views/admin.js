@@ -625,7 +625,7 @@ export default async function admin(root, { match }) {
     function designImg(d) {
       const src = () => apiUrl(`/api/v1/designs/${d.id}/overlay.png?o=quer&t=${s.bannerMode === 'datum' ? 'datum' : 'party'}&v=${Date.now()}`);
       const img = h('img', { src: src(), alt: '', loading: 'lazy' });
-      if (d.logo) logoImgs.push(() => { img.src = src(); });
+      if (d.logo) logoImgs.push(() => { if (img.isConnected) img.src = src(); });
       return img;
     }
     const testTo = h('input', { class: 'input', type: 'email', placeholder: t('admin.set.testPlaceholder'), 'aria-label': t('admin.set.testTo'), style: { maxWidth: '280px' } });

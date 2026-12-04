@@ -599,11 +599,11 @@ r.put('/logo', admin, express.raw({ type: ['image/png', 'image/jpeg', 'image/web
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Logo uploaded (${l.w} x ${l.h})` });
   res.json({ logo: l.version });
 }));
-r.delete('/logo', admin, (req, res) => {
+r.delete('/logo', admin, wrap(async (req, res) => {
   logo.remove();
   logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Logo removed' });
   res.json({ logo: '' });
-});
+}));
 r.post('/mail/test', admin, wrap(async (req, res) => {
   const to = String(req.body.to || '').trim();
   if (!validEmail(to)) return res.status(400).json({ error: 'Invalid mail address' });

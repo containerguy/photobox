@@ -43,6 +43,13 @@ test('the logo is scaled down, stored as PNG and appears only in the designs wit
     const svg = designs.overlaySvg(d.id, 'quer', 'Party', l);
     assert.strictEqual(svg.includes('data:image/png;base64,'), !!d.logo, d.id);
   }
+  // A long text never runs into the logo: then the design leaves the logo out
+  const long = 'SOMMERFEST FC MUSTERSTADT UND FREUNDE · 04.12.2026';
+  for (const d of ['fanschal', 'stadion']) for (const o of designs.ORIENTATIONS) {
+    assert.ok(designs.overlaySvg(d, o, 'Party · 04.12.2026', l).includes('data:image/png'), `${d} ${o} short text with logo`);
+    if (d === 'stadion' && o === 'quer') continue; // wide enough for this text next to the logo
+    assert.ok(!designs.overlaySvg(d, o, long, l).includes('data:image/png'), `${d} ${o} long text without logo`);
+  }
   // Stadium: logo at the left of the banner below the photo
   await images.processUpload(ID, photo, { design: 'stadion', orientation: 'quer' }, 'Party · 04.12.2026');
   const r = designs.get('stadion').rect('quer');

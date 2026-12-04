@@ -16,6 +16,7 @@ const MAX_SIDE = 800; // enough for the print (the logo is at most about 260 px 
 const MAX_BYTES = 3 * 1024 * 1024;
 
 let cached; // { png, version, uri, w, h } or null; undefined = not read yet
+let generation = 0; // counts removals: an upload still being processed must not bring back a removed logo
 
 function load() {
   if (cached !== undefined) return cached;
@@ -52,11 +53,13 @@ const version = () => (load() ? load().version : '');
 async function set(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('No image received (PNG, JPEG or WebP).');
   if (buffer.length > MAX_BYTES) throw new Error('The logo is too large (at most 3 MB).');
+  const gen = generation;
   const img = sharp(buffer, { limitInputPixels: 40_000_000, failOn: 'error' });
   const meta = await img.metadata();
   if (!['png', 'jpeg', 'webp'].includes(meta.format)) throw new Error('Only PNG, JPEG or WebP allowed.');
   const { data, info } = await img.rotate().resize(MAX_SIDE, MAX_SIDE, { fit: 'inside', withoutEnlargement: true })
     .png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: true });
+  if (gen !== generation) throw new Error('The logo was removed in the meantime.');
   const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
   try {
     fs.writeFileSync(tmp, data);
@@ -70,7 +73,8 @@ async function set(buffer) {
 }
 
 function remove() {
-  try { fs.unlinkSync(FILE); } catch { /* already gone */ }
+  generation += 1;
+  try { fs.unlinkSync(FILE); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   cached = null;
 }
 

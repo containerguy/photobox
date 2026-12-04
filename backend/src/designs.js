@@ -39,6 +39,8 @@ function fit(text, width, base, f, spacing = 0) {
   const len = Math.max(1, [...String(text)].length);
   return Math.max(24, Math.min(base, Math.floor((width - len * spacing) / (len * f.k))));
 }
+// Width the text really takes up (fit() never goes below 24 px, so a long text can be wider than asked for)
+const textWidth = (text, size, f, spacing = 0) => [...String(text)].length * (size * f.k + spacing);
 // Half the width of the text: decorations keep this much space free in the middle
 const halfWidth = (text, size, f, pad) => ([...String(text)].length * size * f.k) / 2 + pad;
 
@@ -243,7 +245,7 @@ const DESIGNS = [
   // without a logo they only use neutral shapes, no club symbols.
   {
     id: 'fanschal', name: 'Scarf', group: 'Fan', logo: true,
-    ...band({ heights: { quer: 190, hoch: 210 }, bg: '#111111', draw: ({ w, top, bh, cy, text, o, logo }) => {
+    ...band({ heights: { quer: 190, hoch: 210 }, bg: '#111111', draw: function scarf({ w, top, bh, cy, text, o, logo, plain = false }) {
       const t = text.toUpperCase();
       const narrow = o === 'hoch'; // portrait: narrower scarf ends, only one logo, so the text stays large enough
       const block = Math.round(bh * (narrow ? 0.32 : 0.62)); // red-white-red block at each end, like the end of a scarf
@@ -251,10 +253,12 @@ const DESIGNS = [
       const lh = bh * 0.7, lw = logoWidth(logo, bh * 1.2, lh);
       const inner = w - 2 * (24 + block + 30); // between the scarf ends
       const lx = 24 + block + 30 + lw / 2; // center of the left logo
-      let textX = w / 2, room = inner - 2 * (bh * 0.32 + 40);
+      let textX = w / 2, room = plain ? inner : inner - 2 * (bh * 0.32 + 40);
       if (logo && narrow) { room = inner - lw - 60; textX = (24 + block + 30 + lw + 30 + w - 24 - block - 30) / 2; }
       else if (logo) room = inner - 2 * (lw + 40);
       const size = fit(t, room, 60, FONTS.montserratBold, spacing);
+      // A long text gets the whole width between the scarf ends: then without logo and stars
+      if (!plain && textWidth(t, size, FONTS.montserratBold, spacing) > room) return scarf({ w, top, bh, cy, text, o, logo: null, plain: true });
       const half = halfWidth(t, size, FONTS.montserratBold, 0) + (t.length * spacing) / 2;
       let s = `<rect x="0" y="${top + 14}" width="${w}" height="10" fill="#E32221"/><rect x="0" y="${top + bh - 24}" width="${w}" height="10" fill="#E32221"/>`;
       for (const x0 of [24, w - 24 - block]) {
@@ -268,7 +272,7 @@ const DESIGNS = [
       } else if (logo) {
         const gap = half + 30 + lw / 2;
         s += logoImage(logo, Math.max(lx, w / 2 - gap), cy, bh * 1.2, lh) + logoImage(logo, Math.min(w - lx, w / 2 + gap), cy, bh * 1.2, lh);
-      } else {
+      } else if (!plain) {
         const r = bh * 0.16;
         s += star(Math.max(24 + block + 30 + r, w / 2 - half - 30 - r), cy, r, '#E32221') + star(Math.min(w - 24 - block - 30 - r, w / 2 + half + 30 + r), cy, r, '#E32221');
       }
@@ -287,11 +291,18 @@ const DESIGNS = [
       const r = this.rect(o);
       const y0 = r.y + r.h + 26, y1 = h - 34; // banner area below the photo
       const bh = y1 - y0, cy = y0 + bh / 2;
-      const lh = bh * 0.92, lw = logoWidth(logo, bh * 1.6, lh);
       const sash = Math.round(bh * 1.25);
+      const lh = bh * 0.92;
+      const layout = (lg) => {
+        const lw = logoWidth(lg, bh * 1.6, lh);
+        const room = lg ? w - 2 * r.x - lw - sash - 100 : w - 2 * (r.x + sash + 40);
+        return { lw, room, size: fit(text, room, 72, FONTS.poppinsBold) };
+      };
+      let l = layout(logo);
+      // A long text gets the room of the logo
+      if (logo && textWidth(text, l.size, FONTS.poppinsBold) > l.room) { logo = null; l = layout(null); }
+      const { lw, size } = l;
       const textX = logo ? (r.x + 30 + lw + w - r.x - sash - 30) / 2 : w / 2;
-      const room = logo ? w - 2 * r.x - lw - sash - 100 : w - 2 * (r.x + sash + 40);
-      const size = fit(text, room, 72, FONTS.poppinsBold);
       let s = `<path fill-rule="evenodd" fill="#111111" d="M0 0 H${w} V${h} H0 Z M${r.x} ${r.y} V${r.y + r.h} H${r.x + r.w} V${r.y} Z"/>` +
         `<rect x="${r.x - 10}" y="${r.y - 10}" width="${r.w + 20}" height="${r.h + 20}" fill="none" stroke="#E32221" stroke-width="8"/>` +
         slants(w - r.x - sash, w - r.x, y0, y1, '#E32221');
