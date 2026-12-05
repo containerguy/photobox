@@ -182,6 +182,7 @@ function update(patch) {
   return getAll();
 }
 
+const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789-';
 // Theme presets: only known looks, a design is an id or empty (designs.resolve checks that it exists)
 function cleanPresets(v, cur) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -189,7 +190,7 @@ function cleanPresets(v, cur) {
   for (const t of UI_THEMES) {
     const p = Object.prototype.hasOwnProperty.call(v, t) ? v[t] : cur && cur[t];
     if (p === undefined) continue;
-    const design = p && typeof p.design === 'string' && /^[a-z0-9-]{0,40}$/.test(p.design) ? p.design : '';
+    const design = p && typeof p.design === 'string' && p.design.length <= 40 && [...p.design].every((c) => ID_CHARS.includes(c)) ? p.design : '';
     out[t] = { design };
   }
   return out;
