@@ -1,6 +1,6 @@
 {
   "name": "photobox-backend",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Photobox backend: REST API, printing via IPP or CUPS, mail, Entra ID sign-in",
   "main": "src/server.js",
   "private": true,
