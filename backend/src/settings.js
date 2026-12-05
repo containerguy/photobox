@@ -42,6 +42,9 @@ const DEFAULTS = {
   language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value PHOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
   uiAccent: '',              // custom accent color as #RRGGBB (empty = color of the chosen look)
+  // Defaults per look: { <theme>: { design } }. The design of the active look wins over defaultDesign
+  // (empty = defaultDesign). The logo of each look is in logo.js.
+  themePresets: { fankurve: { design: 'fanschal' } },
   ipRetentionDays: 7,        // shorten IP addresses in the log after this many days (0 = never)
   logRetentionDays: 90,      // delete log, finished jobs and old guest devices after this many days (0 = never)
   printingPaused: false,
@@ -128,6 +131,15 @@ function storedMailPass() {
   } catch { /* ignore a broken row */ }
 })();
 
+// Update from 2.1: an admin who already chose a default design keeps it, the built-in preset of the fan look
+// (scarf) only applies to installations without an own choice
+(function keepChosenDesign() {
+  const has = (k) => !!db.prepare('SELECT 1 FROM settings WHERE key = ?').get(k);
+  if (has('themePresets') || !has('defaultDesign')) return;
+  const presets = Object.fromEntries(Object.keys(DEFAULTS.themePresets).map((t) => [t, { design: '' }]));
+  db.prepare('INSERT INTO settings (key,value) VALUES (?,?)').run('themePresets', JSON.stringify(presets));
+})();
+
 // Only accept known keys with a matching type
 function update(patch) {
   const cur = getAll();
@@ -146,6 +158,9 @@ function update(patch) {
     } else if (typeof def === 'string') {
       val = String(v ?? '').slice(0, 200);
       if (CHECKS[k] && !CHECKS[k](val)) continue;
+    } else if (k === 'themePresets') {
+      val = cleanPresets(v, cur[k]);
+      if (!val) continue;
     } else if (Array.isArray(def)) {
       if (!Array.isArray(v)) continue;
       val = v.map((x) => String(x).slice(0, 100)).slice(0, 20);
@@ -165,6 +180,20 @@ function update(patch) {
     stmt.run(k, JSON.stringify(val));
   }
   return getAll();
+}
+
+const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789-';
+// Theme presets: only known looks, a design is an id or empty (designs.resolve checks that it exists)
+function cleanPresets(v, cur) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const t of UI_THEMES) {
+    const p = Object.prototype.hasOwnProperty.call(v, t) ? v[t] : cur && cur[t];
+    if (p === undefined) continue;
+    const design = p && typeof p.design === 'string' && p.design.length <= 40 && [...p.design].every((c) => ID_CHARS.includes(c)) ? p.design : '';
+    out[t] = { design };
+  }
+  return out;
 }
 
 // Look for the web UI, always with valid values (even if the database says otherwise)

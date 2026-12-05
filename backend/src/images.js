@@ -84,7 +84,8 @@ function textSerial(fn) {
 // so it happens once per design, format and text; every upload after that only composites the finished layer.
 const layerCache = new Map();
 // Designs with a logo slot: the version of the own logo is part of the key, so a new logo shows up at once.
-const logoKey = (design) => (designs.get(design) && designs.get(design).logo ? logo.version() : '');
+// theme = look whose logo to use (default: the active one)
+const logoKey = (design, theme) => (designs.get(design) && designs.get(design).logo ? logo.version(theme) : '');
 async function layerPng(design, orientation, text) {
   const key = `${design}|${orientation}|${text}|${logoKey(design)}`;
   if (layerCache.has(key)) return layerCache.get(key);
@@ -192,10 +193,10 @@ function removeFiles(id) {
 
 // Overlay of a design as PNG, rendered with the same fonts as the print (for the preview in the web UI)
 const overlayCache = new Map();
-async function overlayPng(design, orientation, text) {
-  const key = `${design}|${orientation}|${text}|${logoKey(design)}`;
+async function overlayPng(design, orientation, text, theme) {
+  const key = `${design}|${orientation}|${text}|${logoKey(design, theme)}`;
   if (overlayCache.has(key)) return overlayCache.get(key);
-  const lg = logo.get();
+  const lg = logo.get(theme);
   const png = await textSerial(() => sharp(Buffer.from(designs.overlaySvg(design, orientation, text, lg))).resize({ width: Math.round(SIZES[orientation].w / 2) }).png({ compressionLevel: 9 }).toBuffer());
   if (overlayCache.size >= 120) overlayCache.clear();
   overlayCache.set(key, png);

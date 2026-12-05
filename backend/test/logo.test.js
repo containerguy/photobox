@@ -36,7 +36,7 @@ test('the logo is scaled down, stored as PNG and appears only in the designs wit
   assert.match(l.version, /^[0-9a-f]{12}$/);
   assert.deepStrictEqual([l.w, l.h], [800, 400]);
   assert.strictEqual((await sharp(l.png).metadata()).format, 'png');
-  assert.ok(fs.existsSync(path.join(process.env.PHOTOBOX_DATA_DIR, 'logo.png')));
+  assert.ok(fs.existsSync(path.join(process.env.PHOTOBOX_DATA_DIR, 'logos', 'standard.png')));
 
   assert.ok(designs.DESIGNS.filter((d) => d.logo).map((d) => d.id).join() === 'fanschal,stadion');
   for (const d of designs.DESIGNS) {

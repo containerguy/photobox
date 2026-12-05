@@ -212,6 +212,21 @@
                 "hoch"
               ]
             }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "description": "Look whose logo to use (default: the active look). Other looks than the active one only for admins",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "terminal",
+                "nacht",
+                "hell",
+                "fankurve"
+              ]
+            }
           }
         ],
         "responses": {
@@ -223,7 +238,7 @@
     },
     "/logo.png": {
       "get": {
-        "summary": "Own logo (Settings → Look) as PNG. 404 without a logo",
+        "summary": "Own logo of a look (Settings → Look) as PNG. 404 without a logo",
         "responses": {
           "200": {
             "description": "PNG"
@@ -231,7 +246,24 @@
           "404": {
             "description": "No logo"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "theme",
+            "in": "query",
+            "description": "Look whose logo to use (default: the active look). Other looks than the active one only for admins",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "terminal",
+                "nacht",
+                "hell",
+                "fankurve"
+              ]
+            }
+          }
+        ]
       }
     },
     "/photos/{id}/print": {
@@ -972,9 +1004,26 @@
         },
         "responses": {
           "200": {
-            "description": "{logo: version}"
+            "description": "{theme, logo: version of this look, active: version of the active look}"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "theme",
+            "in": "query",
+            "description": "Look the logo belongs to (default: the active look)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "terminal",
+                "nacht",
+                "hell",
+                "fankurve"
+              ]
+            }
+          }
+        ]
       },
       "delete": {
         "summary": "Remove the own logo",
@@ -985,9 +1034,26 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "{theme, logo: version of this look, active: version of the active look}"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "theme",
+            "in": "query",
+            "description": "Look the logo belongs to (default: the active look)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "terminal",
+                "nacht",
+                "hell",
+                "fankurve"
+              ]
+            }
+          }
+        ]
       }
     },
     "/admin/mail/test": {

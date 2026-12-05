@@ -342,7 +342,10 @@ function resolve(s) {
   const enabled = wanted.length ? DESIGNS.filter((d) => wanted.includes(d.id)) : DESIGNS.slice();
   const ids = enabled.map((d) => d.id);
   // The old setting "banner off" stays in effect as long as no design was chosen
-  const def = ids.includes(s.defaultDesign) ? s.defaultDesign
+  // The look (UI theme) can bring its own default design, see settings.themePresets
+  const preset = s.themePresets && s.themePresets[s.uiTheme] && s.themePresets[s.uiTheme].design;
+  const def = ids.includes(preset) ? preset
+    : ids.includes(s.defaultDesign) ? s.defaultDesign
     : s.overlay === false && ids.includes('ohne') ? 'ohne'
       : ids.includes('klassisch') ? 'klassisch' : ids[0];
   const orientation = ['wahl', 'quer', 'hoch'].includes(s.orientation) ? s.orientation : 'wahl';
