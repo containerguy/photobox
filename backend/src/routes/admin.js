@@ -582,7 +582,7 @@ r.put('/integrations/:id', admin, wrap(async (req, res) => {
 
 // ?lang= picks the language of the legal templates
 const langOf = (req) => (typeof req.query.lang === 'string' ? req.query.lang : req.get('accept-language'));
-const settingsView = (lang) => ({ ...settings.publicView(), logo: logo.version(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates(settings.getAll(), lang) });
+const settingsView = (lang) => ({ ...settings.publicView(), logo: logo.version(), logos: logo.versions(), allDesigns: designs.DESIGNS.map(designs.describe), disk: disk.status(), legalTemplates: legal.templates(settings.getAll(), lang) });
 r.get('/settings', admin, (req, res) => res.json(settingsView(langOf(req))));
 r.put('/settings', admin, (req, res) => {
   // Printer address and counters have their own validated routes (/printers/ipp, /supplies/reset)
@@ -593,16 +593,20 @@ r.put('/settings', admin, (req, res) => {
   setImmediate(mailer.tick);
   res.json(settingsView(langOf(req)));
 });
-// Own logo for the header and the designs with a logo slot. PNG, JPEG or WebP; stored re-encoded as PNG.
+// Own logo for the header and the designs with a logo slot, one per look (?theme=, default: the active look).
+// PNG, JPEG or WebP; stored re-encoded as PNG.
+const themeParam = (req) => logo.themeOf(settings.UI_THEMES.find((x) => x === req.query.theme));
 r.put('/logo', admin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: logo.MAX_BYTES }), wrap(async (req, res) => {
-  const l = await logo.set(req.body);
-  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Logo uploaded (${l.w} x ${l.h})` });
-  res.json({ logo: l.version });
+  const theme = themeParam(req);
+  const l = await logo.set(req.body, theme);
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Logo uploaded for ${theme} (${l.w} x ${l.h})` });
+  res.json({ theme, logo: l.version, active: logo.version() });
 }));
 r.delete('/logo', admin, wrap(async (req, res) => {
-  logo.remove();
-  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: 'Logo removed' });
-  res.json({ logo: '' });
+  const theme = themeParam(req);
+  logo.remove(theme);
+  logEvent({ actor: who(req), ip: req.ip, action: 'einstellungen', detail: `Logo removed for ${theme}` });
+  res.json({ theme, logo: '', active: logo.version() });
 }));
 r.post('/mail/test', admin, wrap(async (req, res) => {
   const to = String(req.body.to || '').trim();

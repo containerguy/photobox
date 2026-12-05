@@ -42,6 +42,9 @@ const DEFAULTS = {
   language: i18n.envLanguage(), // language of mails, legal templates and test print (de/en). Starting value PHOTOBOX_LANG
   uiTheme: 'standard',       // look of the UI, see UI_THEMES
   uiAccent: '',              // custom accent color as #RRGGBB (empty = color of the chosen look)
+  // Defaults per look: { <theme>: { design } }. The design of the active look wins over defaultDesign
+  // (empty = defaultDesign). The logo of each look is in logo.js.
+  themePresets: { fankurve: { design: 'fanschal' } },
   ipRetentionDays: 7,        // shorten IP addresses in the log after this many days (0 = never)
   logRetentionDays: 90,      // delete log, finished jobs and old guest devices after this many days (0 = never)
   printingPaused: false,
@@ -146,6 +149,9 @@ function update(patch) {
     } else if (typeof def === 'string') {
       val = String(v ?? '').slice(0, 200);
       if (CHECKS[k] && !CHECKS[k](val)) continue;
+    } else if (k === 'themePresets') {
+      val = cleanPresets(v, cur[k]);
+      if (!val) continue;
     } else if (Array.isArray(def)) {
       if (!Array.isArray(v)) continue;
       val = v.map((x) => String(x).slice(0, 100)).slice(0, 20);
@@ -165,6 +171,19 @@ function update(patch) {
     stmt.run(k, JSON.stringify(val));
   }
   return getAll();
+}
+
+// Theme presets: only known looks, a design is an id or empty (designs.resolve checks that it exists)
+function cleanPresets(v, cur) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const t of UI_THEMES) {
+    const p = Object.prototype.hasOwnProperty.call(v, t) ? v[t] : cur && cur[t];
+    if (!p || typeof p !== 'object') continue;
+    const design = typeof p.design === 'string' && /^[a-z0-9-]{0,40}$/.test(p.design) ? p.design : '';
+    out[t] = { design };
+  }
+  return out;
 }
 
 // Look for the web UI, always with valid values (even if the database says otherwise)

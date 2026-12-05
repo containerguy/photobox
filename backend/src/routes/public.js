@@ -279,9 +279,11 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
   const o = designs.ORIENTATIONS.find((x) => x === req.query.o) || 'quer';
   // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss
   const mode = designs.TEXT_MODES.find((x) => x === req.query.t) || 'party';
+  // Logo of another look, for the preview in the settings before saving (only known looks)
+  const theme = settings.UI_THEMES.find((x) => x === req.query.theme);
   if (!d) return fail(res, 404, 'Unknown design');
   try {
-    const png = await images.overlayPng(d.id, o, designs.bannerText(settings.get('bannerText'), partydate.withDate(activeParty()), mode));
+    const png = await images.overlayPng(d.id, o, designs.bannerText(settings.get('bannerText'), partydate.withDate(activeParty()), mode), theme);
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'private, max-age=60');
     res.send(png);
@@ -292,8 +294,9 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
 
 // Own logo (Settings → Look): header of the web UI and designs with a logo slot. Readable without sign-in like the
 // design previews, because <img> sends no device key. ?v= is only for the browser cache (changes with each logo).
+// ?theme= picks the logo of another look (settings page), default is the active look.
 r.get('/logo.png', limit('design', 3000, 5 * 60_000), (req, res) => {
-  const l = logo.get();
+  const l = logo.get(settings.UI_THEMES.find((x) => x === req.query.theme));
   if (!l) return fail(res, 404, 'No logo');
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=86400');

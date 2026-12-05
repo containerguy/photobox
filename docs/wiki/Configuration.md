@@ -96,7 +96,9 @@ Microsoft Entra ID or any OpenID Connect provider, see [Sign-in (OpenID Connect)
 
 Five themes (Standard, Terminal, Night, Light, Stand) and a free accent color. They apply to the guest page, the box and the admin area, not to the print. Text colors are calculated so they stay readable. No fonts or files are loaded from outside.
 
-**Own logo.** Under Look you can upload a logo (PNG, JPEG or WebP, at most 3 MB; a PNG with a transparent background works best). It replaces the camera symbol in the header and fills the logo slot of the fan designs "Scarf" and "Stadium" (red, black and white). Without a logo these designs show neutral shapes. The logo is stored re-encoded as PNG in the data folder (`logo.png`) and never leaves your installation. Photobox ships no club or brand logos: only upload logos you are allowed to use.
+**Defaults per look.** Each look (Standard, Night, Fan stand, …) has its own defaults under Look: the design on the print and an own logo. When you switch the look and save, its defaults apply right away, for example "Fan stand" with the "Scarf" design and your club logo, or a Christmas event with a Christmas banner. "As under Print & printing" keeps the general default design. A default design that is not among the allowed designs is ignored. "Fan stand" comes with "Scarf" as its default.
+
+**Own logo.** In the defaults of a look you can upload a logo (PNG, JPEG or WebP, at most 3 MB; a PNG with a transparent background works best). It replaces the camera symbol in the header and fills the logo slot of the fan designs "Scarf" and "Stadium" (red, black and white), as long as that look is active. Without a logo these designs show neutral shapes. Logos are stored re-encoded as PNG in the data folder (`logos/<look>.png`) and never leave your installation. A single logo from an older version (`logo.png`) becomes the logo of the look that is active at the first start after the update. Photobox ships no club or brand logos: only upload logos you are allowed to use.
 
 ### Automatic party date
 
