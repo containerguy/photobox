@@ -622,10 +622,12 @@ export default async function admin(root, { match }) {
     const presetNote = h('p', { class: 'small muted' });
     function renderPresetNote() {
       const id = presetOf(ui.theme).design;
-      const d = id && s.allDesigns.find((x) => x.id === id);
+      // Only an allowed design takes effect (designs.resolve), same as the checkboxes below
+      const d = id && designBoxes.some((x) => x.d.id === id && x.box.checked) && s.allDesigns.find((x) => x.id === id);
       presetNote.textContent = d ? t('admin.set.presetWins', { theme: t(`theme.${ui.theme}.name`), design: designName(d) }) : '';
       presetNote.hidden = !d;
     }
+    designBoxes.forEach((x) => x.box.addEventListener('change', renderPresetNote));
     const designCard = ({ d, box }) => h('label', { class: 'design-card' },
       h('span', { class: 'design-thumb' },
         h('span', { class: 'design-sample', style: { left: `${d.rect.quer.x * 100}%`, top: `${d.rect.quer.y * 100}%`, width: `${d.rect.quer.w * 100}%`, height: `${d.rect.quer.h * 100}%` } }),
@@ -695,7 +697,7 @@ export default async function admin(root, { match }) {
     }
     function renderLogo() {
       logoBox.replaceChildren(...[
-        ui.logo ? h('img', { class: 'logo-preview', src: apiUrl(`/api/v1/logo.png?v=${ui.logo}`), alt: t('admin.set.logo') }) : h('span', { class: 'small muted' }, t('admin.set.logoNone')),
+        ui.logo ? h('img', { class: 'logo-preview', src: apiUrl(`/api/v1/logo.png?theme=${ui.theme}&v=${ui.logo}`), alt: t('admin.set.logo') }) : h('span', { class: 'small muted' }, t('admin.set.logoNone')),
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => logoFile.click() }, ui.logo ? t('admin.set.logoReplace') : t('admin.set.logoUpload')),
         ui.logo ? h('button', { type: 'button', class: 'btn btn-danger btn-sm', onclick: async () => {
           if (!(await confirmBox(t('admin.set.logoRemoveConfirm'), t('admin.set.logoRemove'), true))) return;

@@ -47,8 +47,13 @@ test('API: presets are saved per look and switch with the look, logos too', asyn
     assert.strictEqual(up.body.active, info.ui.logo);
     assert.notStrictEqual(up.body.logo, info.ui.logo);
     assert.strictEqual((await srv.call('GET', '/api/v1/info')).body.ui.logo, info.ui.logo);
-    const nightPng = await fetch(`${srv.base}/api/v1/logo.png?theme=nacht&v=${up.body.logo}`);
-    assert.strictEqual(nightPng.status, 200);
+    // Logo of a look that is not active: only for admins, everyone else gets the active one
+    const nightAdmin = await srv.call('GET', `/api/v1/logo.png?theme=nacht&v=${up.body.logo}`, { cookie: admin });
+    const nightGuest = await srv.call('GET', `/api/v1/logo.png?theme=nacht&v=${up.body.logo}`);
+    const activeGuest = await srv.call('GET', '/api/v1/logo.png');
+    assert.strictEqual(nightAdmin.status, 200);
+    assert.notStrictEqual(nightAdmin.text, nightGuest.text);
+    assert.strictEqual(nightGuest.text, activeGuest.text);
     // Unknown look: the active one
     assert.strictEqual((await srv.call('PUT', '/api/v1/admin/logo?theme=../../x', { cookie: admin, raw: await solid(50, 50, '#ff0000'), type: 'image/png' })).body.theme, 'fankurve');
     const fanVersion = (await srv.call('GET', '/api/v1/info')).body.ui.logo;
@@ -59,6 +64,11 @@ test('API: presets are saved per look and switch with the look, logos too', asyn
     assert.deepStrictEqual(s.themePresets.fankurve, { design: 'fanschal' });
     assert.ok(!('boese' in s.themePresets));
     assert.deepStrictEqual(s.themePresets.hell, { design: '' });
+    // null clears the preset of a look, also the built-in one
+    s = (await srv.call('PUT', '/api/v1/admin/settings', { cookie: admin, body: { themePresets: { fankurve: null } } })).body;
+    assert.deepStrictEqual(s.themePresets.fankurve, { design: '' });
+    assert.deepStrictEqual(s.themePresets.nacht, { design: 'dunkel' });
+    await srv.call('PUT', '/api/v1/admin/settings', { cookie: admin, body: { themePresets: { fankurve: { design: 'fanschal' } } } });
 
     // Switching the look switches design and logo
     await srv.call('PUT', '/api/v1/admin/settings', { cookie: admin, body: { uiTheme: 'nacht' } });
@@ -77,9 +87,29 @@ test('API: presets are saved per look and switch with the look, logos too', asyn
     // Removing the logo of one look leaves the others
     const del = await srv.call('DELETE', '/api/v1/admin/logo?theme=nacht', { cookie: admin });
     assert.deepStrictEqual(del.body, { theme: 'nacht', logo: '', active: fanVersion });
-    assert.strictEqual((await srv.call('GET', '/api/v1/logo.png?theme=nacht')).status, 404);
+    assert.strictEqual((await srv.call('GET', '/api/v1/logo.png?theme=nacht', { cookie: admin })).status, 404);
     assert.strictEqual((await srv.call('GET', '/api/v1/logo.png')).status, 200);
   } finally {
     srv.stop();
+  }
+});
+
+test('update from 2.1: an already chosen default design stays, without one the fan look brings the scarf', async () => {
+  for (const [chosen, want] of [['stadion', 'stadion'], [null, 'fanschal']]) {
+    const srv = await startServer({}, { prefix: 'photobox-presets-up-' });
+    srv.stop();
+    await new Promise((r) => setTimeout(r, 300));
+    const Database = require('better-sqlite3');
+    const db = new Database(path.join(srv.dir, 'photobox.db'));
+    db.prepare("DELETE FROM settings WHERE key IN ('themePresets','defaultDesign')").run();
+    db.prepare(`INSERT INTO settings (key,value) VALUES ('uiTheme','"fankurve"') ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run();
+    if (chosen) db.prepare('INSERT INTO settings (key,value) VALUES (?,?)').run('defaultDesign', JSON.stringify(chosen));
+    db.close();
+    const again = await startServer({}, { dataDir: srv.dir });
+    try {
+      assert.strictEqual((await again.call('GET', '/api/v1/info')).body.layout.defaultDesign, want);
+    } finally {
+      again.stop();
+    }
   }
 });

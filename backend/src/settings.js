@@ -131,6 +131,15 @@ function storedMailPass() {
   } catch { /* ignore a broken row */ }
 })();
 
+// Update from 2.1: an admin who already chose a default design keeps it, the built-in preset of the fan look
+// (scarf) only applies to installations without an own choice
+(function keepChosenDesign() {
+  const has = (k) => !!db.prepare('SELECT 1 FROM settings WHERE key = ?').get(k);
+  if (has('themePresets') || !has('defaultDesign')) return;
+  const presets = Object.fromEntries(Object.keys(DEFAULTS.themePresets).map((t) => [t, { design: '' }]));
+  db.prepare('INSERT INTO settings (key,value) VALUES (?,?)').run('themePresets', JSON.stringify(presets));
+})();
+
 // Only accept known keys with a matching type
 function update(patch) {
   const cur = getAll();
@@ -179,8 +188,8 @@ function cleanPresets(v, cur) {
   const out = {};
   for (const t of UI_THEMES) {
     const p = Object.prototype.hasOwnProperty.call(v, t) ? v[t] : cur && cur[t];
-    if (!p || typeof p !== 'object') continue;
-    const design = typeof p.design === 'string' && /^[a-z0-9-]{0,40}$/.test(p.design) ? p.design : '';
+    if (p === undefined) continue;
+    const design = p && typeof p.design === 'string' && /^[a-z0-9-]{0,40}$/.test(p.design) ? p.design : '';
     out[t] = { design };
   }
   return out;

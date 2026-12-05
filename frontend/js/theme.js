@@ -75,7 +75,7 @@ export function paint() {
   const body = document.body;
   const mode = modeFor(path(), current.theme);
   body.className = `theme-${mode} ui-${current.theme}` + (current.logo ? ' has-logo' : '');
-  if (current.logo) body.style.setProperty('--logo', `url("${apiUrl('/api/v1/logo.png?v=' + current.logo)}")`);
+  if (current.logo) body.style.setProperty('--logo', `url("${apiUrl(`/api/v1/logo.png?theme=${current.theme}&v=${current.logo}`)}")`);
   else body.style.removeProperty('--logo');
   const vars = current.accent ? accentVars(current.accent, mode) : null;
   for (const k of ['--accent', '--accent-text', '--accent-dark', '--accent-soft']) {

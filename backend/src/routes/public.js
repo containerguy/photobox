@@ -267,6 +267,13 @@ r.patch('/photos/:id/layout', limit('layout', 300, 5 * 60_000), requireDevice(),
   }
 });
 
+// ?theme= on the logo and the design previews: the active look for everyone, other looks only for admins
+// (logos of an event that is not on yet stay private). Unknown or not allowed = active look.
+function lookOf(req) {
+  const t = settings.UI_THEMES.find((x) => x === req.query.theme);
+  return t && (t === settings.uiView().theme || (req.user && req.user.role === 'admin')) ? t : undefined;
+}
+
 // Layer of a design (banner, frame) as PNG: for the preview over the camera picture and in the editor.
 // The server renders it with the same fonts as the print, so the preview looks exactly the same.
 // Available without sign-in because <img> doesn't send a device key. Only contains party name and date.
@@ -279,8 +286,8 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
   const o = designs.ORIENTATIONS.find((x) => x === req.query.o) || 'quer';
   // nosemgrep: ajinabraham.njsscan.xss.xss_node.express_xss
   const mode = designs.TEXT_MODES.find((x) => x === req.query.t) || 'party';
-  // Logo of another look, for the preview in the settings before saving (only known looks)
-  const theme = settings.UI_THEMES.find((x) => x === req.query.theme);
+  // Logo of another look, for the preview in the settings before saving (only known looks, other looks only for admins)
+  const theme = lookOf(req);
   if (!d) return fail(res, 404, 'Unknown design');
   try {
     const png = await images.overlayPng(d.id, o, designs.bannerText(settings.get('bannerText'), partydate.withDate(activeParty()), mode), theme);
@@ -296,7 +303,7 @@ r.get('/designs/:id/overlay.png', limit('design', 3000, 5 * 60_000), async (req,
 // design previews, because <img> sends no device key. ?v= is only for the browser cache (changes with each logo).
 // ?theme= picks the logo of another look (settings page), default is the active look.
 r.get('/logo.png', limit('design', 3000, 5 * 60_000), (req, res) => {
-  const l = logo.get(settings.UI_THEMES.find((x) => x === req.query.theme));
+  const l = logo.get(lookOf(req));
   if (!l) return fail(res, 404, 'No logo');
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=86400');

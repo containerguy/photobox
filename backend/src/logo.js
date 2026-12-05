@@ -30,12 +30,16 @@ const fileOf = (theme) => path.join(DIR, `${theme}.png`);
 let migrated = false;
 function migrate() {
   if (migrated) return;
-  migrated = true;
-  if (!fs.existsSync(OLD_FILE)) return;
-  fs.mkdirSync(DIR, { recursive: true });
-  const target = fileOf(active());
-  if (fs.existsSync(target)) return;
-  fs.renameSync(OLD_FILE, target);
+  try {
+    if (fs.existsSync(OLD_FILE)) {
+      fs.mkdirSync(DIR, { recursive: true });
+      const target = fileOf(active());
+      if (!fs.existsSync(target)) fs.renameSync(OLD_FILE, target);
+    }
+    migrated = true;
+  } catch (e) {
+    console.error('Logo: moving logo.png to logos/ failed:', e.message); // tried again next time
+  }
 }
 
 function load(theme) {
